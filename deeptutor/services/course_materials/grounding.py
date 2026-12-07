@@ -1,0 +1,1452 @@
+"""Bounded, account-scoped retrieval over one course's parsed materials.
+
+The chat answer must be able to say where a claim came from and let the student
+open that exact place. Two things make that honest rather than decorative:
+
+* retrieval only ever returns snippets that came from a stored original, with the
+  material version attached, so a later edit or deletion invalidates the evidence;
+* an answer is checked against those snippets, paragraph by paragraph, before it
+  is shown: a citation that points at a knowledge point the model never received
+  is dropped instead of being rendered as a source, and an in-course claim with
+  no citation is not displayed as teaching at all.
+
+No embeddings, no vectors: the same token-overlap scoring the analyser already
+uses keeps this path inspectable and cheap enough to run before every answer.
+"""
+
+from __future__ import annotations
+
+from dataclasses import dataclass, field
+import math
+import re
+from typing import Callable, Iterable, Sequence
+
+from .analyze import token_set
+from .answer_headings import (
+    heading_fits_content,
+    heading_parts,
+    question_heading,
+    separate_heading_lines,
+)
+from .types import (
+    MATERIAL_PARTIAL,
+    MATERIAL_READY,
+    MAX_QUOTE_CHARS,
+    KnowledgePoint,
+)
+
+#: How many passages one question may pull in. Answers that need more than this
+#: are asking the courseware to be a textbook, which is the wrong answer shape.
+MAX_PASSAGES = 6
+#: A paragraph without any citation marker is only counted once it is long enough
+#: to be making a claim rather than a heading or a one-word transition.
+CLAIM_PARAGRAPH_CHARS = 40
+#: The marker the answer contract asks the model to write after an in-course claim.
+CITATION_PATTERN = re.compile(r"\[\[kp:([A-Za-z0-9_\-]+)\]\]")
+_SOURCE_LOCATOR = re.compile(
+    r"\[\[\s*kp\s*:|\[p\.\s*\d|#dt-(?:locator|material)-"
+    r"|/courses/[^/\s]+/(?:materials|points)/|\b(?:page\s+|slide\s+|p\.\s*)\d|第\s*\d+\s*[页頁]",
+    re.IGNORECASE,
+)
+READABLE = frozenset({MATERIAL_READY, MATERIAL_PARTIAL})
+#: Labels an answer may put in front of a paragraph that comes from outside the
+#: courseware. Anything else without a citation reads as an in-course claim, and
+#: an in-course claim the courseware cannot back is not shown as teaching.
+SUPPLEMENT_PREFIXES = (
+    "supplementary:",
+    "supplementary：",
+    "supplementary —",
+    "supplementary -",
+    "beyond the courseware:",
+    "beyond the course materials:",
+    "outside the courseware:",
+    "课外补充：",
+    "课外补充:",
+    "课外内容：",
+    "补充（课外）：",
+)
+_PARAGRAPH_LEAD = re.compile(r"^[\s>*_\-]+")
+#: A grounded claim may not invent data: every number it asserts must match
+#: one of the numbers in the passages it cites, compared by value so that
+#: "30%", "0.3" and "three tenths" are the same claim while "3" and "13" are
+#: not. Rounding slack comes from the claim's own precision; vaguer numerals
+#: (a few, several, most) are not extracted and are left unchecked rather
+#: than silently blocking the paragraph.
+_NUMBER_PATTERN = re.compile(
+    r"[-+±]?\d[\d,]*(?:\.\d+)?"
+    r"(?:\s*(?:%|percent\b|°[CFK]?|kHz|MHz|Hz|ms|s|kg|mg|g|km|cm|mm|m|kPa|MPa|Pa|kN|N|kJ|J"
+    r"|kW|W|V|A|mol|px|pt|em|rem|x"
+    r"|次|个|种|名|位|条|项|年|月|日|岁|层|倍|分|秒|小时|天))?"
+)
+_FRACTION_PATTERN = re.compile(r"(?<![\d/])\d[\d,]*(?:\.\d+)?\s*/\s*\d[\d,]*(?:\.\d+)?(?![\d/])")
+#: Fractions spelled in words — "a third", "three tenths", "three quarters" —
+#: are inherently approximate, so values derived from them get the wider
+#: approximate slack instead of digit-level rounding slack.
+_WORD_SLACK = 0.02
+_WORD_NUMERATORS = {
+    "a": 1.0,
+    "an": 1.0,
+    "one": 1.0,
+    "two": 2.0,
+    "three": 3.0,
+    "four": 4.0,
+    "five": 5.0,
+    "six": 6.0,
+    "seven": 7.0,
+    "eight": 8.0,
+    "nine": 9.0,
+    "ten": 10.0,
+}
+_WORD_DENOMINATORS = {
+    "half": 2.0,
+    "halves": 2.0,
+    "third": 3.0,
+    "thirds": 3.0,
+    "quarter": 4.0,
+    "quarters": 4.0,
+    "fourth": 4.0,
+    "fourths": 4.0,
+    "fifth": 5.0,
+    "fifths": 5.0,
+    "sixth": 6.0,
+    "sixths": 6.0,
+    "seventh": 7.0,
+    "sevenths": 7.0,
+    "eighth": 8.0,
+    "eighths": 8.0,
+    "ninth": 9.0,
+    "ninths": 9.0,
+    "tenth": 10.0,
+    "tenths": 10.0,
+}
+_WORD_FRACTION_PATTERN = re.compile(
+    r"\b(?:a|an|one|two|three|four|five|six|seven|eight|nine|ten)\s+"
+    r"(?:half|halves|thirds?|quarters?|fourths?|fifths?|sixths?|sevenths?|eighths?|ninths?|tenths?)\b",
+    re.IGNORECASE,
+)
+_WORD_UNARY_PATTERN = re.compile(r"\b(?:half|halves)\b", re.IGNORECASE)
+_CN_DIGITS = {
+    "零": 0,
+    "一": 1,
+    "二": 2,
+    "两": 2,
+    "三": 3,
+    "四": 4,
+    "五": 5,
+    "六": 6,
+    "七": 7,
+    "八": 8,
+    "九": 9,
+}
+_CN_FRACTION_PATTERN = re.compile(
+    r"(?P<den>\d+|十|百|千|[零一二三四五六七八九]+)分之(?P<num>[零一二三四五六七八九十两]+|\d+)"
+)
+_CN_CHENG_PATTERN = re.compile(r"(?:[一二三四五六七八九]|十)成")
+_CN_HALF_PATTERN = re.compile("一半")
+
+
+@dataclass(frozen=True)
+class Passage:
+    """One citable place in one material."""
+
+    point_id: str
+    material_id: str
+    filename: str
+    version: str
+    page: int
+    page_kind: str
+    title: str
+    quote: str
+    score: float
+
+    def to_dict(self) -> dict[str, object]:
+        return {
+            "point_id": self.point_id,
+            "material_id": self.material_id,
+            "filename": self.filename,
+            "version": self.version,
+            "page": self.page,
+            "page_kind": self.page_kind,
+            "title": self.title,
+            "quote": self.quote,
+            "score": round(self.score, 4),
+        }
+
+
+@dataclass
+class CitationReport:
+    """What an answer actually cited, checked against what it was given."""
+
+    cited: list[str] = field(default_factory=list)
+    unknown: list[str] = field(default_factory=list)
+    stale: list[str] = field(default_factory=list)
+    paragraphs: int = 0
+    paragraphs_without_citation: int = 0
+
+    @property
+    def ok(self) -> bool:
+        return not self.unknown and not self.stale and self.paragraphs_without_citation == 0
+
+    def to_dict(self) -> dict[str, object]:
+        return {
+            "ok": self.ok,
+            "cited": self.cited,
+            "unknown": self.unknown,
+            "stale": self.stale,
+            "paragraphs": self.paragraphs,
+            "paragraphs_without_citation": self.paragraphs_without_citation,
+        }
+
+
+def _score(question: set[str], point: KnowledgePoint, chapter_title: str = "") -> float:
+    if not question:
+        return 0.0
+    body = " ".join(
+        [
+            chapter_title,
+            point.title,
+            point.summary,
+            *(item.quote for item in point.evidence),
+        ]
+    )
+    shared = question & token_set(body)
+    if not shared:
+        return 0.0
+    # Normalise by the question length so a long question cannot out-score a
+    # precise one, and give the title a small edge: it is what the student sees.
+    title_hit = len(question & token_set(point.title))
+    return (len(shared) + 0.5 * title_hit) / math.sqrt(len(question))
+
+
+def _points(material) -> Iterable[KnowledgePoint]:
+    return material.knowledge_points or []
+
+
+def search(
+    materials: Sequence[object],
+    question: str,
+    *,
+    limit: int = MAX_PASSAGES,
+    include_chapter_titles: bool = False,
+) -> list[Passage]:
+    """Rank stored knowledge points against a question.
+
+    ``materials`` are the course's parsed materials; only ones that finished
+    reading are searched. Passing an empty result back to the caller is the point
+    of this function: "nothing in the materials answers this" is a finding, not a
+    failure, and the answer must say so rather than invent a source.
+
+    ``include_chapter_titles`` adds the heading a point sits under to its
+    searchable text — a question phrased at the topic level can then reach a
+    point whose own sentences never repeat the heading. Heading and body are
+    stored text from the same version, so a hit still cites a real sentence.
+    """
+    asked = token_set(question)
+    ranked: list[Passage] = []
+    for material in materials:
+        if getattr(material, "status", "") not in READABLE:
+            if getattr(material, "has_retained_pages", False):
+                from .service import CourseMaterialService
+
+                index = CourseMaterialService(reconcile=False).search_index(material.course_id)
+                ranked.extend(
+                    index.search(question, limit=limit, bindings={(material.id, material.version)})
+                )
+            continue
+        kind = getattr(material, "page_kind", "page") or "page"
+        chapter_titles = (
+            {chapter.id: chapter.title for chapter in (getattr(material, "chapters", None) or [])}
+            if include_chapter_titles
+            else {}
+        )
+        for point in _points(material):
+            if point.status == "stale":
+                continue
+            score = _score(asked, point, chapter_titles.get(point.chapter_id, ""))
+            if score <= 0:
+                continue
+            evidence = point.evidence[0] if point.evidence else None
+            ranked.append(
+                Passage(
+                    point_id=point.id,
+                    material_id=material.id,
+                    filename=material.filename,
+                    version=material.version,
+                    page=evidence.page if evidence else point.page,
+                    page_kind=kind,
+                    title=point.title,
+                    quote=(evidence.quote if evidence else point.summary)[:MAX_QUOTE_CHARS],
+                    score=score,
+                )
+            )
+    ranked.sort(key=lambda item: (-item.score, item.material_id, item.page))
+    return ranked[: max(1, limit)]
+
+
+def unit_label(page_kind: str, page: int) -> str:
+    """How a citation names its place: a page, a slide, or a part of a document."""
+    if page_kind == "slide":
+        return f"Slide {page}"
+    if page_kind == "block":
+        return f"Part {page}"
+    return f"Page {page}"
+
+
+def build_context(passages: Sequence[Passage]) -> str:
+    """Render the bounded prompt block, with the ids the answer must cite."""
+    if not passages:
+        return ""
+    lines = [
+        "Course materials available for this question. Cite a claim taken from one "
+        "of these snippets as [[kp:ID]] right after the claim.",
+    ]
+    for index, passage in enumerate(passages, 1):
+        lines.append(
+            f"[{index}] id={passage.point_id} · {passage.filename} · "
+            f"{unit_label(passage.page_kind, passage.page)} · {passage.title}"
+        )
+        lines.append(passage.quote)
+    return "\n".join(lines)
+
+
+def answer_contract() -> str:
+    """Standing instruction for answers grounded in course materials."""
+    return (
+        "Every claim that comes from the course materials must end with a citation "
+        "marker [[kp:ID]] using an id from the material list. Start a new paragraph "
+        "for each point so each one can be checked on its own. Teach naturally in the "
+        "student's language. Cite each explanation in your own words, the quotation, "
+        "and any explanation after the quotation separately. For a heading, use a "
+        "neutral question from the learner's own message, or cite a factual heading "
+        "at its end. Put markers "
+        "after the complete thought, including the last sentence. Use only properties "
+        "and conclusions the cited page supports. Anything from outside "
+        "the materials must be labelled as supplementary and must not carry a course "
+        "citation. If the materials do not cover the question, say which topic or "
+        "page is missing and ask for the file instead of guessing. "
+        "中文作答时，用自己的话讲清道理。学生需要小标题时，可直接截取本轮原问中的中性问题，"
+        "也可用“概览”等栏目名。自拟标题若作出判断，在标题末尾标明原页。"
+        "每段讲解、摘引的原话、引文后的解释各自在完整句末标注其原页的 [[kp:ID]]。"
+        "同一段用到两页时，在各自对应的意思说完后分别标注。"
+    )
+
+
+def _paragraphs(text: str) -> list[str]:
+    return [block.strip() for block in re.split(r"\n\s*\n", text or "") if block.strip()]
+
+
+# Anaphoric markers only — a plainly new question that happens to carry an
+# interrogative ("怎么计算圆的面积？") or a bare topic noun ("光合作用？")
+# must not be dragged onto the old topic. Bare prompts made of nothing but
+# interrogatives ("为什么？") still count as follow-ups.
+# Referent-bearing forms only — a lone 那 inside an entity name
+# ("巴塞罗那属于哪个国家？") is not anaphora, so hints are deictic
+# compounds, discourse connectives, a sentence-initial 这/那/它, or
+# English deictics.
+_FOLLOWUP_HINTS = re.compile(
+    r"(这(?:个|些|样|么|种|条|项|部|页|里|次|回|边|点|步|时)|"
+    r"那(?:个|些|样|么|种|次|里|回|边|点|步|时)|"
+    r"它(?:们|的|在|是|指|要|能|会|叫|本身)|"
+    r"此(?:处|时|前|外|事|法|点|步)|"
+    r"其中|其余|其它|上述|前述|前面|之前|刚才|"
+    r"接着|继续|然后|所以|另外|还有|别的|"
+    r"^[这那它]|"
+    r"\b(this|that|it|they|those|these|them|so)\b)",
+    re.IGNORECASE,
+)
+_BARE_INTERROGATIVE = re.compile(
+    r"^(?:为什么|为何|怎么[样]?|如何|咋|呢|吗|吧|啊|哈|"
+    r"why|how|what|so|\?|？|!|！|\s)+$",
+    re.IGNORECASE,
+)
+
+
+def looks_like_followup(question: str) -> bool:
+    text = (question or "").strip()
+    return bool(_FOLLOWUP_HINTS.search(text)) or bool(_BARE_INTERROGATIVE.fullmatch(text))
+
+
+def scoped_search_question(question: str, hint: str) -> str:
+    if hint and looks_like_followup(question):
+        return f"{hint[:160]} {question}"
+    return question
+
+
+def general_reference_body(text: str) -> str:
+    """Keep whole paragraphs that do not claim a course citation or locator."""
+    return "\n\n".join(block for block in _paragraphs(text) if not _SOURCE_LOCATOR.search(block))
+
+
+def verify_citations(
+    answer: str,
+    allowed: dict[str, tuple[str, str]],
+    *,
+    current_versions: dict[str, str] | None = None,
+) -> CitationReport:
+    """Check the answer's markers against the passages it was actually given.
+
+    ``allowed`` maps a knowledge-point id to ``(material_id, version)`` as they
+    were when the passage was handed to the model. ``current_versions`` maps a
+    material id to its version right now, so a citation whose file changed after
+    the answer was written is reported as stale instead of accepted.
+    """
+    report = CitationReport()
+    blocks = _paragraphs(answer)
+    report.paragraphs = len(blocks)
+    for block in blocks:
+        if not CITATION_PATTERN.search(block) and len(block) >= CLAIM_PARAGRAPH_CHARS:
+            report.paragraphs_without_citation += 1
+    for point_id in CITATION_PATTERN.findall(answer or ""):
+        if point_id not in report.cited:
+            report.cited.append(point_id)
+        if point_id not in allowed:
+            if point_id not in report.unknown:
+                report.unknown.append(point_id)
+            continue
+        material_id, version = allowed[point_id]
+        if current_versions is not None and current_versions.get(material_id) != version:
+            if point_id not in report.stale:
+                report.stale.append(point_id)
+    return report
+
+
+@dataclass(frozen=True)
+class CitationRow:
+    """A citation the server vouches for: its place and its quote are copied
+    out of the stored original, never out of the model's prose."""
+
+    point_id: str
+    material_id: str
+    version: str
+    filename: str
+    title: str
+    page: int
+    page_kind: str
+    quote: str
+    label: str = ""
+
+    def to_dict(self) -> dict[str, object]:
+        return {
+            "point_id": self.point_id,
+            "material_id": self.material_id,
+            "version": self.version,
+            "filename": self.filename,
+            "title": self.title,
+            "page": self.page,
+            "page_kind": self.page_kind,
+            "quote": self.quote,
+            "label": self.label,
+        }
+
+
+@dataclass(frozen=True)
+class ParagraphCheck:
+    """What the gate decided about one paragraph of a course answer."""
+
+    kind: str  # grounded, interpretation, connector, supplementary or unsupported
+    text: str
+    citations: tuple[str, ...] = ()
+    reason: str = ""
+
+    def to_dict(self) -> dict[str, object]:
+        return {
+            "kind": self.kind,
+            "text": self.text,
+            "citations": list(self.citations),
+            "reason": self.reason,
+        }
+
+
+@dataclass(frozen=True)
+class GroundedAnswer:
+    """The only shape a course answer may reach the student in.
+
+    ``text`` holds the paragraphs whose in-course claims all resolve to a
+    passage this turn actually read, at the version it read. Everything else is
+    kept beside it, structured: supplemental paragraphs keep their own display
+    type, and whatever could not be shown becomes a stated gap.
+    """
+
+    text: str
+    checks: tuple[ParagraphCheck, ...] = ()
+    citations: tuple[CitationRow, ...] = ()
+    supplements: tuple[str, ...] = ()
+    gaps: tuple[str, ...] = ()
+    unknown: tuple[str, ...] = ()
+    stale: tuple[str, ...] = ()
+
+    @property
+    def cited(self) -> list[str]:
+        return [row.point_id for row in self.citations]
+
+    @property
+    def paragraphs(self) -> int:
+        return len(self.checks)
+
+    @property
+    def paragraphs_without_citation(self) -> int:
+        return sum(1 for check in self.checks if check.reason == "uncited_claim")
+
+    @property
+    def ok(self) -> bool:
+        """Whether every claim in the answer is backed by a passage of this turn."""
+        if self.unknown or self.stale or self.paragraphs_without_citation:
+            return False
+        return not any(check.kind == "unsupported" for check in self.checks)
+
+    @property
+    def content_metadata(self) -> dict[str, object]:
+        interpreted = any(check.kind == "interpretation" for check in self.checks)
+        return {
+            "course_grounding": "source_anchored" if interpreted else "verified",
+            "answer_segments": self.answer_segments,
+        }
+
+    @property
+    def answer_segments(self) -> list[dict[str, object]]:
+        if not self.text:
+            return []
+        return [
+            {
+                "text": check.text,
+                "basis": check.reason or "verbatim",
+                "citations": list(check.citations),
+            }
+            for check in self.checks
+            if check.kind in {"grounded", "interpretation"} and check.text
+        ]
+
+    def to_dict(self) -> dict[str, object]:
+        return {
+            "ok": self.ok,
+            "answer_segments": self.answer_segments,
+            "cited": self.cited,
+            "unknown": list(self.unknown),
+            "stale": list(self.stale),
+            "paragraphs": self.paragraphs,
+            "paragraphs_without_citation": self.paragraphs_without_citation,
+            "checks": [check.to_dict() for check in self.checks],
+            "citations": [row.to_dict() for row in self.citations],
+            "supplements": list(self.supplements),
+            "gaps": list(self.gaps),
+        }
+
+
+_CONNECTOR_PHRASES = {
+    "in short",
+    "summary",
+    "overall",
+    "therefore",
+    "so",
+    "next",
+    "first",
+    "then",
+    "finally",
+    "note",
+    "key idea",
+    "in other words",
+    "for example",
+    "to summarize",
+    "overview",
+    "conclusion",
+    "explanation",
+    "definition",
+    "example",
+    "proof",
+    "solution",
+    "open the source",
+    "read the next example",
+    "概览",
+    "定义",
+    "示例",
+    "例题",
+    "解题步骤",
+    "推导",
+    "证明",
+    "请打开原文",
+    "请对照原文",
+    "结论",
+    "总结",
+    "简言之",
+    "总之",
+    "因此",
+    "所以",
+    "接下来",
+    "首先",
+    "其次",
+    "最后",
+    "注意",
+    "提示",
+    "例如",
+    "换句话说",
+    "也就是说",
+}
+_CONNECTOR_SUFFIXES = frozenset({"", ".", "。", ",", "，", ":", "：", "!", "！", "?", "？"})
+_CITATION_ENDINGS = _CONNECTOR_SUFFIXES | {";", "；", "…", "。)", "。）", ")", "）"}
+
+
+def _approved_connector(text: str) -> str | None:
+    """Emit only canonical terms, with finite heading depth and punctuation."""
+    clean = text.strip()
+    heading = re.match(r"^(#{1,6})\s+", clean)
+    prefix = ""
+    if heading:
+        prefix = heading[1] + " "
+        clean = clean[heading.end() :]
+    clean = clean.strip("*_ ").strip()
+    suffix = clean[-1:] if clean[-1:] in _CONNECTOR_SUFFIXES else ""
+    word = clean.removesuffix(suffix).strip().casefold() if suffix else clean.casefold()
+    if word not in _CONNECTOR_PHRASES:
+        return None
+    return prefix + word.capitalize() + suffix
+
+
+_EN_PREDICATE = re.compile(
+    r"\b(?:is|are|was|were|be|been|being|has|have|had|means?|requires?|causes?|"
+    r"contains?|equals?|can|cannot|must|should|will|would|does|do|did)\b",
+    re.IGNORECASE,
+)
+_CN_PREDICATE = re.compile(
+    "(?:是|为|带|有|等于|属于|包含|导致|要求|需要|能够|可以|不能|不可|必须|应当|产生|表示|说明)"
+)
+_GUIDANCE_START = re.compile(
+    r"(?:please\b|try\b|open\b|read\b|review\b|practice\b|retry\b|you\s+(?:can|should|may)\b|let's\b|请|试着|建议|你可以|重试|打开|阅读|练习)",
+    re.IGNORECASE,
+)
+
+
+def _display_text(text: str) -> str:
+    lead = _PARAGRAPH_LEAD.sub("", text.strip())
+    lead = re.sub(r"^(?:[-+*]|\d+[.)])\s+", "", lead)
+    return lead.strip(" *_`")
+
+
+def _exact_connector(text: str) -> bool:
+    normalized = _display_text(text).casefold().strip(" \t\n。.,，:：!！?？")
+    return normalized in _CONNECTOR_PHRASES
+
+
+def _is_independent_assertion(text: str) -> bool:
+    """Whether a short uncited unit states something rather than connects it.
+
+    Short length alone is not the test: titles, questions, discourse markers and
+    learner-directed guidance may stand beside a cited answer, but a declarative
+    unit — even a very short one — is an independent claim and needs its own
+    marker. Without terminal punctuation, a predicative verb is enough to keep
+    a factual heading-like line from slipping through merely by omitting 。.
+    """
+    body = _display_text(text)
+    if not body or not re.search(r"[A-Za-z\u4e00-\u9fff]", body):
+        return False
+    if _exact_connector(body):
+        return False
+    if body.rstrip().endswith(("?", "？")):
+        return False
+    if _GUIDANCE_START.match(body):
+        return False
+    if body.rstrip().endswith((".", "。", "!", "！")):
+        return True
+    return bool(_EN_PREDICATE.search(body) or _CN_PREDICATE.search(body))
+
+
+def _paragraph_body(block: str) -> str:
+    """A paragraph with its citation markers and stray marker spacing removed."""
+    text = CITATION_PATTERN.sub("", block)
+    text = re.sub(r"[ \t]{2,}", " ", text)
+    text = re.sub(r"\s+([，。、；：！？,.;:!?])", r"\1", text)
+    return text.strip()
+
+
+def _citation_units(answer: str) -> Iterable[str]:
+    """A marker closes the preceding claim. Adjacent markers may cite it jointly."""
+    for paragraph in _paragraphs(answer):
+        start = 0
+        markers = list(CITATION_PATTERN.finditer(paragraph))
+        for index, marker in enumerate(markers):
+            next_start = markers[index + 1].start() if index + 1 < len(markers) else len(paragraph)
+            between = paragraph[marker.end() : next_start]
+            if not between.strip(" \t\r\n.,!?;:，。！？；：、…）)"):
+                continue
+            yield paragraph[start : marker.end()].strip()
+            start = marker.end()
+        remaining = paragraph[start:].strip()
+        if start:
+            remaining = remaining.lstrip(" \t\r\n.,!?;:，。！？；：、")
+        if remaining:
+            yield remaining
+
+
+def _cn_int(token: str) -> float:
+    """Small Chinese numeral used inside 分之/成 expressions; 0 when ambiguous."""
+    token = token.strip()
+    if not token:
+        return 0.0
+    if token.isdigit():
+        return float(token)
+    if token in _CN_DIGITS:
+        return float(_CN_DIGITS[token])
+    if token in ("十", "百", "千"):
+        return {"十": 10.0, "百": 100.0, "千": 1000.0}[token]
+    head, sep, tail = token.partition("十")
+    if not sep or (head and head not in _CN_DIGITS) or (tail and tail not in _CN_DIGITS):
+        return 0.0
+    tens = _CN_DIGITS.get(head, 1) if head else 1
+    ones = _CN_DIGITS.get(tail, 0) if tail else 0
+    return float(tens * 10 + ones)
+
+
+def _parse_number(raw: str) -> tuple[float, float, bool] | None:
+    """A digit-written number as (value, rounding slack, vague).
+
+    Percentages normalize to their fraction (30% → 0.3) with the slack scaled
+    the same way; other units only decorate the value and are ignored.
+    """
+    text = raw.strip()
+    percent = text.endswith("%") or bool(re.search(r"percent\s*$", text, re.IGNORECASE))
+    head = re.match(r"[-+±]?\d[\d,]*(?:\.\d+)?", text)
+    if head is None:
+        return None
+    core = head.group(0).replace(",", "").replace("±", "")
+    try:
+        value = float(core)
+    except ValueError:
+        return None
+    decimals = len(core.lstrip("+-").partition(".")[2])
+    slack = 0.5 * (10**-decimals)
+    if percent:
+        value /= 100.0
+        slack /= 100.0
+    return (value, slack, False)
+
+
+def _numeric_items(text: str) -> list[tuple[float, float, bool]]:
+    """Numbers a text asserts, as (value, slack, vague) triples.
+
+    ``slack`` is the writer's own rounding tolerance: half a unit of the last
+    written digit for numerals, the wider ``_WORD_SLACK`` for spelled-out and
+    fractional forms whose value is inherently approximate. ``vague`` marks
+    items from the approximate forms — on the evidence side only vague items
+    lend their slack to a claim; digit evidence contributes just its relative
+    tolerance, so a quote of "2.4" does not excuse a claim of "2.5".
+    """
+    items: list[tuple[float, float, bool]] = []
+    fraction_spans: list[tuple[int, int]] = []
+    for match in _FRACTION_PATTERN.finditer(text):
+        numerator = _parse_number(match.group(0).partition("/")[0])
+        denominator = _parse_number(match.group(0).rpartition("/")[2])
+        if numerator and denominator and denominator[0]:
+            items.append((numerator[0] / denominator[0], _WORD_SLACK, True))
+            fraction_spans.append(match.span())
+    for match in _CN_FRACTION_PATTERN.finditer(text):
+        numerator = _cn_int(match.group("num"))
+        denominator = _cn_int(match.group("den"))
+        if numerator and denominator:
+            items.append((numerator / denominator, _WORD_SLACK, True))
+            fraction_spans.append(match.span())
+    word_fraction_spans: list[tuple[int, int]] = []
+    for match in _WORD_FRACTION_PATTERN.finditer(text):
+        words = match.group(0).lower().split()
+        numerator = _WORD_NUMERATORS.get(words[0], 0.0)
+        denominator = _WORD_DENOMINATORS.get(words[-1], 0.0)
+        if numerator and denominator:
+            items.append((numerator / denominator, _WORD_SLACK, True))
+            word_fraction_spans.append(match.span())
+    for match in _WORD_UNARY_PATTERN.finditer(text):
+        # "three halves" is 1.5, not a separate claim of 0.5: the bare-word
+        # form only counts where the longer fraction form did not consume it.
+        if any(s <= match.start() and match.end() <= e for s, e in word_fraction_spans):
+            continue
+        items.append((0.5, _WORD_SLACK, True))
+    for match in _CN_CHENG_PATTERN.finditer(text):
+        char = match.group(0)[0]
+        digit = 10.0 if char == "十" else float(_CN_DIGITS.get(char, 0))
+        if digit:
+            items.append((digit / 10.0, _WORD_SLACK, True))
+    for _ in _CN_HALF_PATTERN.finditer(text):
+        items.append((0.5, _WORD_SLACK, True))
+    for match in _NUMBER_PATTERN.finditer(text):
+        # Digits in identifiers such as CS101 or RFC8417 are part of the
+        # name. Quantities, including numbers next to a Chinese unit, still count.
+        if match.start() and re.fullmatch(r"[A-Za-z_]", text[match.start() - 1]):
+            continue
+        if any(s <= match.start() and match.end() <= e for s, e in fraction_spans):
+            continue
+        parsed = _parse_number(match.group(0))
+        if parsed is not None:
+            items.append(parsed)
+    return items
+
+
+def _numeric_claim_backed(
+    claim: tuple[float, float, bool],
+    evidence: list[tuple[float, float, bool]],
+) -> bool:
+    """Whether some cited number carries this claim within its own precision."""
+    value, slack, _ = claim
+    for e_value, e_slack, e_vague in evidence:
+        tolerance = max(
+            0.005 * abs(e_value),
+            slack,
+            e_slack if e_vague else 0.0,
+            1e-9,
+        )
+        if abs(value - e_value) <= tolerance:
+            return True
+    return False
+
+
+def _supplement_body(block: str) -> str | None:
+    """The paragraph's text if it declares itself as coming from outside the
+    courseware, otherwise ``None``."""
+    lead = _PARAGRAPH_LEAD.sub("", block)
+    lowered = lead.lower()
+    for prefix in SUPPLEMENT_PREFIXES:
+        if lowered.startswith(prefix.lower()):
+            return lead[len(prefix) :].strip()
+    return None
+
+
+def _resolve_citation_id(written: str, passages: dict[str, "Passage"]) -> str:
+    """Resolve one written marker body to a passage id of this turn.
+
+    Offered knowledge-point ids carry a ``kp_`` prefix inside a ``[[kp:…]]``
+    scheme, so the redundant prefix is predictably dropped when the id is
+    copied into the marker. Exact matches win; otherwise the single
+    ``kp_``-prefixed form of the written body resolves when — and only when —
+    it is itself one of the offered ids. The acceptable set of knowledge
+    points is unchanged: a fabricated or never-offered body still resolves to
+    nothing and stays unknown.
+    """
+    if written in passages or written.startswith("kp_"):
+        return written
+    alias = f"kp_{written}"
+    return alias if alias in passages else written
+
+
+_PREDICATION = re.compile(
+    r"^(?P<subject>.+?)(?P<relation>\b(?:is|are|was|were|has|have|requires?|contains?|carries|must)\b|必须|需要|属于|保存|包含|带|是|为)(?P<object>.+)$",
+    re.I,
+)
+_NEGATION = re.compile(r"\b(?:not|never|no)\b|不必|不是|不能|不|非|未", re.I)
+
+
+_GENERIC_SOURCE_WORDS = frozenset(
+    "must should shall says states requires must include according material abstract section "
+    "provided given course text lecture notes source rule must page "
+    "课文 教材 本文 本书 讲义 原文 课程 课堂 资料 来源 规定 要求 指出 表示 说明 必须 可以 需要 "
+    "根据 应该 这个 这里 内容 提到 提示 认为 一定".split()
+)
+_SENTENCE_UNITS = re.compile(r"(?<=[。！？])|(?<=[.!?])\s+|\n")
+
+
+def _unrelated_claim(text: str, originals: Sequence[str]) -> bool:
+    """Withhold same-script assertions with no shared term, checking each sentence.
+
+    Different scripts may be a translation. Overlapping terms are evidence of a
+    possible topic, never proof that the proposed interpretation follows.
+    """
+    source = " ".join(originals)
+    source_terms = token_set(source) - _GENERIC_SOURCE_WORDS
+    if not source_terms:
+        return False
+    source_has_han = bool(re.search(r"[\u4e00-\u9fff]{2}", source))
+    source_has_latin = bool(re.search(r"[a-zA-Z]{3}", source))
+    for sentence in _SENTENCE_UNITS.split(text):
+        sentence = sentence.strip()
+        if not sentence or not _is_independent_assertion(sentence):
+            continue
+        has_han = bool(re.search(r"[\u4e00-\u9fff]{2}", sentence))
+        has_latin = bool(re.search(r"[a-zA-Z]{3}", sentence))
+        if (has_han and not source_has_han) or (has_latin and not source_has_latin):
+            continue
+        # Short headings and anaphoric guidance often name no topic themselves.
+        if has_han:
+            if len(re.findall(r"[\u4e00-\u9fff]", sentence)) < 9:
+                continue
+        elif len(re.findall(r"[a-zA-Z]+", sentence)) < 4:
+            continue
+        terms = token_set(sentence) - _GENERIC_SOURCE_WORDS
+        if len(terms) >= 2 and terms.isdisjoint(source_terms):
+            return True
+    return False
+
+
+# A declared quotation has a stricter contract than an ordinary explanation.
+# Keep the quoted words themselves as the student's verified excerpt.
+_ATTRIBUTED_QUOTE = re.compile(
+    r"""^(?:(?:讲义|原文|课件|课文|教材|资料|文中|作者|材料)[^“「"\n]{0,24}(?:[：:]|写道|提到|指出)|"""
+    r"""(?:the\s+)?(?:source|text|handout|notes|author|material)\s+(?:says?|states?|reads?|writes?)[:,]?)"""
+    r"""\s*(?:“(?P<curly>[^”]+)”|「(?P<cjk>[^」]+)」|"(?P<plain>[^"]+)")\s*[。.！!]?\s*$""",
+    re.I,
+)
+_CN_COLOR = re.compile(r"[红橙黄绿青蓝紫黑白灰棕粉褐]色")
+_CN_HARDNESS = re.compile(r"软硬|硬度|变软|变硬|更软|更硬|柔软|坚硬")
+_CN_EFFECT = re.compile(
+    r"(改变|影响|增加|减少|降低|提高|产生|包含|需要|导致)([^，。；！？,;.!?]{1,32})"
+)
+_CN_NEGATIVE_END = re.compile(r"(?:不会|不再|不能|并未|没有|不|未)$")
+_CN_CERTAIN_CHANGE = re.compile(
+    r"(?:必然|必定|一定|肯定|总会|总是)(?:会)?(降低|提高|增加|减少|下降|上升|更[高低好差强弱])"
+)
+_CN_MOTION = (
+    r"(?:弯|折弯|偏转|偏移|倾斜|滑|滚|移动|运动|旋转|转动|行驶|行进|流动|扩散|传播|漂移|折射|反射)"
+)
+_CN_DIRECTED_MOTION = re.compile(
+    rf"(?:沿(?!用)|顺着|逆着|循着|朝|(?<!方)向|往|绕|顺时针|逆时针)[\u3400-\u9fff]{{0,24}}?{_CN_MOTION}"
+    r"|(?:经由|借助|通过)(?!(?:对照|对比|比较|观察|分析|测量))[\u3400-\u9fff]{1,24}?(?:扩散|传播|流动|渗透|传导)"
+    rf"|{_CN_MOTION}(?:上|下|进|出)(?:去|来)"
+)
+_CN_UNCONFIRMED = re.compile(r"是否|假设|假如|如果|倘若|若是|猜测|尚未|未确认|不一定|[？?]")
+_CN_TENTATIVE = re.compile(r"可能|也许|或许")
+_CN_UNDECIDED = re.compile(
+    r"(?:无法|不能|难以)(?:据此)?(?:判断|断定|认定|确定)|(?:没有|并未)(?:说明|给出|确认)"
+)
+_CN_SOLE_DIFFERENCE = re.compile(
+    r"(?:唯一|惟一)的?(?:差别|差异|区别|变化|变量|因素)|(?:仅有|只有)(?:一个|一种)(?:差别|差异|区别|变量|因素)"
+)
+_CN_COMPARISON_SCOPE = re.compile(r"(?:比较|对照)实验")
+_CN_LOCAL_SCOPE = re.compile(r"本(?:次|轮|例|实验)|这(?:次|一轮)|这(?:个|项)(?:比较|对照)?实验")
+_CN_CLAUSES = re.compile(r"[，。；！？：,;.!?:]|(?<!不)但(?:是)?|然而|不过")
+_CN_STATEMENTS = re.compile(r"(?<=[。；！？;!?])|\n")
+_CN_REPORT_LEAD = re.compile(
+    r"^(?:(?:因此|所以|可见|于是|由此可见|也就是说|此时)|(?:在?实验中)?(?:观察到|观测到|可以看到|观察表明|实验表明))+"
+)
+_CN_MOTION_MODAL = re.compile(
+    r"(?:将会|就会|会|将)(?=(?:沿|逆着|向|绕|[顺逆]时针|借助|通过)|" + _CN_MOTION + ")"
+)
+
+
+def _motion_clause(clause: str) -> str:
+    """Normalize wording without combining the actor, path and motion of different clauses."""
+    clause = _CN_REPORT_LEAD.sub("", clause.strip())
+    clause = re.sub(r"顺着|循着|沿着", "沿", clause)
+    clause = re.sub(r"往|朝", "向", clause)
+    clause = re.sub(r"按?([顺逆]时针)(?:方向)?", r"\1", clause)
+    clause = clause.replace("经由", "通过")
+    return _CN_MOTION_MODAL.sub("", clause)
+
+
+def _statements_with_context(text: str, previous: str = "") -> Iterable[tuple[str, str]]:
+    for statement in _CN_STATEMENTS.split(text):
+        if statement.strip():
+            yield statement, previous
+            previous = statement
+
+
+def _motions(statement: str, previous: str) -> Iterable[tuple[str, str | None]]:
+    clauses = _CN_CLAUSES.split(statement)
+    for index, clause in enumerate(clauses):
+        if _CN_DIRECTED_MOTION.search(clause) and not _CN_UNDECIDED.search(clause):
+            motion = _motion_clause(clause)
+            # A pronoun binds to this statement's introduction, never a noun from
+            # a different observation elsewhere on the same page.
+            antecedent: str | None = ""
+            if motion.startswith(("它", "其")):
+                context = clauses[:index] or _CN_CLAUSES.split(previous)
+                antecedent = "".join(_motion_clause(part) for part in context) or None
+            yield motion, antecedent
+
+
+def _comparison_factor(statement: str) -> str:
+    """Read the variable the source singles out, preserving its object and property."""
+    for clause in _CN_CLAUSES.split(statement):
+        exclusive = _CN_SOLE_DIFFERENCE.search(clause)
+        if exclusive:
+            before, after = clause[: exclusive.start()], clause[exclusive.end() :]
+            if re.search(r"(?:不是|并非|并不|不算|是否|也许|可能)(?:是)?$", before):
+                continue
+            after = re.match(r"(?:就是|是|为|在于)(.+)", after)
+            if after:
+                factor = after[1]
+            else:
+                factor = re.split(r"让|使|把|将", before)[-1]
+                factor = re.sub(r"(?:才是|就是|是|成为|作为|为)$", "", factor)
+        else:
+            limited = re.search(r"(?<![不非])(?:只|仅)(?:比较|改变)(.+)", clause)
+            if not limited:
+                continue
+            factor = limited[1]
+        factor = re.sub(r"[\"'“”「」*\s]", "", factor)
+        factor = re.sub(r"^(?:本轮|本次|这一轮|这次)的?", "", factor)
+        if re.fullmatch(
+            r"(?:想|待|要|所要)?(?:比较|考察|研究)的(?:那个|这个)?(?:因素|变量)", factor
+        ):
+            return "待比较的因素"
+        return factor
+    return ""
+
+
+def _unbacked_scoped_detail(text: str, originals: Sequence[str], previous: str = "") -> bool:
+    """A topic match cannot establish a particular path, mechanism or exclusive comparison."""
+    if not _CN_DIRECTED_MOTION.search(text) and not _CN_SOLE_DIFFERENCE.search(text):
+        return False
+    evidence = [item for quote in originals for item in _statements_with_context(quote)]
+    for sentence, prior in _statements_with_context(text, previous):
+        if _CN_SOLE_DIFFERENCE.search(sentence):
+            generic = _CN_COMPARISON_SCOPE.search(sentence) and not _CN_LOCAL_SCOPE.search(sentence)
+            factor = _comparison_factor(sentence)
+            if not factor or not any(
+                factor == _comparison_factor(source)
+                and (
+                    not generic
+                    or (_CN_COMPARISON_SCOPE.search(source) and not _CN_LOCAL_SCOPE.search(source))
+                )
+                and not (_CN_UNCONFIRMED.search(source) or _CN_TENTATIVE.search(source))
+                for source, _ in evidence
+            ):
+                return True
+        for motion, antecedent in _motions(sentence, prior):
+            if antecedent is None or not any(
+                not _CN_UNCONFIRMED.search(source)
+                and (not _CN_TENTATIVE.search(source) or _CN_TENTATIVE.search(motion))
+                and (motion, antecedent) in _motions(source, source_prior)
+                for source, source_prior in evidence
+            ):
+                return True
+    return False
+
+
+def _unsupported_change(text: str, originals: Sequence[str]) -> bool:
+    """Reject specific newly asserted properties or reversed effects in Chinese prose."""
+    source = " ".join(originals)
+    if not re.search(r"[\u3400-\u9fff]{2}", source):
+        return False
+    asserted = re.sub(
+        r"(?:没有给出|没有说明|并未给出|并未提到|无法判断|不能据此认定)[^，。；！？,;.!?]*",
+        "",
+        text,
+    )
+    if any(color not in source for color in _CN_COLOR.findall(asserted)):
+        return True
+    if _CN_HARDNESS.search(asserted) and not re.search(r"软|硬", source):
+        return True
+    for clause in re.split(r"[，。；！？,;.!?]", asserted):
+        if re.search(r"(?:如果|假如|若|倘若)", clause) and not re.search(
+            r"就|则|一定|必然", clause
+        ):
+            continue
+        for variants in (
+            ("降低", "下降", "减少", "减弱", "变差", "更差", "变低", "更低"),
+            ("提高", "上升", "增加", "增强", "变好", "更好", "变高", "更高"),
+        ):
+            if any(word in clause for word in variants) and not any(
+                word in source for word in variants
+            ):
+                return True
+    for effect in _CN_EFFECT.finditer(text):
+        matching = list(re.finditer(re.escape(effect[0]), source))
+        negative = bool(_CN_NEGATIVE_END.search(text[: effect.start()]))
+        if matching and all(
+            bool(_CN_NEGATIVE_END.search(source[: term.start()])) != negative for term in matching
+        ):
+            return True
+    source_changes = {change[1] for change in _CN_CERTAIN_CHANGE.finditer(source)}
+    return any(change[1] not in source_changes for change in _CN_CERTAIN_CHANGE.finditer(text))
+
+
+def source_wording(text: str, quotes: Sequence[str], *, previous: str = "") -> tuple[str, str]:
+    """Separate literal source text from a model explanation linked to it."""
+
+    def comparable(value: str) -> str:
+        value = re.sub(r"^\s*(?:[-*+>]\s+|\d+[.)]\s+)", "", value.strip())
+        return re.sub(r"\s+", " ", _paragraph_body(value)).strip(" 。.!！?？").casefold()
+
+    claim = comparable(text)
+    originals = list(dict.fromkeys(q.strip() for q in quotes if q.strip()))
+    units = [
+        unit.strip()
+        for quote in originals
+        for unit in [quote, *re.split(r"(?<=[。！？])|(?<=[.!?])\s+|\n", quote)]
+        if unit.strip()
+    ]
+    # A verbatim pronoun can still be attached to a different subject by
+    # changing the immediately preceding sentence of the proposed explanation.
+    if text.strip() in units:
+        if (
+            previous
+            and any(antecedent for _, antecedent in _motions(text, previous))
+            and _unbacked_scoped_detail(text, originals, previous)
+        ):
+            return "", "unsupported_scoped_detail"
+        return text, "verbatim"
+    if text.lstrip().startswith(">"):
+        quoted = re.sub(r"(?m)^\s*> ?", "", text).strip()
+        if quoted in units:
+            return quoted, "verbatim"
+    attributed = _ATTRIBUTED_QUOTE.fullmatch(text.strip())
+    if attributed:
+        excerpt = next(
+            value for value in attributed.groupdict().values() if value is not None
+        ).strip()
+
+        # A whole sentence preserves negations and word boundaries. Match normalized
+        # whitespace, then display the stored wording, including its punctuation.
+        def quote_sentence(value: str) -> str:
+            return " ".join(value.split()).rstrip("。.!！？?")
+
+        target = quote_sentence(excerpt)
+        for unit in units:
+            if target and quote_sentence(unit) == target:
+                return unit, "verbatim"
+        return "", "quotation_mismatch"
+    if _unbacked_scoped_detail(text, originals, previous):
+        return "", "unsupported_scoped_detail"
+    sentences = [comparable(unit) for unit in units]
+
+    def positive_shape(value: str) -> str:
+        value = value.replace("不必", "必须").replace("不能", "能").replace("不是", "是")
+        return _NEGATION.sub("", value).replace(" ", "")
+
+    relation = _PREDICATION.match(claim)
+    for sentence in sentences:
+        inverted = bool(_NEGATION.search(claim)) != bool(
+            _NEGATION.search(sentence)
+        ) and positive_shape(claim) == positive_shape(sentence)
+        source = _PREDICATION.match(sentence)
+        changed_subject = bool(
+            relation
+            and source
+            and relation["subject"].strip() != source["subject"].strip()
+            and relation["relation"] == source["relation"]
+            and relation["object"].strip() == source["object"].strip()
+        )
+        if inverted or changed_subject:
+            return "\n\n".join(
+                "> " + quote.replace("\n", "\n> ") for quote in originals
+            ), "source_excerpt"
+    if _unrelated_claim(text, originals):
+        return "", "unrelated_claim"
+    if _unsupported_change(text, originals):
+        return "", "unsupported_change"
+    # Translations and derivations are useful, but a locator alone is no
+    # proof of semantic entailment. The UI distinguishes this type from quotes.
+    return text, "model_interpretation"
+
+
+def _withhold_anchored(text: str, reason: str, quotes: Sequence[str]) -> list[tuple[str, str, str]]:
+    """Keep a self-contained, printed opening when only a later physical detail lacks support."""
+    if reason == "unsupported_scoped_detail":
+        opening = re.match(r"^([^。，,；;！？]+)[。，,；;]\s*(.+)$", text.strip(), re.S)
+        if opening:
+            first = opening[1].strip()
+            # A subordinate phrase or a detached pronoun does not make a fact
+            # on its own. A complete source-clause boundary preserves negation.
+            if (
+                not re.match(
+                    r"^(?:如果|假如|若|当|一旦|为了|由于|虽然|只要|除非|无论|是否|它们?会)", first
+                )
+                and re.search(
+                    r"[\u3400-\u9fff](?:会|能|有|是|已经|产生|出现|留下|改变|形成)[\u3400-\u9fff]",
+                    first,
+                )
+                and any(
+                    _CN_CLAUSES.split(statement, 1)[0].strip() == first
+                    and not _CN_UNCONFIRMED.search(statement)
+                    for quote in quotes
+                    for statement, _ in _statements_with_context(quote)
+                )
+            ):
+                return [(first, first + "。", "source_excerpt"), (opening[2], "", reason)]
+    return [(text, "", reason)]
+
+
+def _anchored_parts(
+    text: str, quotes: Sequence[str], other_pages: Sequence[str], question_terms: set[str]
+) -> list[tuple[str, str, str]]:
+    """A trailing locator can support a suffix of a mixed explanation, but not another page.
+
+    The returned triples keep the provider's rejected text for the review and
+    the separately checked wording for display. They never assign another
+    page's locator to model text that was not actually cited against that page.
+    """
+    approved, basis = source_wording(text, quotes)
+    if basis in {"verbatim", "quotation_mismatch"} or not re.search(
+        r"[\u3400-\u9fff]{2}", " ".join(quotes)
+    ):
+        return [(text, approved, basis)]
+    sentences = [part.strip() for part in re.split(r"(?<=[。！？；;])", text) if part.strip()]
+    cited_terms = token_set(" ".join(quotes)) - _GENERIC_SOURCE_WORDS
+    foreign_terms = [
+        token_set(source) - cited_terms - _GENERIC_SOURCE_WORDS for source in other_pages
+    ]
+
+    def mismatch(sentence: str) -> bool:
+        # A new subject offered as the mechanism (e.g. "X 已经…") needs
+        # evidence of that subject, even when the rest repeats familiar nouns.
+        for match in re.finditer(
+            r"(?:^|[，,：:])\s*([\u3400-\u9fff]{2,8}?)(?:已经|会产生|能够产生)", sentence
+        ):
+            subject = match[1]
+            if not any(subject in quote for quote in quotes) and subject not in {
+                "我们",
+                "它们",
+                "这一步",
+            }:
+                return True
+        for clause in re.split(r"[，,：:；;]|——", sentence):
+            terms = token_set(clause) - _GENERIC_SOURCE_WORDS
+            support = len(terms & cited_terms)
+            for other in foreign_terms:
+                more = terms & other
+                if (len(more) >= 2 and len(more) > support) or (
+                    not support and more & question_terms
+                ):
+                    return True
+        return False
+
+    if len(sentences) == 1:
+        if mismatch(sentences[0]):
+            return [(text, "", "different_source_or_subject")]
+        return [(text, approved, basis)] if approved else _withhold_anchored(text, basis, quotes)
+
+    judged = []
+    for index, sentence in enumerate(sentences):
+        if mismatch(sentence):
+            judged.append((sentence, "", "different_source_or_subject"))
+        else:
+            selected, decision = source_wording(
+                sentence, quotes, previous=sentences[index - 1] if index else ""
+            )
+            judged.append((sentence, selected, decision))
+    if all(selected for _, selected, _ in judged) and approved:
+        return [(text, approved, basis)]
+    # Do not move a trailing marker backwards across a rejected ending or a
+    # change of source. An unsupported detail inside the same cited span can
+    # be removed without hiding separately checked sentences around it.
+    last_rejected = max(
+        (i for i, (_, selected, _) in enumerate(judged) if not selected), default=-1
+    )
+    if last_rejected == len(judged) - 1 or last_rejected < 0:
+        return _withhold_anchored(
+            text, judged[last_rejected][2] if last_rejected >= 0 else basis, quotes
+        )
+    boundary = max(
+        (
+            i
+            for i, (_, selected, reason) in enumerate(judged)
+            if not selected and reason != "unsupported_scoped_detail"
+        ),
+        default=-1,
+    )
+    if boundary < 0:
+        return judged
+    hidden = "".join(part for part, _, _ in judged[: boundary + 1])
+    return [(hidden, "", judged[boundary][2]), *judged[boundary + 1 :]]
+
+
+def numeric_claims_supported(text: str, quotes: Iterable[str]) -> bool:
+    claims = _numeric_items(text)
+    if not claims:
+        return True
+    evidence = [item for quote in quotes for item in _numeric_items(quote)]
+    return all(_numeric_claim_backed(claim, evidence) for claim in claims)
+
+
+def review_answer(
+    answer: str,
+    passages: dict[str, Passage],
+    *,
+    question: str = "",
+    current_versions: dict[str, str] | None = None,
+    verify_passage: Callable[[Passage], bool] | None = None,
+) -> GroundedAnswer:
+    """Split a course answer into what may be shown and what may not.
+
+    ``passages`` is the allow-list built from what this turn actually read,
+    keyed by knowledge point. A paragraph survives as teaching only when every
+    marker in it resolves there and the material's current version still matches
+    the version that was read; markers that never resolved, or that went stale
+    when the file changed or was removed, take their paragraph out of the answer
+    and become a gap. Paragraphs that declare themselves supplementary are kept
+    apart with their own display type, and a long paragraph with no marker is a
+    claim the courseware cannot vouch for.
+    """
+    checks: list[ParagraphCheck] = []
+    headings: dict[int, tuple[int, str]] = {}
+    supplements: list[str] = []
+    rows: list[CitationRow] = []
+    seen: set[str] = set()
+    unknown: list[str] = []
+    stale: list[str] = []
+    gaps: list[str] = []
+
+    checked: dict[str, bool] = {}
+    question_terms = token_set(question) - _GENERIC_SOURCE_WORDS
+
+    def current(point_id: str) -> bool:
+        passage = passages[point_id]
+        if (
+            current_versions is not None
+            and current_versions.get(passage.material_id) != passage.version
+        ):
+            return False
+        if verify_passage is None:
+            return True
+        if point_id not in checked:
+            checked[point_id] = verify_passage(passage)
+        return checked[point_id]
+
+    for block in _citation_units(separate_heading_lines(answer, CITATION_PATTERN)):
+        ids: list[str] = []
+        for written in CITATION_PATTERN.findall(block):
+            point_id = _resolve_citation_id(written, passages)
+            if point_id not in ids:
+                ids.append(point_id)
+        text = _paragraph_body(block)
+
+        if ids:
+            missing = [point_id for point_id in ids if point_id not in passages]
+            changed = [
+                point_id for point_id in ids if point_id in passages and not current(point_id)
+            ]
+            for point_id in missing:
+                if point_id not in unknown:
+                    unknown.append(point_id)
+            for point_id in changed:
+                if point_id not in stale:
+                    stale.append(point_id)
+            if missing or changed:
+                reason = "unknown_point" if missing else "stale_point"
+                checks.append(ParagraphCheck("unsupported", text, tuple(ids), reason))
+                if "unreadable_citation" not in gaps:
+                    gaps.append("unreadable_citation")
+                continue
+            tail = ""
+            citations_in_block = list(CITATION_PATTERN.finditer(block))
+            if citations_in_block:
+                tail = block[citations_in_block[-1].end() :]
+            if tail.strip() not in _CITATION_ENDINGS:
+                checks.append(ParagraphCheck("unsupported", text, tuple(ids), "uncited_claim"))
+                if "uncited_claim" not in gaps:
+                    gaps.append("uncited_claim")
+                continue
+            if not numeric_claims_supported(text, (passages[point_id].quote for point_id in ids)):
+                checks.append(ParagraphCheck("unsupported", text, tuple(ids), "numeric_mismatch"))
+                if "numeric_mismatch" not in gaps:
+                    gaps.append("numeric_mismatch")
+                continue
+            cited_pages = {
+                (passages[point_id].material_id, passages[point_id].page) for point_id in ids
+            }
+            others = [
+                p.quote for p in passages.values() if (p.material_id, p.page) not in cited_pages
+            ]
+            emitted = False
+            for proposed, selected, basis in _anchored_parts(
+                text, [passages[key].quote for key in ids], others, question_terms
+            ):
+                if not selected:
+                    checks.append(ParagraphCheck("unsupported", proposed, tuple(ids), basis))
+                    if basis not in gaps:
+                        gaps.append(basis)
+                    continue
+                kind = "interpretation" if basis == "model_interpretation" else "grounded"
+                checks.append(
+                    ParagraphCheck(kind, selected, tuple(ids), basis if basis != "verbatim" else "")
+                )
+                emitted = True
+            if not emitted:
+                continue
+            for point_id in ids:
+                if point_id in seen:
+                    continue
+                seen.add(point_id)
+                passage = passages[point_id]
+                rows.append(
+                    CitationRow(
+                        point_id=passage.point_id,
+                        material_id=passage.material_id,
+                        version=passage.version,
+                        filename=passage.filename,
+                        title=passage.title,
+                        page=passage.page,
+                        page_kind=passage.page_kind,
+                        quote=passage.quote,
+                        label=unit_label(passage.page_kind, passage.page),
+                    )
+                )
+            continue
+
+        supplement = _supplement_body(block)
+        if supplement is not None:
+            checks.append(ParagraphCheck("supplementary", supplement, (), "supplementary"))
+            if supplement:
+                supplements.append(supplement)
+            continue
+
+        connector = _approved_connector(text)
+        heading = heading_parts(text)
+        if heading:
+            headings[len(checks)] = heading
+        if connector is None and question and heading:
+            current_quotes = [passage.quote for key, passage in passages.items() if current(key)]
+            connector = question_heading(text, question, current_quotes)
+        if connector is not None:
+            checks.append(ParagraphCheck("connector", connector))
+            continue
+
+        checks.append(ParagraphCheck("unsupported", text, (), "uncited_claim"))
+        if "uncited_claim" not in gaps:
+            gaps.append("uncited_claim")
+
+    # A parent title and its subsection may both describe the same first verified
+    # paragraph. A sibling replaces an empty section, and a heading never becomes
+    # a citation or labels text verified against an unrelated page.
+    visible: set[int] = set()
+    pending: list[int] = []
+    for index, check in enumerate(checks):
+        if index in headings:
+            depth, _ = headings[index]
+            while pending and headings[pending[-1]][0] >= depth:
+                pending.pop()
+            if check.kind == "connector":
+                pending.append(index)
+        elif check.kind in {"grounded", "interpretation"}:
+            sources = [passages[key].quote for key in check.citations]
+            visible.update(
+                i
+                for i in pending
+                if heading_fits_content(headings[i][1], check.kind, check.text, sources)
+            )
+            pending.clear()
+            visible.add(index)
+        elif check.kind == "connector":
+            visible.add(index)
+    body = [check.text for index, check in enumerate(checks) if index in visible]
+    if not rows:
+        # Nothing the turn read backs any of this, so none of it is course
+        # teaching: connectors included, since there is no cited answer for
+        # them to connect.
+        body = []
+        gaps.append("no_cited_paragraph")
+    elif not body:
+        gaps.append("no_visible_paragraph")
+
+    return GroundedAnswer(
+        text="\n\n".join(body),
+        checks=tuple(checks),
+        citations=tuple(rows),
+        supplements=tuple(supplements),
+        gaps=tuple(gaps),
+        unknown=tuple(unknown),
+        stale=tuple(stale),
+    )
+
+
+__all__ = [
+    "CITATION_PATTERN",
+    "CLAIM_PARAGRAPH_CHARS",
+    "CitationReport",
+    "CitationRow",
+    "GroundedAnswer",
+    "MAX_PASSAGES",
+    "ParagraphCheck",
+    "Passage",
+    "SUPPLEMENT_PREFIXES",
+    "answer_contract",
+    "build_context",
+    "review_answer",
+    "search",
+    "unit_label",
+    "verify_citations",
+]

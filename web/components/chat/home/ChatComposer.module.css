@@ -1,0 +1,132 @@
+/* Modified for Learner Studio (upstream DeepTutor v1.6.15); see NOTICE and MODIFICATIONS.md. */
+.surface {
+  container: chat-composer / inline-size;
+}
+
+/* The action cluster stays against the lower edge when context wraps. */
+.toolbar {
+  position: relative;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  justify-content: flex-end;
+  gap: 4px;
+}
+
+.context {
+  display: flex;
+  flex: 1 1 min(100%, 168px);
+  min-width: 0;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px;
+}
+
+.context > * {
+  min-width: 0;
+  max-width: 100%;
+}
+
+.actions {
+  display: flex;
+  flex: 0 0 auto;
+  min-width: 0;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 6px;
+}
+
+.actionButton {
+  width: 2rem;
+  height: 2rem;
+  flex-shrink: 0;
+}
+
+.actionGlyph {
+  grid-area: 1 / 1;
+  transition: opacity var(--motion-fast) var(--motion-ease-out);
+}
+
+.toolbar [data-composer-fixed-label] {
+  display: none;
+}
+
+.toolbar [data-resource-label] {
+  display: none;
+}
+
+.toolbar [data-toolbar-label] {
+  display: none;
+}
+
+@container chat-composer (min-width: 600px) {
+  .toolbar [data-resource-label] {
+    display: inline;
+  }
+
+  .toolbar [data-composer-fixed-label] {
+    display: block;
+    width: 8rem;
+  }
+
+  .toolbar [data-toolbar-label] {
+    display: inline-flex;
+    max-width: 140px;
+  }
+
+  .toolbar [data-toolbar-label] > span {
+    min-width: 0;
+    flex-shrink: 1;
+    white-space: nowrap;
+  }
+
+  .toolbar [data-toolbar-label] > span > span {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+}
+
+.resourceRoot[data-resource-open="false"] [data-resource-layer] {
+  pointer-events: none;
+}
+
+.resourceGroup:not(:has(button)) {
+  display: none;
+}
+
+.resourceEmpty {
+  display: none;
+}
+
+.resourceGroups:not(:has(button)) + .resourceEmpty {
+  display: block;
+}
+
+@container chat-composer (max-width: 480px) {
+  /* Right-align to the whole toolbar so the middle actions' menus stay in the composer. */
+  .surface [data-composer-popover-anchor] {
+    position: static;
+  }
+
+  .surface [data-composer-popover] {
+    right: 0;
+    left: auto;
+    width: min(18rem, 100%);
+    transform-origin: bottom right;
+  }
+}
+
+@media (pointer: coarse) {
+  .actionButton,
+  .surface [data-composer-action] {
+    min-width: 44px;
+    min-height: 44px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .actionGlyph {
+    transition: none;
+  }
+}

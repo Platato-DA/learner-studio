@@ -1,0 +1,16 @@
+{
+  "checked_at": "2026-11-30",
+  "note": "Knowledge-engine brand marks. Byte-exact vendored copies from the recorded upstream MIT package. Engines without a license-clean brand asset render the neutral Lucide database glyph instead.",
+  "assets": {
+    "llamaindex-color.svg": {
+      "url": "https://unpkg.com/@lobehub/icons-static-svg@1.106.0/icons/llamaindex-color.svg",
+      "sha256": "3cf3cfd62c9ad6b687f9486dc0403d74de4b0a6616190297255b32764e2248cd",
+      "source": "@lobehub/icons-static-svg 1.106.0 (MIT)"
+    },
+    "obsidian-color.svg": {
+      "url": "https://unpkg.com/@lobehub/icons-static-svg@1.106.0/icons/obsidian-color.svg",
+      "sha256": "cb8d13afbcc2817956725f7ec4d3c2e9173c79988d178e0b7138b7595c13d261",
+      "source": "@lobehub/icons-static-svg 1.106.0 (MIT)"
+    }
+  }
+}

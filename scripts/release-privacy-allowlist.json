@@ -1,0 +1,1106 @@
+{
+  "identity": {
+    "deeptutor/services/rag/pipelines/llamaindex/vector_store.py": [
+      [
+        "personal home path",
+        "a9f990dea88b69440b448608a9ffc359f8717ef631d83f6b2cdf10c400ea50d9"
+      ]
+    ],
+    "deeptutor_web/.next/server/chunks/static/media/pdf.worker.min.7e365c10.mjs": [
+      [
+        "email address",
+        "defd0935554d1c0013e4ef88864c9cbf72f703c42a96549abd683f91b1fe9c38"
+      ],
+      [
+        "personal home path",
+        "4899316c3df8d4e171501719674377e217e901124b9c57cc56818f0a14418708"
+      ]
+    ],
+    "deeptutor_web/.next/static/chunks/6edf0643.3b7388bff92393ec.js": [
+      [
+        "email address",
+        "3de132cd98be7bf26b6f08e81c31c799a891bc32046b61f0b6fe3671ca2e44b5"
+      ],
+      [
+        "email address",
+        "41bdb9a15c1ff55374e8af8ef433882779105f437d21f143e0c9b5939544d860"
+      ]
+    ],
+    "deeptutor_web/.next/static/media/pdf.worker.min.74e36b2a.mjs": [
+      [
+        "email address",
+        "defd0935554d1c0013e4ef88864c9cbf72f703c42a96549abd683f91b1fe9c38"
+      ],
+      [
+        "personal home path",
+        "4899316c3df8d4e171501719674377e217e901124b9c57cc56818f0a14418708"
+      ]
+    ],
+    "deeptutor_web/THIRD_PARTY_NPM_LICENSES.txt": [
+      [
+        "email address",
+        "05271cd8819c07d0a683617df00449a90fc91c7afec80ef9b4b0eb0408795029"
+      ],
+      [
+        "email address",
+        "07edb8c171fe0a1c74d7fcf3f0cbbdd4cf47a9697c2075c7cda78589f59f03cc"
+      ],
+      [
+        "email address",
+        "086a2080030962824ce26dc376c280491d1ff5dcb4a9dce6582f34711b9a45a7"
+      ],
+      [
+        "email address",
+        "106a6c8669149a6395be25bbb8280adfc7252d58fb2de92d15a686a1e8a5f7dc"
+      ],
+      [
+        "email address",
+        "17264dae03f4cc2f111a68461d69c7f3f75dddcf270260e40614fa85a62ecb93"
+      ],
+      [
+        "email address",
+        "1f1bbe89c53d3caf19b86d1e0dffb0b6dd707ba6f3045eeea9238783c3863a3b"
+      ],
+      [
+        "email address",
+        "2034527d06cf8dff9165426f46011da7f9bdda703331ee6c442b6ff243434be7"
+      ],
+      [
+        "email address",
+        "24ce2a4494c802ef5991cff3abb790f2d4b858dab41f0b404dc819ca92c49bd3"
+      ],
+      [
+        "email address",
+        "26600966affe3708097607da8f51281d4c713b7264ce4e7b1fb0f38bb43c7f36"
+      ],
+      [
+        "email address",
+        "295dee0d3dbb93aac67e72ae4af40f728f050e5fd18417ad60d1ed19186ae03b"
+      ],
+      [
+        "email address",
+        "2c4bdabcfd116376f693b4f7975e41f303ebb56dc341ee6d656d68fea6e13e8c"
+      ],
+      [
+        "email address",
+        "2cc72d0a82ff0d684460a3e68e59de1bcac1ee8bc6fe3c76ff21cc8f91c9e4d8"
+      ],
+      [
+        "email address",
+        "2e08119ca40e0fc3445fe00dd37a7d236bfe8b63f5d228194a1fd22cb6090c4d"
+      ],
+      [
+        "email address",
+        "2f5fa6222669494b8d12fcbe14fd48cbd222a08591af73fec566f30af1b90cf8"
+      ],
+      [
+        "email address",
+        "31aac2a960e9009db95966253b45f1623c139a462182e747c88cd205cbb44292"
+      ],
+      [
+        "email address",
+        "4132b6bdc3ebb4e00238fad55c1b51b8707fd176521759c223dea69cb1b0622f"
+      ],
+      [
+        "email address",
+        "439caf3a901bc93070a23184327bd78ce9ecc9384d1356abacb91d6f611e493c"
+      ],
+      [
+        "email address",
+        "45021b26c08a27b1e17817a93f0a50e05185fa93946ced6330eb1c847f28be1c"
+      ],
+      [
+        "email address",
+        "5419aac783157c0810dda0aaea6d8cc8aeb033d72f7935ca4768f84bc09c6a27"
+      ],
+      [
+        "email address",
+        "6862c5f982b66fb948ded92fd0da4323cdd34f26f7d3ff5ba8ff2d1e4f36348a"
+      ],
+      [
+        "email address",
+        "6b18afa9fbf0b46c791119fcbaba7ad663533b8796af348963c475b482ad7a4e"
+      ],
+      [
+        "email address",
+        "6cad415bfd9152b3e8782799c6e35efa8b94eecbd945bbfc1778850d7eec02d0"
+      ],
+      [
+        "email address",
+        "7308e08d01ccae5716e1e6dbfbfd38c5c5aeb19315603bfc7d53528513cf6755"
+      ],
+      [
+        "email address",
+        "76631671a5ee78d09dfd3e63af0ae84fe7cebd1cb003cb3730d918ad8465da10"
+      ],
+      [
+        "email address",
+        "779e33084768717c203eefa9cf0b0f2c65dbf1497be38e7f6994ba04427b2740"
+      ],
+      [
+        "email address",
+        "7b80822671c9f80e2749a69f48801f9bd08a1047629b2cbae95eb74db8418275"
+      ],
+      [
+        "email address",
+        "82a8f6237bb263bac46d7cc8ec3054d715ce6a55a8626d6e977769d57d2c94e6"
+      ],
+      [
+        "email address",
+        "86b0db7b1247c0ea84b53e147eb5dbe05f9ad9f680b16cd820f8711b34978c11"
+      ],
+      [
+        "email address",
+        "88307332d8cd4b885645556e62daceb854f027b31917255ed95c4db2fbb3940c"
+      ],
+      [
+        "email address",
+        "8d0214eb48accc246c5f2009d383f7cf14d476afc23084eb1d814aaa3a0e7f3f"
+      ],
+      [
+        "email address",
+        "972f38f842d95d13f06a42c45914d01464a0359881c4c957b6d38f72a468a415"
+      ],
+      [
+        "email address",
+        "97f7b9150be37699192361c0d15e1436464be9f161b2f7b99f2dadacdaeaa2f3"
+      ],
+      [
+        "email address",
+        "98a76f3f9c651b05cf2ddf5a9978a2d6f1e56d03df9a314e4cf868d28a944fc3"
+      ],
+      [
+        "email address",
+        "9b274b72a63c2236ba08b9928fdefb02c1f99bc528a5043159d628cf3b34c88b"
+      ],
+      [
+        "email address",
+        "9ecf70b12e323ab9e9e4c48cef72c2be17f5119ea92f88a0b2555bf959d3b889"
+      ],
+      [
+        "email address",
+        "a0d4602853a0c952b5c5f2f8d66f0820a73a3774841aa4ba1a78c99ecb160348"
+      ],
+      [
+        "email address",
+        "a990d20a02bd75cd1fe1f06287415e931454d4edf6eabbad12e50c8f4a317cb9"
+      ],
+      [
+        "email address",
+        "b18513ac30a6978517fa8bafa3b4c536dbd2eba683adbc2bd15659c3d61d1b73"
+      ],
+      [
+        "email address",
+        "ba822a4a0ffc8df004606941d9fce04b6ab34d2e72904f44d2e4317c49a4eafc"
+      ],
+      [
+        "email address",
+        "bcca653e7cb3266dfe4c2d7c47cfaa6356cfcdc678e9b3f54c49165e97ea696f"
+      ],
+      [
+        "email address",
+        "bdf9ce3b6fad26286e88dc74fe508107913344140b3282382d6ee4c290e7175c"
+      ],
+      [
+        "email address",
+        "c8d628d5b491100c3580519de419af7b65cb7b57de3597e174d089b524d3cf79"
+      ],
+      [
+        "email address",
+        "d210a4a753890cb209d32774126de1ce83d36e81bbe7c83024ebd9269a1c6647"
+      ],
+      [
+        "email address",
+        "d2eb17eb15c4304d68edb2edb6752eac8362634e2e740eb47c52b76c10befbd9"
+      ],
+      [
+        "email address",
+        "d5fc0d8ef40b31c3d5cdf396ec4ccd8156ceb2ac9a62622dea76ef220d02d2f0"
+      ],
+      [
+        "email address",
+        "d7c7dcd6b212ad8eaa5aacef394e491daaa510680bf770245bf8065ed13e5908"
+      ],
+      [
+        "email address",
+        "d8398707027e7d7704734165f90e84e8ecfd5742fe31031970bf4d9ad72a8b5b"
+      ],
+      [
+        "email address",
+        "d88efaf51b888b17fa00a8c7a5cae5ae9043edfe235dcaaaa7b9d07583c0c98c"
+      ],
+      [
+        "email address",
+        "db9fc970a0549e100167d5fc2c2e0eed7f6804342eaa91729a8a421887f501d6"
+      ],
+      [
+        "email address",
+        "dc6a4beb8a9ce463571ebdeeb6649fb9f4f9190870e9156ac2501687f3145af3"
+      ],
+      [
+        "email address",
+        "f6104b6c91bc936623d5074aed229fcb6b2f6438249c1847a44461e452d2ab09"
+      ],
+      [
+        "email address",
+        "fef05dceaeceb6c1a85e3a22ed05ca2756779581db32c3172bcd364c6f748875"
+      ]
+    ],
+    "deeptutor_web/node_modules/@img/colour/package.json": [
+      [
+        "email address",
+        "05271cd8819c07d0a683617df00449a90fc91c7afec80ef9b4b0eb0408795029"
+      ],
+      [
+        "email address",
+        "b18513ac30a6978517fa8bafa3b4c536dbd2eba683adbc2bd15659c3d61d1b73"
+      ],
+      [
+        "email address",
+        "b9d339ad953a06c31bb65a1cc6a1745ffd3c0fee4d2fb3ebb67972d7ad31047e"
+      ]
+    ],
+    "deeptutor_web/node_modules/@next/env/dist/index.js": [
+      [
+        "email address",
+        "f5692a5f7915868accd6d316c458f679a366f9a5a487770da174e99859586585"
+      ]
+    ],
+    "deeptutor_web/node_modules/@next/env/package.json": [
+      [
+        "email address",
+        "6cad415bfd9152b3e8782799c6e35efa8b94eecbd945bbfc1778850d7eec02d0"
+      ]
+    ],
+    "deeptutor_web/node_modules/@swc/helpers/package.json": [
+      [
+        "email address",
+        "d360e64b96417a2bc05620ca5bb0bf1f01943f50b7ba0bb81c5eb882199b1c44"
+      ]
+    ],
+    "deeptutor_web/node_modules/balanced-match/package.json": [
+      [
+        "email address",
+        "6a0204667420353ec29284d29a595d7fd623338595ef6ca93948fd6470385f1b"
+      ]
+    ],
+    "deeptutor_web/node_modules/brace-expansion/package.json": [
+      [
+        "email address",
+        "6a0204667420353ec29284d29a595d7fd623338595ef6ca93948fd6470385f1b"
+      ]
+    ],
+    "deeptutor_web/node_modules/caniuse-lite/package.json": [
+      [
+        "email address",
+        "c1b29ef74d9e32c26a2be9b94e1fd242867dae8903c187c7ba7c0086edbbb7e7"
+      ]
+    ],
+    "deeptutor_web/node_modules/concat-map/package.json": [
+      [
+        "email address",
+        "2034527d06cf8dff9165426f46011da7f9bdda703331ee6c442b6ff243434be7"
+      ]
+    ],
+    "deeptutor_web/node_modules/detect-libc/package.json": [
+      [
+        "email address",
+        "2328b765922870fd93076a49ee7e2c067fccfd6d986fa9441e2661454f5bd074"
+      ],
+      [
+        "email address",
+        "4b855f53431303251a0aaf758c8e39f0ae10c02d5754c5031ab57d9ba025b884"
+      ],
+      [
+        "email address",
+        "8363300f6205fec74ab97ae8bd4f05011d38604c5e93621add9dbec89e94f255"
+      ]
+    ],
+    "deeptutor_web/node_modules/fs.realpath/package.json": [
+      [
+        "email address",
+        "b0373516d594ddd199b25c3655332b354837e065c5cc232f5043189897900ca7"
+      ]
+    ],
+    "deeptutor_web/node_modules/glob/package.json": [
+      [
+        "email address",
+        "b0373516d594ddd199b25c3655332b354837e065c5cc232f5043189897900ca7"
+      ]
+    ],
+    "deeptutor_web/node_modules/inflight/package.json": [
+      [
+        "email address",
+        "b0373516d594ddd199b25c3655332b354837e065c5cc232f5043189897900ca7"
+      ]
+    ],
+    "deeptutor_web/node_modules/minimatch/package.json": [
+      [
+        "email address",
+        "b0373516d594ddd199b25c3655332b354837e065c5cc232f5043189897900ca7"
+      ]
+    ],
+    "deeptutor_web/node_modules/nanoid/package.json": [
+      [
+        "email address",
+        "a0d4602853a0c952b5c5f2f8d66f0820a73a3774841aa4ba1a78c99ecb160348"
+      ]
+    ],
+    "deeptutor_web/node_modules/next/dist/build/webpack/loaders/css-loader/src/camelcase.js": [
+      [
+        "email address",
+        "295dee0d3dbb93aac67e72ae4af40f728f050e5fd18417ad60d1ed19186ae03b"
+      ]
+    ],
+    "deeptutor_web/node_modules/next/dist/build/webpack/plugins/react-loadable-plugin.js": [
+      [
+        "email address",
+        "7cc421e1b60cb21aec7910bbb9c2ad182c5ee645a3bfea794b7086aef9ca4773"
+      ]
+    ],
+    "deeptutor_web/node_modules/next/dist/compiled/@napi-rs/triples/package.json": [
+      [
+        "email address",
+        "d5fc0d8ef40b31c3d5cdf396ec4ccd8156ceb2ac9a62622dea76ef220d02d2f0"
+      ]
+    ],
+    "deeptutor_web/node_modules/next/dist/compiled/@vercel/nft/index.js": [
+      [
+        "email address",
+        "469185b1d02e7ced989ef28e1c09396ce8631fffc573bcfdece844d5978ee455"
+      ]
+    ],
+    "deeptutor_web/node_modules/next/dist/compiled/assert/assert.js": [
+      [
+        "email address",
+        "2985405b5c11775f658898b6945083c6beaf7a151d0c800006cc68072b8dedb5"
+      ]
+    ],
+    "deeptutor_web/node_modules/next/dist/compiled/browserify-zlib/package.json": [
+      [
+        "email address",
+        "6862c5f982b66fb948ded92fd0da4323cdd34f26f7d3ff5ba8ff2d1e4f36348a"
+      ]
+    ],
+    "deeptutor_web/node_modules/next/dist/compiled/browserslist/package.json": [
+      [
+        "email address",
+        "a0d4602853a0c952b5c5f2f8d66f0820a73a3774841aa4ba1a78c99ecb160348"
+      ]
+    ],
+    "deeptutor_web/node_modules/next/dist/compiled/buffer/package.json": [
+      [
+        "email address",
+        "2985405b5c11775f658898b6945083c6beaf7a151d0c800006cc68072b8dedb5"
+      ]
+    ],
+    "deeptutor_web/node_modules/next/dist/compiled/busboy/package.json": [
+      [
+        "email address",
+        "3806d81ec62811526a0c8e7adbc17f4ce74bdbca9da378e1755a859ed8c832fa"
+      ]
+    ],
+    "deeptutor_web/node_modules/next/dist/compiled/bytes/package.json": [
+      [
+        "email address",
+        "d7c7dcd6b212ad8eaa5aacef394e491daaa510680bf770245bf8065ed13e5908"
+      ]
+    ],
+    "deeptutor_web/node_modules/next/dist/compiled/ci-info/package.json": [
+      [
+        "email address",
+        "eacbf5c642155011cfdbd77cf02a128edd00c0ad95dbf499950f0fb990be86d4"
+      ]
+    ],
+    "deeptutor_web/node_modules/next/dist/compiled/commander/package.json": [
+      [
+        "email address",
+        "d7c7dcd6b212ad8eaa5aacef394e491daaa510680bf770245bf8065ed13e5908"
+      ]
+    ],
+    "deeptutor_web/node_modules/next/dist/compiled/conf/index.js": [
+      [
+        "email address",
+        "1d734436111ac10d7f91eb673a8ff8654201596c059ae790fe948505b57ff7c4"
+      ],
+      [
+        "email address",
+        "8cac2e40f0f096024aacea23a1b567f676d3c50eafc7daf4839827de0f0bab4a"
+      ],
+      [
+        "email address",
+        "9b89605fef0b7bc1bbc584fdf9312181c2373a6867bb8822fd38fa01ce062100"
+      ]
+    ],
+    "deeptutor_web/node_modules/next/dist/compiled/conf/package.json": [
+      [
+        "email address",
+        "295dee0d3dbb93aac67e72ae4af40f728f050e5fd18417ad60d1ed19186ae03b"
+      ]
+    ],
+    "deeptutor_web/node_modules/next/dist/compiled/content-disposition/package.json": [
+      [
+        "email address",
+        "2e08119ca40e0fc3445fe00dd37a7d236bfe8b63f5d228194a1fd22cb6090c4d"
+      ]
+    ],
+    "deeptutor_web/node_modules/next/dist/compiled/content-type/package.json": [
+      [
+        "email address",
+        "2e08119ca40e0fc3445fe00dd37a7d236bfe8b63f5d228194a1fd22cb6090c4d"
+      ]
+    ],
+    "deeptutor_web/node_modules/next/dist/compiled/cookie/package.json": [
+      [
+        "email address",
+        "97f7b9150be37699192361c0d15e1436464be9f161b2f7b99f2dadacdaeaa2f3"
+      ]
+    ],
+    "deeptutor_web/node_modules/next/dist/compiled/cross-spawn/package.json": [
+      [
+        "email address",
+        "2c843ac9ea23792c7a293a1ae17fdd38cc7a9f99044c5ced1a611b7ea3acdc14"
+      ]
+    ],
+    "deeptutor_web/node_modules/next/dist/compiled/crypto-browserify/package.json": [
+      [
+        "email address",
+        "63f59ed7a0a29db8564f85a465f8c420a84285b17c1af951984621e25fd7e60b"
+      ]
+    ],
+    "deeptutor_web/node_modules/next/dist/compiled/data-uri-to-buffer/package.json": [
+      [
+        "email address",
+        "8d0214eb48accc246c5f2009d383f7cf14d476afc23084eb1d814aaa3a0e7f3f"
+      ]
+    ],
+    "deeptutor_web/node_modules/next/dist/compiled/debug/package.json": [
+      [
+        "email address",
+        "d7c7dcd6b212ad8eaa5aacef394e491daaa510680bf770245bf8065ed13e5908"
+      ]
+    ],
+    "deeptutor_web/node_modules/next/dist/compiled/domain-browser/package.json": [
+      [
+        "email address",
+        "4a6ecaea981bdeee8503612b672147220f5d1371bf645722453fe7d4ffc501ee"
+      ]
+    ],
+    "deeptutor_web/node_modules/next/dist/compiled/events/package.json": [
+      [
+        "email address",
+        "cdcf9fe46fe09fdc3562b1f8c387922f274f2f826b67a1147ed2bb8fd3bf4711"
+      ]
+    ],
+    "deeptutor_web/node_modules/next/dist/compiled/find-up/package.json": [
+      [
+        "email address",
+        "295dee0d3dbb93aac67e72ae4af40f728f050e5fd18417ad60d1ed19186ae03b"
+      ]
+    ],
+    "deeptutor_web/node_modules/next/dist/compiled/fresh/package.json": [
+      [
+        "email address",
+        "d7c7dcd6b212ad8eaa5aacef394e491daaa510680bf770245bf8065ed13e5908"
+      ]
+    ],
+    "deeptutor_web/node_modules/next/dist/compiled/glob/package.json": [
+      [
+        "email address",
+        "b0373516d594ddd199b25c3655332b354837e065c5cc232f5043189897900ca7"
+      ]
+    ],
+    "deeptutor_web/node_modules/next/dist/compiled/gzip-size/package.json": [
+      [
+        "email address",
+        "295dee0d3dbb93aac67e72ae4af40f728f050e5fd18417ad60d1ed19186ae03b"
+      ]
+    ],
+    "deeptutor_web/node_modules/next/dist/compiled/http-proxy-agent/package.json": [
+      [
+        "email address",
+        "8d0214eb48accc246c5f2009d383f7cf14d476afc23084eb1d814aaa3a0e7f3f"
+      ]
+    ],
+    "deeptutor_web/node_modules/next/dist/compiled/http-proxy/package.json": [
+      [
+        "email address",
+        "4eb3b6ee586617b649527a9be0f5335a33303902b7d0d99cfd8b418140028f2d"
+      ]
+    ],
+    "deeptutor_web/node_modules/next/dist/compiled/https-browserify/package.json": [
+      [
+        "email address",
+        "2034527d06cf8dff9165426f46011da7f9bdda703331ee6c442b6ff243434be7"
+      ]
+    ],
+    "deeptutor_web/node_modules/next/dist/compiled/https-proxy-agent/package.json": [
+      [
+        "email address",
+        "8d0214eb48accc246c5f2009d383f7cf14d476afc23084eb1d814aaa3a0e7f3f"
+      ]
+    ],
+    "deeptutor_web/node_modules/next/dist/compiled/image-size/package.json": [
+      [
+        "email address",
+        "3a89842fbb99861f12a42ba31adee53287eaabea50594e0b0095e2a4456c188e"
+      ]
+    ],
+    "deeptutor_web/node_modules/next/dist/compiled/ipaddr.js/package.json": [
+      [
+        "email address",
+        "db9fc970a0549e100167d5fc2c2e0eed7f6804342eaa91729a8a421887f501d6"
+      ]
+    ],
+    "deeptutor_web/node_modules/next/dist/compiled/is-animated/package.json": [
+      [
+        "email address",
+        "086a2080030962824ce26dc376c280491d1ff5dcb4a9dce6582f34711b9a45a7"
+      ]
+    ],
+    "deeptutor_web/node_modules/next/dist/compiled/is-docker/package.json": [
+      [
+        "email address",
+        "295dee0d3dbb93aac67e72ae4af40f728f050e5fd18417ad60d1ed19186ae03b"
+      ]
+    ],
+    "deeptutor_web/node_modules/next/dist/compiled/is-wsl/package.json": [
+      [
+        "email address",
+        "295dee0d3dbb93aac67e72ae4af40f728f050e5fd18417ad60d1ed19186ae03b"
+      ]
+    ],
+    "deeptutor_web/node_modules/next/dist/compiled/json5/package.json": [
+      [
+        "email address",
+        "0c0cb18df41d8ff07944617ce43d9f5074f3b7f91ad91ac3058335cc487c4c48"
+      ]
+    ],
+    "deeptutor_web/node_modules/next/dist/compiled/lodash.curry/package.json": [
+      [
+        "email address",
+        "c42dba9db4d4e1333c3ebf5ec6275e77fb5f7afdb04f840015a3525690d1db81"
+      ]
+    ],
+    "deeptutor_web/node_modules/next/dist/compiled/lru-cache/package.json": [
+      [
+        "email address",
+        "b0373516d594ddd199b25c3655332b354837e065c5cc232f5043189897900ca7"
+      ]
+    ],
+    "deeptutor_web/node_modules/next/dist/compiled/nanoid/package.json": [
+      [
+        "email address",
+        "a0d4602853a0c952b5c5f2f8d66f0820a73a3774841aa4ba1a78c99ecb160348"
+      ]
+    ],
+    "deeptutor_web/node_modules/next/dist/compiled/os-browserify/package.json": [
+      [
+        "email address",
+        "571d7f5e27323fbc58cfc2bb3ccfc987ebaef9d9a13e3136c573804952359989"
+      ]
+    ],
+    "deeptutor_web/node_modules/next/dist/compiled/p-limit/package.json": [
+      [
+        "email address",
+        "295dee0d3dbb93aac67e72ae4af40f728f050e5fd18417ad60d1ed19186ae03b"
+      ]
+    ],
+    "deeptutor_web/node_modules/next/dist/compiled/path-browserify/package.json": [
+      [
+        "email address",
+        "2034527d06cf8dff9165426f46011da7f9bdda703331ee6c442b6ff243434be7"
+      ]
+    ],
+    "deeptutor_web/node_modules/next/dist/compiled/postcss-flexbugs-fixes/package.json": [
+      [
+        "email address",
+        "d210a4a753890cb209d32774126de1ce83d36e81bbe7c83024ebd9269a1c6647"
+      ]
+    ],
+    "deeptutor_web/node_modules/next/dist/compiled/postcss-preset-env/index.cjs": [
+      [
+        "email address",
+        "a5d17e7f27a62bf504ed963d0558200bc67e520931ea4cf4df2244d5cf2a66b3"
+      ]
+    ],
+    "deeptutor_web/node_modules/next/dist/compiled/postcss-preset-env/package.json": [
+      [
+        "email address",
+        "2a64564261b1d22d03719223d827faf624d7e6f28baca71a216b2d53362f3bf1"
+      ]
+    ],
+    "deeptutor_web/node_modules/next/dist/compiled/postcss-scss/package.json": [
+      [
+        "email address",
+        "a0d4602853a0c952b5c5f2f8d66f0820a73a3774841aa4ba1a78c99ecb160348"
+      ]
+    ],
+    "deeptutor_web/node_modules/next/dist/compiled/postcss-value-parser/package.json": [
+      [
+        "email address",
+        "f6104b6c91bc936623d5074aed229fcb6b2f6438249c1847a44461e452d2ab09"
+      ]
+    ],
+    "deeptutor_web/node_modules/next/dist/compiled/process/package.json": [
+      [
+        "email address",
+        "97f7b9150be37699192361c0d15e1436464be9f161b2f7b99f2dadacdaeaa2f3"
+      ]
+    ],
+    "deeptutor_web/node_modules/next/dist/compiled/querystring-es3/package.json": [
+      [
+        "email address",
+        "cdcf9fe46fe09fdc3562b1f8c387922f274f2f826b67a1147ed2bb8fd3bf4711"
+      ]
+    ],
+    "deeptutor_web/node_modules/next/dist/compiled/raw-body/package.json": [
+      [
+        "email address",
+        "4132b6bdc3ebb4e00238fad55c1b51b8707fd176521759c223dea69cb1b0622f"
+      ]
+    ],
+    "deeptutor_web/node_modules/next/dist/compiled/regenerator-runtime/package.json": [
+      [
+        "email address",
+        "e4319d29888b5a7e3abe67f0da9e2ac9abbaa8e24a0533839e8ba658e5e59b5c"
+      ]
+    ],
+    "deeptutor_web/node_modules/next/dist/compiled/send/package.json": [
+      [
+        "email address",
+        "d7c7dcd6b212ad8eaa5aacef394e491daaa510680bf770245bf8065ed13e5908"
+      ]
+    ],
+    "deeptutor_web/node_modules/next/dist/compiled/shell-quote/package.json": [
+      [
+        "email address",
+        "2034527d06cf8dff9165426f46011da7f9bdda703331ee6c442b6ff243434be7"
+      ]
+    ],
+    "deeptutor_web/node_modules/next/dist/compiled/source-map/package.json": [
+      [
+        "email address",
+        "0fad30c8c93627d315e35cd135ee5b549a8a4b4974a9cb02c8fc374d0b2b2795"
+      ]
+    ],
+    "deeptutor_web/node_modules/next/dist/compiled/source-map08/package.json": [
+      [
+        "email address",
+        "0fad30c8c93627d315e35cd135ee5b549a8a4b4974a9cb02c8fc374d0b2b2795"
+      ]
+    ],
+    "deeptutor_web/node_modules/next/dist/compiled/stacktrace-parser/package.json": [
+      [
+        "email address",
+        "f077c99310780bdfaf5180b989c556de82fc157db2a6a506fb62dca7bc9ac001"
+      ]
+    ],
+    "deeptutor_web/node_modules/next/dist/compiled/stream-browserify/package.json": [
+      [
+        "email address",
+        "2034527d06cf8dff9165426f46011da7f9bdda703331ee6c442b6ff243434be7"
+      ]
+    ],
+    "deeptutor_web/node_modules/next/dist/compiled/string-hash/package.json": [
+      [
+        "email address",
+        "360ec57d71675ede83c400bdc16f12dede9d2971fd0481838a01cf09722e3e82"
+      ]
+    ],
+    "deeptutor_web/node_modules/next/dist/compiled/strip-ansi/package.json": [
+      [
+        "email address",
+        "295dee0d3dbb93aac67e72ae4af40f728f050e5fd18417ad60d1ed19186ae03b"
+      ]
+    ],
+    "deeptutor_web/node_modules/next/dist/compiled/text-table/package.json": [
+      [
+        "email address",
+        "2034527d06cf8dff9165426f46011da7f9bdda703331ee6c442b6ff243434be7"
+      ]
+    ],
+    "deeptutor_web/node_modules/next/dist/compiled/timers-browserify/package.json": [
+      [
+        "email address",
+        "07edb8c171fe0a1c74d7fcf3f0cbbdd4cf47a9697c2075c7cda78589f59f03cc"
+      ]
+    ],
+    "deeptutor_web/node_modules/next/dist/compiled/tty-browserify/package.json": [
+      [
+        "email address",
+        "2034527d06cf8dff9165426f46011da7f9bdda703331ee6c442b6ff243434be7"
+      ]
+    ],
+    "deeptutor_web/node_modules/next/dist/compiled/unistore/package.json": [
+      [
+        "email address",
+        "c922e130e22ed469e3d91cf4be9b2c3d225bbd1cfd2d25fe63df9b50c657a2f7"
+      ]
+    ],
+    "deeptutor_web/node_modules/next/dist/compiled/vm-browserify/package.json": [
+      [
+        "email address",
+        "2034527d06cf8dff9165426f46011da7f9bdda703331ee6c442b6ff243434be7"
+      ]
+    ],
+    "deeptutor_web/node_modules/next/dist/compiled/ws/package.json": [
+      [
+        "email address",
+        "439caf3a901bc93070a23184327bd78ce9ecc9384d1356abacb91d6f611e493c"
+      ]
+    ],
+    "deeptutor_web/node_modules/next/dist/compiled/zod-validation-error/package.json": [
+      [
+        "email address",
+        "6d26954dd174b7fe997493c3d15d30265095c5faca3184538095849af9919266"
+      ]
+    ],
+    "deeptutor_web/node_modules/next/dist/compiled/zod/package.json": [
+      [
+        "email address",
+        "2a083321eec6c39a74de657c71ea8a4dbc140eaf932e475dc6b6c6aa6593ee2c"
+      ]
+    ],
+    "deeptutor_web/node_modules/next/dist/next-devtools/server/launch-editor.js": [
+      [
+        "personal home path",
+        "2d6c9b2a300792298fcb1fecc49d65b47dfaafb3451ad67c7cd462a2b8c29717"
+      ]
+    ],
+    "deeptutor_web/node_modules/next/dist/server/lib/etag.js": [
+      [
+        "email address",
+        "efda0851268c33e195140e8cf67a9ac8026921733a450ff4123f215236274915"
+      ]
+    ],
+    "deeptutor_web/node_modules/next/dist/shared/lib/dset.js": [
+      [
+        "email address",
+        "bdf9ce3b6fad26286e88dc74fe508107913344140b3282382d6ee4c290e7175c"
+      ]
+    ],
+    "deeptutor_web/node_modules/next/dist/shared/lib/loadable.shared-runtime.js": [
+      [
+        "email address",
+        "7cc421e1b60cb21aec7910bbb9c2ad182c5ee645a3bfea794b7086aef9ca4773"
+      ]
+    ],
+    "deeptutor_web/node_modules/next/node_modules/postcss/package.json": [
+      [
+        "email address",
+        "a0d4602853a0c952b5c5f2f8d66f0820a73a3774841aa4ba1a78c99ecb160348"
+      ]
+    ],
+    "deeptutor_web/node_modules/once/package.json": [
+      [
+        "email address",
+        "b0373516d594ddd199b25c3655332b354837e065c5cc232f5043189897900ca7"
+      ]
+    ],
+    "deeptutor_web/node_modules/path-is-absolute/package.json": [
+      [
+        "email address",
+        "295dee0d3dbb93aac67e72ae4af40f728f050e5fd18417ad60d1ed19186ae03b"
+      ]
+    ],
+    "deeptutor_web/node_modules/rimraf/package.json": [
+      [
+        "email address",
+        "b0373516d594ddd199b25c3655332b354837e065c5cc232f5043189897900ca7"
+      ]
+    ],
+    "deeptutor_web/node_modules/source-map-js/package.json": [
+      [
+        "email address",
+        "03a1be386139a2a8cf8d5251b1dfa37cfd313520ea002751a265471626444a6e"
+      ],
+      [
+        "email address",
+        "04f0e82765a6cb7cd264b3d38f67fa54dc141c9d12c5822dd5abb3b3de5a5389"
+      ],
+      [
+        "email address",
+        "07edb8c171fe0a1c74d7fcf3f0cbbdd4cf47a9697c2075c7cda78589f59f03cc"
+      ],
+      [
+        "email address",
+        "0b80625b699f30835f502b69a57bd5df1610f4a7ffeb72175d080d40aa1644dd"
+      ],
+      [
+        "email address",
+        "0d28665374d71ce68fc3d29b412d79bc07800cf502d8dc2987db45eba32d0bd1"
+      ],
+      [
+        "email address",
+        "0fad30c8c93627d315e35cd135ee5b549a8a4b4974a9cb02c8fc374d0b2b2795"
+      ],
+      [
+        "email address",
+        "108515c48fa53fd20939971ba6b4ee9184810f22c23381bb758c4f64574f139e"
+      ],
+      [
+        "email address",
+        "2408ee13b424201011e0eaa5435d44696a0e160bb991ed8def1edc0bafa423d3"
+      ],
+      [
+        "email address",
+        "29cc9b4569f6c6a4e6f754706010be5962ffdae9cdbfdeaca8131d5ca535d4ed"
+      ],
+      [
+        "email address",
+        "31aac2a960e9009db95966253b45f1623c139a462182e747c88cd205cbb44292"
+      ],
+      [
+        "email address",
+        "3263cea672bf0cc3927e085ff3b4b2defcc47e5d364727d1b217b2efb33ce9c7"
+      ],
+      [
+        "email address",
+        "3dace31af562fb42a281e9870b5efa5e40e10036c8be4c21cfdee128bae1ce23"
+      ],
+      [
+        "email address",
+        "40adf0e697b1769e124a47cca7c000d995b5c16a5fbb8664449966a574874440"
+      ],
+      [
+        "email address",
+        "45466deea55d59d32134a9ead8e0cd260a80c1ec39edb2a43972a7af93be6a80"
+      ],
+      [
+        "email address",
+        "52e05c4f4f29d8b6a6d13de39e2ebf43d2c475bd8e88460c1209ab56e2f5b7c0"
+      ],
+      [
+        "email address",
+        "55bb3284db6bc25bc5433a67dbc240e65d3d8d55654b741920b8d4405eb055c2"
+      ],
+      [
+        "email address",
+        "56c1f312394cabaa2b4194f9375a535f8be9bdb11858ebdc212171505a6a2f3b"
+      ],
+      [
+        "email address",
+        "5840a7b36d2b648aaa115e655e2967cfaef715170f456cdb4cfa03c653fb7ac0"
+      ],
+      [
+        "email address",
+        "5fa20daa64c69cdc207ee3e06238243bcb6559ddeb1dc18ee466b2c0a8fd665d"
+      ],
+      [
+        "email address",
+        "68d9460b1ae8f6af8335a64164b8f3a2f79ff52e9bb31428f9cd0b35249bd472"
+      ],
+      [
+        "email address",
+        "77ce40c1c73c32d01db17e40f7ec3f3065628a0c28ed4249ab870c77de879ac6"
+      ],
+      [
+        "email address",
+        "7d6575dc18dea8dc1847e0e24e5906117a89c16bcc2b429adbe254db6bafa031"
+      ],
+      [
+        "email address",
+        "7e5ec6fe99e55c59d32f96b620a667c5abd9491cd8785606be890e75345ddd22"
+      ],
+      [
+        "email address",
+        "9569f5058cbee90a3a3a07fee3a350a5bc329a5670b5911c7a8547d51aab07dd"
+      ],
+      [
+        "email address",
+        "96b06fa05ab0c6848631fe97f9845bfdc0fa9099b5e24245253bb9c90d8991dd"
+      ],
+      [
+        "email address",
+        "a3078d7f40185c909d6cdadfb8e492e8a0f1cd68ebbe93cebe95dc58d514f89e"
+      ],
+      [
+        "email address",
+        "ac94f7c22e4c1052dfdab47d0a3dda68da6e72a0863f699c368e8c660cef5666"
+      ],
+      [
+        "email address",
+        "af6fe104e4d1032db275c0cba22955c3b511982b37804e27a5e7fd3bd010e7c2"
+      ],
+      [
+        "email address",
+        "b18513ac30a6978517fa8bafa3b4c536dbd2eba683adbc2bd15659c3d61d1b73"
+      ],
+      [
+        "email address",
+        "b2b11e32c9e04d31125e070bd7d4e3c0695a30cb6a4018a7ccff01d8d289d0b8"
+      ],
+      [
+        "email address",
+        "c1aa38b5de66fc9eaf05cb199788691f898b52f8eeecd676dc7bd40ea62acc55"
+      ],
+      [
+        "email address",
+        "d10d0890a23571536f064187449810021ffbc78aa15c3b743d1bd8e5d69dfe7f"
+      ],
+      [
+        "email address",
+        "d6a88f7e53a9da4216c63f81e28b200a19aea03e721de972e696aeaff5d6bf3c"
+      ],
+      [
+        "email address",
+        "dcba53014107bcf90c859539946a3a79995210b44227a8fe9c1d4c8c7ac37ae2"
+      ],
+      [
+        "email address",
+        "e1b15f372b1893e0153e6ae3fe95623615fb90935278a320e7b13688bdbfcc07"
+      ],
+      [
+        "email address",
+        "f3b4254d4038e78074fb3151ce5d2f0b7cd6b22d060e9fd69f4e56ccf718c342"
+      ],
+      [
+        "email address",
+        "f6089e6a1119af6021327b8d7265e5aabd63747ed733ac21e88131a71351edd5"
+      ]
+    ],
+    "deeptutor_web/node_modules/wrappy/package.json": [
+      [
+        "email address",
+        "b0373516d594ddd199b25c3655332b354837e065c5cc232f5043189897900ca7"
+      ]
+    ],
+    "deeptutor_web/public/pdfjs/wasm/openjpeg_nowasm_fallback.js": [
+      [
+        "personal home path",
+        "4899316c3df8d4e171501719674377e217e901124b9c57cc56818f0a14418708"
+      ]
+    ],
+    "docker-compose.yml": [
+      [
+        "personal home path",
+        "b1cbc5f347543a03701354923cd95344068142e4aa08c74d259fbfe7c62984fc"
+      ]
+    ],
+    "tests/api/test_studio_setup.py": [
+      [
+        "email address",
+        "b8f999ac431a776ab01fbc26589d232bfb2888aa5193a092ad52eabb9f92a66c"
+      ]
+    ],
+    "tests/fixtures/lightrag_bridge/extract_legacy_example.py": [
+      [
+        "personal home path",
+        "ce4fda4853034472c713fc88ba561a14b5f27bfef5f4ba41d16cac537500666c"
+      ]
+    ],
+    "tests/multi_user/test_login_username_contract.py": [
+      [
+        "email address",
+        "5edfa2692bdacc5e6ee805c626c50cb44cebb065f092d9a1067d89f74dacd326"
+      ],
+      [
+        "email address",
+        "7c70ce1fbabf0bd7635feed38d82f8b0ceaa0d875f40a0d6ef654413bec1c86a"
+      ]
+    ],
+    "tests/packaging/test_web_asset_validation.py": [
+      [
+        "personal home path",
+        "02119c8df3b6f7cd8027ed04d31f08d12fda8c357bc8f1ab8fb31b66e895c934"
+      ]
+    ],
+    "tests/services/cli_apps/test_models.py": [
+      [
+        "email address",
+        "3de132cd98be7bf26b6f08e81c31c799a891bc32046b61f0b6fe3671ca2e44b5"
+      ]
+    ],
+    "tests/services/llm/test_opencode_go_session.py": [
+      [
+        "email address",
+        "b8f999ac431a776ab01fbc26589d232bfb2888aa5193a092ad52eabb9f92a66c"
+      ]
+    ],
+    "tests/services/rag/test_llamaindex_faiss_vector_store.py": [
+      [
+        "personal home path",
+        "a9f990dea88b69440b448608a9ffc359f8717ef631d83f6b2cdf10c400ea50d9"
+      ]
+    ],
+    "tests/services/session/test_artifact_attachments.py": [
+      [
+        "personal home path",
+        "9a5c216cbf03125df19327489ca09091665387ff887756a49fb3f74cf4d4d9d6"
+      ]
+    ],
+    "tests/services/test_app_update.py": [
+      [
+        "email address",
+        "3b1e1096eaa8654b84315d7538d47b7efdc2139f8ed4c429388c78350cf368e4"
+      ]
+    ],
+    "tests/services/test_voice.py": [
+      [
+        "personal home path",
+        "07eabb74acfeb0cd46f7af2ccf9114d9bee6ee95ff8c65fa060e96ddf3260d4a"
+      ],
+      [
+        "personal home path",
+        "1c0d46d97ceb6bdb5b01488a0fcd27a10e8324a73cd56dc1509d87bffb7715d7"
+      ],
+      [
+        "personal home path",
+        "5680f06759d0ed9dc35e73e219986bd5d99e79f415cc5a18476ced7817b233a2"
+      ],
+      [
+        "personal home path",
+        "eb33784d7ed154119c68f7b2871fa806e38d9d32edc65448b9a336adfff2af2b"
+      ]
+    ],
+    "tests/test_prepare_web_package.py": [
+      [
+        "personal home path",
+        "772e9a0a27febcda44873deec1611c56c846625f16ae00159ebdc885640e5c61"
+      ],
+      [
+        "personal home path",
+        "b1cbc5f347543a03701354923cd95344068142e4aa08c74d259fbfe7c62984fc"
+      ]
+    ],
+    "tests/utils/test_document_validator.py": [
+      [
+        "personal home path",
+        "25f4e6fe5bb18db2f41e17b6878294cdecbc46fd5fd0a11e497296652ed6fc4c"
+      ],
+      [
+        "personal home path",
+        "cc3d02f94d6796356957aa6ea0416f7efccbc26dcb18393fcbd41dd500c0592e"
+      ]
+    ],
+    "web/lib/latex-commands.ts": [
+      [
+        "personal home path",
+        "25f4e6fe5bb18db2f41e17b6878294cdecbc46fd5fd0a11e497296652ed6fc4c"
+      ]
+    ],
+    "web/package-lock.json": [
+      [
+        "email address",
+        "b0373516d594ddd199b25c3655332b354837e065c5cc232f5043189897900ca7"
+      ]
+    ],
+    "web/tests/latex-normalize.test.ts": [
+      [
+        "personal home path",
+        "25f4e6fe5bb18db2f41e17b6878294cdecbc46fd5fd0a11e497296652ed6fc4c"
+      ]
+    ]
+  },
+  "opaque_fixtures": {
+    "evaluation/materials/humanities-a.pdf": "853393787377c6a71198f991ebd82d2e21c09642c3952df2b1672f4bc3fde759",
+    "evaluation/materials/law-a.pdf": "201c4979aadd0dab02c4a8f5525998e1943778644c7d97607b57b8f17cf0cc03",
+    "evaluation/materials/pressure-image-only.pdf": "43a818a99e3d4e10c102b2c496a24fd1b6b6d1cd074670b1d8569b0120baf45f",
+    "evaluation/materials/stem-a.pdf": "3c68d4af842a099191bb584f0bc8b2431f5c7bf8c4abd92c16a860a629a1efde",
+    "tests/fixtures/lightrag_bridge/mineru-v2-current/a5d0461c-c073-4d71-944c-e79759a67637_origin.pdf": "bf173e5d24d268a8a5a25766d190d2b01a124394c5e0e33094c08c6a9d8bbbc4",
+    "tests/fixtures/lightrag_bridge/original.pdf": "e2abd3404f3a03d90c36feec19786689892434e730841cbdbd2a1a28875f3a80",
+    "tests/fixtures/study_library/deck.pptx": "7b73a6acc6a3eb918fc92bffffcd9f7c2481ec21739185d699a4bff83e499d7c",
+    "tests/fixtures/study_library/统计学-示例课件.pdf": "6033529f04c4449f8a3bb388be08693460130392eae49ac8107478cb0931cfba"
+  }
+}

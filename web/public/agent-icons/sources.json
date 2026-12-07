@@ -1,0 +1,36 @@
+{
+  "checked_at": "2026-11-30",
+  "note": "Connected-agent brand marks. All assets are byte-exact vendored copies from the recorded upstream MIT package; the MIT license text ships in web/public/provider-icons/LICENSE.lobehub.",
+  "assets": {
+    "deepseek-color.svg": {
+      "url": "https://unpkg.com/@lobehub/icons-static-svg@1.95.1/icons/deepseek-color.svg",
+      "sha256": "deba5f98a5c1796e20fcac3149bcd7eb8a32f0bdd04d048819400b1f28bd1439",
+      "source": "@lobehub/icons-static-svg 1.95.1 (MIT)"
+    },
+    "hermesagent.svg": {
+      "url": "https://unpkg.com/@lobehub/icons-static-svg@1.106.0/icons/hermesagent.svg",
+      "sha256": "02d43c0a91fc2ee41f2684fc39613ff6687de29a4b079665bace5303671dd63b",
+      "source": "@lobehub/icons-static-svg 1.106.0 (MIT)"
+    },
+    "kimi-color.svg": {
+      "url": "https://unpkg.com/@lobehub/icons-static-svg@1.106.0/icons/kimi-color.svg",
+      "sha256": "0bdb95375d7c6e90a1850e91cd36770da2bc98fa33ec2d783f4a8fed027da85f",
+      "source": "@lobehub/icons-static-svg 1.106.0 (MIT)"
+    },
+    "openclaw-color.svg": {
+      "url": "https://unpkg.com/@lobehub/icons-static-svg@1.106.0/icons/openclaw-color.svg",
+      "sha256": "4123c0c75dda5b28e3e0d38075514085bf546178a620776344813c08fa41277c",
+      "source": "@lobehub/icons-static-svg 1.106.0 (MIT)"
+    },
+    "opencode.svg": {
+      "url": "https://unpkg.com/@lobehub/icons-static-svg@1.106.0/icons/opencode.svg",
+      "sha256": "7cfa6e9d6726f7c9fa26c7d9aef0dfec52d20a137380454340f30f12ccbfd302",
+      "source": "@lobehub/icons-static-svg 1.106.0 (MIT)"
+    },
+    "xiaomimimo.svg": {
+      "url": "https://unpkg.com/@lobehub/icons-static-svg@1.95.1/icons/xiaomimimo.svg",
+      "sha256": "b04ad7dad52af2212c4567daf0ee6856f2c4625c92c680a27f9880295d558b71",
+      "source": "@lobehub/icons-static-svg 1.95.1 (MIT)"
+    }
+  }
+}

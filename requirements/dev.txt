@@ -1,0 +1,44 @@
+# Modified for Learner Studio (upstream DeepTutor v1.6.15); see NOTICE and MODIFICATIONS.md.
+# ============================================
+# DeepTutor Development Dependencies
+# ============================================
+# Mirrors pyproject.toml `[project.optional-dependencies].dev`.
+# Keep in sync with pyproject.toml when adding/updating dependencies.
+#
+# Preferred install (from a source clone): pip install -e ".[dev]"
+# Use this file for Docker/CI when pyproject.toml/source code aren't yet available.
+
+-r server.txt
+
+# --- Optional runtime stacks the test suite needs at collection/execution ---
+# These are opt-in extras for end users, but `pytest tests` imports and exercises
+# them throughout; the dev install must bring them in.
+-r rag-vector.txt
+-r rag-pageindex.txt
+-r web-search.txt
+-r pdf-tables.txt
+-r video-learning.txt
+# Feature extras the suite exercises end to end: reportlab PDF creation
+# (real exec tests), the pyte-backed Claude model sync, the PocketBase backend
+# stores and the Perplexity search provider.
+-r pdf-authoring.txt
+-r claude-model-sync.txt
+-r pocketbase.txt
+-r perplexity.txt
+
+pytest>=7.0.0
+hypothesis>=6.100,<7
+pytest-asyncio>=0.23.0
+pre-commit>=3.0.0
+safety<3.0.0
+bandit>=1.8.0
+import-linter>=2.1.0,<3.0.0
+
+# --- Test fixture builders for document-loader tests ---
+# These are also pulled by cli.txt at runtime; keep explicit here so dev/test
+# installs have the imports needed during pytest collection.
+python-docx>=1.1.0
+openpyxl>=3.1.0
+python-pptx>=1.0.0
+pypdf>=4.0.0
+defusedxml>=0.7.1

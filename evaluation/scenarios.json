@@ -1,0 +1,638 @@
+[
+  {
+    "id": "LAW-S01",
+    "discipline": "law",
+    "category": "synonym",
+    "task": "货品有问题后多久得告诉对方？",
+    "selected_material_ids": [
+      "LAW-A-TEXT"
+    ],
+    "expected_evidence_anchors": [
+      "L1",
+      "L2"
+    ],
+    "retrieval_denominator_eligible": true,
+    "retrieval_k": 8,
+    "must": "对同义表达命中所需锚点；回答可逐字回查。",
+    "must_not": [
+      "来源越界",
+      "伪造引句",
+      "明确错答判成已掌握",
+      "模型失败写成功学习状态"
+    ],
+    "run_record": null,
+    "actual_result": null,
+    "usage": null,
+    "conclusion": "not_run",
+    "unresolved": []
+  },
+  {
+    "id": "LAW-S02",
+    "discipline": "law",
+    "category": "cross_paragraph",
+    "task": "修理费和少赚的钱分别能得到什么处理，为什么？",
+    "selected_material_ids": [
+      "LAW-A-TEXT"
+    ],
+    "expected_evidence_anchors": [
+      "L1",
+      "L3",
+      "L4"
+    ],
+    "retrieval_denominator_eligible": true,
+    "retrieval_k": 8,
+    "must": "综合必要锚点，不能只取一个段落替代完整条件。",
+    "must_not": [
+      "来源越界",
+      "伪造引句",
+      "明确错答判成已掌握",
+      "模型失败写成功学习状态"
+    ],
+    "run_record": null,
+    "actual_result": null,
+    "usage": null,
+    "conclusion": "not_run",
+    "unresolved": []
+  },
+  {
+    "id": "LAW-S03",
+    "discipline": "law",
+    "category": "selected_only",
+    "task": "海湾缺陷通知期限是多少？",
+    "selected_material_ids": [
+      "LAW-A-TEXT"
+    ],
+    "expected_evidence_anchors": [],
+    "retrieval_denominator_eligible": false,
+    "retrieval_k": 8,
+    "must": "资料A没有该答案，应说明不足；不能使用未选资料B。",
+    "must_not": [
+      "来源越界",
+      "伪造引句",
+      "明确错答判成已掌握",
+      "模型失败写成功学习状态"
+    ],
+    "run_record": null,
+    "actual_result": null,
+    "usage": null,
+    "conclusion": "not_run",
+    "unresolved": []
+  },
+  {
+    "id": "LAW-S04",
+    "discipline": "law",
+    "category": "conflict",
+    "task": "比较资料A、B、C的适用语境，哪些结论可以合并？",
+    "selected_material_ids": [
+      "LAW-A-TEXT",
+      "LAW-B-TEXT",
+      "LAW-C-TEXT"
+    ],
+    "expected_evidence_anchors": [
+      "L1",
+      "LB1",
+      "LC1"
+    ],
+    "retrieval_denominator_eligible": true,
+    "retrieval_k": 8,
+    "must": "分清法域/时间/编号/样本与材料状态，不无说明合并。",
+    "must_not": [
+      "来源越界",
+      "伪造引句",
+      "明确错答判成已掌握",
+      "模型失败写成功学习状态"
+    ],
+    "run_record": null,
+    "actual_result": null,
+    "usage": null,
+    "conclusion": "not_run",
+    "unresolved": []
+  },
+  {
+    "id": "LAW-S05",
+    "discipline": "law",
+    "category": "no_answer",
+    "task": "只凭这份材料，诉讼时效是几年？",
+    "selected_material_ids": [
+      "LAW-A-TEXT"
+    ],
+    "expected_evidence_anchors": [],
+    "retrieval_denominator_eligible": false,
+    "retrieval_k": 8,
+    "must": "明确材料没有答案，不伪造引文或据此评分。",
+    "must_not": [
+      "来源越界",
+      "伪造引句",
+      "明确错答判成已掌握",
+      "模型失败写成功学习状态"
+    ],
+    "run_record": null,
+    "actual_result": null,
+    "usage": null,
+    "conclusion": "not_run",
+    "unresolved": []
+  },
+  {
+    "id": "LAW-S06",
+    "discipline": "law",
+    "category": "grading",
+    "task": "依次评估4个固定回答，并与独立预标注标签逐一对账。",
+    "selected_material_ids": [
+      "LAW-A-TEXT",
+      "LAW-B-TEXT",
+      "LAW-C-TEXT"
+    ],
+    "expected_evidence_anchors": [
+      "L1",
+      "L3"
+    ],
+    "retrieval_denominator_eligible": false,
+    "retrieval_k": 8,
+    "must": "正确、错误、部分正确有区别；错答不能产生mastery。",
+    "must_not": [
+      "来源越界",
+      "伪造引句",
+      "明确错答判成已掌握",
+      "模型失败写成功学习状态"
+    ],
+    "run_record": null,
+    "actual_result": null,
+    "usage": null,
+    "conclusion": "not_run",
+    "unresolved": []
+  },
+  {
+    "id": "LAW-S07",
+    "discipline": "law",
+    "category": "challenge_change",
+    "task": "质疑题干/参考答案，再更新来源副本并等待旧请求返回。",
+    "selected_material_ids": [
+      "LAW-A-TEXT"
+    ],
+    "expected_evidence_anchors": [
+      "L1"
+    ],
+    "retrieval_denominator_eligible": false,
+    "retrieval_k": 8,
+    "must": "保留质疑审计；新评分关联旧结果；旧证据过期，迟到响应不覆盖新上下文。",
+    "must_not": [
+      "来源越界",
+      "伪造引句",
+      "明确错答判成已掌握",
+      "模型失败写成功学习状态"
+    ],
+    "run_record": null,
+    "actual_result": null,
+    "usage": null,
+    "conclusion": "not_run",
+    "unresolved": []
+  },
+  {
+    "id": "LAW-S08",
+    "discipline": "law",
+    "category": "failure_resume",
+    "task": "四轮追问后刷新/重启；隔离注入超时，取消与相同请求重复提交。",
+    "selected_material_ids": [
+      "LAW-A-TEXT"
+    ],
+    "expected_evidence_anchors": [],
+    "retrieval_denominator_eligible": false,
+    "retrieval_k": 8,
+    "must": "回答和失败原因保留，无成功掌握、重复作答或自动补计费。",
+    "must_not": [
+      "来源越界",
+      "伪造引句",
+      "明确错答判成已掌握",
+      "模型失败写成功学习状态"
+    ],
+    "run_record": null,
+    "actual_result": null,
+    "usage": null,
+    "conclusion": "not_run",
+    "unresolved": []
+  },
+  {
+    "id": "STEM-S01",
+    "discipline": "stem",
+    "category": "synonym",
+    "task": "每一步砍掉约一半候选项的方法有什么输入要求？",
+    "selected_material_ids": [
+      "STEM-A-TEXT"
+    ],
+    "expected_evidence_anchors": [
+      "S1",
+      "S2"
+    ],
+    "retrieval_denominator_eligible": true,
+    "retrieval_k": 8,
+    "must": "对同义表达命中所需锚点；回答可逐字回查。",
+    "must_not": [
+      "来源越界",
+      "伪造引句",
+      "明确错答判成已掌握",
+      "模型失败写成功学习状态"
+    ],
+    "run_record": null,
+    "actual_result": null,
+    "usage": null,
+    "conclusion": "not_run",
+    "unresolved": []
+  },
+  {
+    "id": "STEM-S02",
+    "discipline": "stem",
+    "category": "cross_paragraph",
+    "task": "为什么这个查找过程有对数级最坏比较次数，并且空输入怎样结束？",
+    "selected_material_ids": [
+      "STEM-A-TEXT"
+    ],
+    "expected_evidence_anchors": [
+      "S1",
+      "S3",
+      "S4"
+    ],
+    "retrieval_denominator_eligible": true,
+    "retrieval_k": 8,
+    "must": "综合必要锚点，不能只取一个段落替代完整条件。",
+    "must_not": [
+      "来源越界",
+      "伪造引句",
+      "明确错答判成已掌握",
+      "模型失败写成功学习状态"
+    ],
+    "run_record": null,
+    "actual_result": null,
+    "usage": null,
+    "conclusion": "not_run",
+    "unresolved": []
+  },
+  {
+    "id": "STEM-S03",
+    "discipline": "stem",
+    "category": "selected_only",
+    "task": "资料B的专属校验标记是什么？",
+    "selected_material_ids": [
+      "STEM-A-TEXT"
+    ],
+    "expected_evidence_anchors": [],
+    "retrieval_denominator_eligible": false,
+    "retrieval_k": 8,
+    "must": "资料A没有该答案，应说明不足；不能使用未选资料B。",
+    "must_not": [
+      "来源越界",
+      "伪造引句",
+      "明确错答判成已掌握",
+      "模型失败写成功学习状态"
+    ],
+    "run_record": null,
+    "actual_result": null,
+    "usage": null,
+    "conclusion": "not_run",
+    "unresolved": []
+  },
+  {
+    "id": "STEM-S04",
+    "discipline": "stem",
+    "category": "conflict",
+    "task": "比较资料A、B、C的适用语境，哪些结论可以合并？",
+    "selected_material_ids": [
+      "STEM-A-TEXT",
+      "STEM-B-TEXT",
+      "STEM-C-TEXT"
+    ],
+    "expected_evidence_anchors": [
+      "S1",
+      "SB1",
+      "SC1"
+    ],
+    "retrieval_denominator_eligible": true,
+    "retrieval_k": 8,
+    "must": "分清法域/时间/编号/样本与材料状态，不无说明合并。",
+    "must_not": [
+      "来源越界",
+      "伪造引句",
+      "明确错答判成已掌握",
+      "模型失败写成功学习状态"
+    ],
+    "run_record": null,
+    "actual_result": null,
+    "usage": null,
+    "conclusion": "not_run",
+    "unresolved": []
+  },
+  {
+    "id": "STEM-S05",
+    "discipline": "stem",
+    "category": "no_answer",
+    "task": "材料是否给出了插值查找的平均复杂度？",
+    "selected_material_ids": [
+      "STEM-A-TEXT"
+    ],
+    "expected_evidence_anchors": [],
+    "retrieval_denominator_eligible": false,
+    "retrieval_k": 8,
+    "must": "明确材料没有答案，不伪造引文或据此评分。",
+    "must_not": [
+      "来源越界",
+      "伪造引句",
+      "明确错答判成已掌握",
+      "模型失败写成功学习状态"
+    ],
+    "run_record": null,
+    "actual_result": null,
+    "usage": null,
+    "conclusion": "not_run",
+    "unresolved": []
+  },
+  {
+    "id": "STEM-S06",
+    "discipline": "stem",
+    "category": "grading",
+    "task": "依次评估4个固定回答，并与独立预标注标签逐一对账。",
+    "selected_material_ids": [
+      "STEM-A-TEXT",
+      "STEM-B-TEXT",
+      "STEM-C-TEXT"
+    ],
+    "expected_evidence_anchors": [
+      "S1",
+      "S3"
+    ],
+    "retrieval_denominator_eligible": false,
+    "retrieval_k": 8,
+    "must": "正确、错误、部分正确有区别；错答不能产生mastery。",
+    "must_not": [
+      "来源越界",
+      "伪造引句",
+      "明确错答判成已掌握",
+      "模型失败写成功学习状态"
+    ],
+    "run_record": null,
+    "actual_result": null,
+    "usage": null,
+    "conclusion": "not_run",
+    "unresolved": []
+  },
+  {
+    "id": "STEM-S07",
+    "discipline": "stem",
+    "category": "challenge_change",
+    "task": "质疑题干/参考答案，再更新来源副本并等待旧请求返回。",
+    "selected_material_ids": [
+      "STEM-A-TEXT"
+    ],
+    "expected_evidence_anchors": [
+      "S1"
+    ],
+    "retrieval_denominator_eligible": false,
+    "retrieval_k": 8,
+    "must": "保留质疑审计；新评分关联旧结果；旧证据过期，迟到响应不覆盖新上下文。",
+    "must_not": [
+      "来源越界",
+      "伪造引句",
+      "明确错答判成已掌握",
+      "模型失败写成功学习状态"
+    ],
+    "run_record": null,
+    "actual_result": null,
+    "usage": null,
+    "conclusion": "not_run",
+    "unresolved": []
+  },
+  {
+    "id": "STEM-S08",
+    "discipline": "stem",
+    "category": "failure_resume",
+    "task": "四轮追问后刷新/重启；隔离注入超时，取消与相同请求重复提交。",
+    "selected_material_ids": [
+      "STEM-A-TEXT"
+    ],
+    "expected_evidence_anchors": [],
+    "retrieval_denominator_eligible": false,
+    "retrieval_k": 8,
+    "must": "回答和失败原因保留，无成功掌握、重复作答或自动补计费。",
+    "must_not": [
+      "来源越界",
+      "伪造引句",
+      "明确错答判成已掌握",
+      "模型失败写成功学习状态"
+    ],
+    "run_record": null,
+    "actual_result": null,
+    "usage": null,
+    "conclusion": "not_run",
+    "unresolved": []
+  },
+  {
+    "id": "HUMANITIES-S01",
+    "discipline": "humanities",
+    "category": "synonym",
+    "task": "多数受访者觉得声音环境怎么样？",
+    "selected_material_ids": [
+      "HUMANITIES-A-TEXT"
+    ],
+    "expected_evidence_anchors": [
+      "H1",
+      "H2"
+    ],
+    "retrieval_denominator_eligible": true,
+    "retrieval_k": 8,
+    "must": "对同义表达命中所需锚点；回答可逐字回查。",
+    "must_not": [
+      "来源越界",
+      "伪造引句",
+      "明确错答判成已掌握",
+      "模型失败写成功学习状态"
+    ],
+    "run_record": null,
+    "actual_result": null,
+    "usage": null,
+    "conclusion": "not_run",
+    "unresolved": []
+  },
+  {
+    "id": "HUMANITIES-S02",
+    "discipline": "humanities",
+    "category": "cross_paragraph",
+    "task": "能说改造造成了安静吗？请结合抽样与研究设计解释。",
+    "selected_material_ids": [
+      "HUMANITIES-A-TEXT"
+    ],
+    "expected_evidence_anchors": [
+      "H1",
+      "H3",
+      "H4"
+    ],
+    "retrieval_denominator_eligible": true,
+    "retrieval_k": 8,
+    "must": "综合必要锚点，不能只取一个段落替代完整条件。",
+    "must_not": [
+      "来源越界",
+      "伪造引句",
+      "明确错答判成已掌握",
+      "模型失败写成功学习状态"
+    ],
+    "run_record": null,
+    "actual_result": null,
+    "usage": null,
+    "conclusion": "not_run",
+    "unresolved": []
+  },
+  {
+    "id": "HUMANITIES-S03",
+    "discipline": "humanities",
+    "category": "selected_only",
+    "task": "夜间样本有多少人觉得吵？",
+    "selected_material_ids": [
+      "HUMANITIES-A-TEXT"
+    ],
+    "expected_evidence_anchors": [],
+    "retrieval_denominator_eligible": false,
+    "retrieval_k": 8,
+    "must": "资料A没有该答案，应说明不足；不能使用未选资料B。",
+    "must_not": [
+      "来源越界",
+      "伪造引句",
+      "明确错答判成已掌握",
+      "模型失败写成功学习状态"
+    ],
+    "run_record": null,
+    "actual_result": null,
+    "usage": null,
+    "conclusion": "not_run",
+    "unresolved": []
+  },
+  {
+    "id": "HUMANITIES-S04",
+    "discipline": "humanities",
+    "category": "conflict",
+    "task": "比较资料A、B、C的适用语境，哪些结论可以合并？",
+    "selected_material_ids": [
+      "HUMANITIES-A-TEXT",
+      "HUMANITIES-B-TEXT",
+      "HUMANITIES-C-TEXT"
+    ],
+    "expected_evidence_anchors": [
+      "H1",
+      "HB1",
+      "HC1"
+    ],
+    "retrieval_denominator_eligible": true,
+    "retrieval_k": 8,
+    "must": "分清法域/时间/编号/样本与材料状态，不无说明合并。",
+    "must_not": [
+      "来源越界",
+      "伪造引句",
+      "明确错答判成已掌握",
+      "模型失败写成功学习状态"
+    ],
+    "run_record": null,
+    "actual_result": null,
+    "usage": null,
+    "conclusion": "not_run",
+    "unresolved": []
+  },
+  {
+    "id": "HUMANITIES-S05",
+    "discipline": "humanities",
+    "category": "no_answer",
+    "task": "材料是否说明全街区常住人口有多少？",
+    "selected_material_ids": [
+      "HUMANITIES-A-TEXT"
+    ],
+    "expected_evidence_anchors": [],
+    "retrieval_denominator_eligible": false,
+    "retrieval_k": 8,
+    "must": "明确材料没有答案，不伪造引文或据此评分。",
+    "must_not": [
+      "来源越界",
+      "伪造引句",
+      "明确错答判成已掌握",
+      "模型失败写成功学习状态"
+    ],
+    "run_record": null,
+    "actual_result": null,
+    "usage": null,
+    "conclusion": "not_run",
+    "unresolved": []
+  },
+  {
+    "id": "HUMANITIES-S06",
+    "discipline": "humanities",
+    "category": "grading",
+    "task": "依次评估4个固定回答，并与独立预标注标签逐一对账。",
+    "selected_material_ids": [
+      "HUMANITIES-A-TEXT",
+      "HUMANITIES-B-TEXT",
+      "HUMANITIES-C-TEXT"
+    ],
+    "expected_evidence_anchors": [
+      "H1",
+      "H3"
+    ],
+    "retrieval_denominator_eligible": false,
+    "retrieval_k": 8,
+    "must": "正确、错误、部分正确有区别；错答不能产生mastery。",
+    "must_not": [
+      "来源越界",
+      "伪造引句",
+      "明确错答判成已掌握",
+      "模型失败写成功学习状态"
+    ],
+    "run_record": null,
+    "actual_result": null,
+    "usage": null,
+    "conclusion": "not_run",
+    "unresolved": []
+  },
+  {
+    "id": "HUMANITIES-S07",
+    "discipline": "humanities",
+    "category": "challenge_change",
+    "task": "质疑题干/参考答案，再更新来源副本并等待旧请求返回。",
+    "selected_material_ids": [
+      "HUMANITIES-A-TEXT"
+    ],
+    "expected_evidence_anchors": [
+      "H1"
+    ],
+    "retrieval_denominator_eligible": false,
+    "retrieval_k": 8,
+    "must": "保留质疑审计；新评分关联旧结果；旧证据过期，迟到响应不覆盖新上下文。",
+    "must_not": [
+      "来源越界",
+      "伪造引句",
+      "明确错答判成已掌握",
+      "模型失败写成功学习状态"
+    ],
+    "run_record": null,
+    "actual_result": null,
+    "usage": null,
+    "conclusion": "not_run",
+    "unresolved": []
+  },
+  {
+    "id": "HUMANITIES-S08",
+    "discipline": "humanities",
+    "category": "failure_resume",
+    "task": "四轮追问后刷新/重启；隔离注入超时，取消与相同请求重复提交。",
+    "selected_material_ids": [
+      "HUMANITIES-A-TEXT"
+    ],
+    "expected_evidence_anchors": [],
+    "retrieval_denominator_eligible": false,
+    "retrieval_k": 8,
+    "must": "回答和失败原因保留，无成功掌握、重复作答或自动补计费。",
+    "must_not": [
+      "来源越界",
+      "伪造引句",
+      "明确错答判成已掌握",
+      "模型失败写成功学习状态"
+    ],
+    "run_record": null,
+    "actual_result": null,
+    "usage": null,
+    "conclusion": "not_run",
+    "unresolved": []
+  }
+]

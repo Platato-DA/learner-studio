@@ -1,0 +1,360 @@
+// Modified for Learner Studio (upstream DeepTutor v1.6.15); see NOTICE and MODIFICATIONS.md.
+"use client";
+
+import { AnimatePresence, m as motion, useReducedMotion } from "framer-motion";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useTranslation } from "react-i18next";
+
+import { getModeBadgeLabel } from "@/features/chat/messages";
+import type { ChatOutlineEntry } from "@/lib/chat-outline";
+
+/**
+ * A rail of ticks in the transcript's left gutter — one per question the
+ * user asked — for jumping back through a long conversation.
+ *
+ * Placement. The rail is an absolutely-positioned sibling of the scroll
+ * container, NOT a child of it: the scrollport carries a mask-image that
+ * fades its top 32 px and bottom 40 px, which would eat a sticky rail's
+ * ends. It therefore expects to be rendered inside a positioned wrapper
+ * that spans exactly the scrollport, and it measures its own left offset
+ * from the transcript column (``[data-chat-column]``) so it hugs the
+ * text at any width instead of floating in the middle of the gutter.
+ *
+ * The visual ticks can change length inside fixed rows. A pointer or
+ * keyboard user can approach a tick without the hit target moving.
+ *
+ * Visibility. When the gutter is narrower than the rail needs (narrow
+ * window, preview drawer open, phone) the ticks are not rendered at all
+ * — squeezing them over the text would be worse than not having them.
+ * The component stays mounted in that case so ``Alt`` + ``↑`` / ``↓``
+ * keeps working; that shortcut is the keyboard half of the same feature
+ * and must not depend on how wide the window happens to be.
+ *
+ * Active state lives here rather than in the page so that scrolling a
+ * long transcript re-renders one small rail instead of the whole chat.
+ */
+
+/** Gutter needed before the rail is worth showing (tick + breathing room). */
+const MIN_GUTTER_PX = 52;
+/** Resting distance from the scrollport's left edge. */
+const EDGE_PAD_PX = 14;
+/**
+ * Cap on how far in from that edge the rail may sit. The rail belongs to
+ * the window, not to the paragraph: on a wide monitor "hug the text"
+ * parks it right beside the prose where it competes with the reading
+ * column, so it stays pinned near the edge and the extra gutter is left
+ * as empty margin.
+ */
+const EDGE_MAX_PX = 40;
+/** Clearance kept between the rail and the transcript column. */
+const RAIL_INSET_PX = 30;
+/** A bubble is "current" once its top passes this line in the scrollport. */
+const ACTIVE_LINE_PX = 140;
+/** Vertical padding inside the tick track (``py-2``). */
+const TRACK_PAD_PX = 8;
+/** Fraction of the viewport the track may occupy before it scrolls. */
+const TRACK_MAX_VH = 0.62;
+/** Half the preview card's height, used to keep it inside the rail. */
+const CARD_HALF_PX = 62;
+const TICK_ROW_PX = 22;
+const TICK_MAX_WIDTH_PX = 28;
+
+/** Tick length: idle reads as a hairline, hover as a legible bar. */
+function tickWidth(weight: number, hot: boolean, emphasised: boolean): number {
+  const base = hot ? 9 + weight * 14 : 5 + weight * 7;
+  return Math.round(base + (emphasised ? (hot ? 5 : 3) : 0));
+}
+
+export function TurnNavigator({
+  entries,
+  scrollRootRef,
+  onJump,
+  onJumpToBottom,
+}: {
+  entries: ChatOutlineEntry[];
+  scrollRootRef: React.RefObject<HTMLDivElement | null>;
+  /** Scroll the bubble carrying ``key`` into view and flash it. */
+  onJump: (key: string) => void;
+  onJumpToBottom: () => void;
+}) {
+  const { t } = useTranslation();
+  const reduceMotion = useReducedMotion();
+  const railRef = useRef<HTMLDivElement>(null);
+  const trackRef = useRef<HTMLDivElement>(null);
+  const [left, setLeft] = useState<number | null>(null);
+  const [activeKey, setActiveKey] = useState<string | null>(null);
+  const [hoveredKey, setHoveredKey] = useState<string | null>(null);
+  const [previewFromPointer, setPreviewFromPointer] = useState(false);
+  const [cardY, setCardY] = useState<number | null>(null);
+
+  // Effects below depend on the key list rather than on ``entries`` so a
+  // streamed content delta (which rebuilds entries but not their keys)
+  // doesn't re-subscribe the scroll and keyboard listeners.
+  const keys = useMemo(
+    () => entries.map((entry) => entry.key).join("\n"),
+    [entries],
+  );
+  const keyList = useMemo(() => (keys ? keys.split("\n") : []), [keys]);
+
+  const hot = hoveredKey !== null;
+
+  // ─── Where does the rail sit? ───
+  // Re-measured whenever the wrapper resizes: window resize, sidebar
+  // collapse, and the preview/activity drawer sliding in all change the
+  // gutter, and the drawer animates so a one-shot measure would land on
+  // a stale width.
+  useEffect(() => {
+    const rail = railRef.current;
+    const wrapper = rail?.parentElement;
+    if (!rail || !wrapper) return;
+
+    const measure = () => {
+      const column =
+        scrollRootRef.current?.querySelector<HTMLElement>("[data-chat-column]");
+      if (!column) return;
+      const gutter =
+        column.getBoundingClientRect().left -
+        wrapper.getBoundingClientRect().left;
+      if (gutter < MIN_GUTTER_PX) {
+        setLeft(null);
+        return;
+      }
+      setLeft(
+        Math.min(Math.max(gutter - RAIL_INSET_PX, EDGE_PAD_PX), EDGE_MAX_PX),
+      );
+    };
+
+    measure();
+    const ro = new ResizeObserver(measure);
+    ro.observe(wrapper);
+    return () => ro.disconnect();
+  }, [scrollRootRef, entries.length]);
+
+  // ─── Which tick is current? ───
+  // Read the ordered targets once per frame and binary-search their geometry.
+  // This also accounts for images and streamed replies changing the offsets.
+  useEffect(() => {
+    const container = scrollRootRef.current;
+    if (!container) return;
+    let rafId = 0;
+    const visibleKeys = new Set(keyList);
+
+    const recompute = () => {
+      rafId = 0;
+      const activeLine = container.getBoundingClientRect().top + ACTIVE_LINE_PX;
+      const turns = [...container.querySelectorAll<HTMLElement>("[data-turn-key]")]
+        .filter((turn) => visibleKeys.has(turn.dataset.turnKey ?? ""));
+      let first = 0;
+      let afterLast = turns.length;
+      while (first < afterLast) {
+        const middle = Math.floor((first + afterLast) / 2);
+        if (turns[middle].getBoundingClientRect().top <= activeLine) first = middle + 1;
+        else afterLast = middle;
+      }
+      setActiveKey(turns[first - 1]?.dataset.turnKey ?? keyList[0] ?? null);
+    };
+    const schedule = () => {
+      if (!rafId) rafId = requestAnimationFrame(recompute);
+    };
+
+    schedule();
+    container.addEventListener("scroll", schedule, { passive: true });
+    return () => {
+      container.removeEventListener("scroll", schedule);
+      if (rafId) cancelAnimationFrame(rafId);
+    };
+  }, [scrollRootRef, keyList]);
+
+  // Keep the current tick in view when the track itself has to scroll.
+  useEffect(() => {
+    if (!activeKey || hot) return;
+    const track = trackRef.current;
+    const tick = track?.querySelector<HTMLElement>(`[data-tick="${activeKey}"]`);
+    if (!track || !tick) return;
+    if (tick.offsetTop < track.scrollTop) track.scrollTop = tick.offsetTop;
+    else if (tick.offsetTop + TICK_ROW_PX > track.scrollTop + track.clientHeight) {
+      track.scrollTop = tick.offsetTop + TICK_ROW_PX - track.clientHeight;
+    }
+  }, [activeKey, hot]);
+
+  // ─── Keyboard ───
+  // Alt/Option + arrows walk the user's own questions; from the last one
+  // Alt+↓ returns to the live end of the conversation. Editable targets
+  // are skipped so the composer keeps its native word-wise navigation.
+  useEffect(() => {
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (!event.altKey || event.metaKey || event.ctrlKey) return;
+      if (event.key !== "ArrowUp" && event.key !== "ArrowDown") return;
+      const target = event.target as HTMLElement | null;
+      if (
+        target?.isContentEditable ||
+        target?.tagName === "INPUT" ||
+        target?.tagName === "TEXTAREA"
+      )
+        return;
+      if (!keyList.length) return;
+      const at = activeKey ? keyList.indexOf(activeKey) : -1;
+      event.preventDefault();
+      if (event.key === "ArrowUp") {
+        onJump(keyList[Math.max(0, (at === -1 ? keyList.length : at) - 1)]);
+        return;
+      }
+      if (at === -1 || at >= keyList.length - 1) onJumpToBottom();
+      else onJump(keyList[at + 1]);
+    };
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, [activeKey, keyList, onJump, onJumpToBottom]);
+
+  // Keep the preview beside its tick and within the rail's vertical bounds.
+  const parkCardAt = useCallback((index: number, count: number) => {
+    const trackHeight = Math.min(
+      count * TICK_ROW_PX + TRACK_PAD_PX * 2,
+      (typeof window === "undefined" ? 800 : window.innerHeight) * TRACK_MAX_VH,
+    );
+    const raw =
+      TRACK_PAD_PX + index * TICK_ROW_PX + TICK_ROW_PX / 2 - (trackRef.current?.scrollTop ?? 0);
+    setCardY(
+      Math.min(
+        Math.max(raw, CARD_HALF_PX),
+        Math.max(trackHeight - CARD_HALF_PX, CARD_HALF_PX),
+      ),
+    );
+  }, []);
+
+  // Below three questions the rail is noise: everything is one flick away.
+  if (entries.length < 3) return null;
+
+  const hovered = hoveredKey
+    ? (entries.find((entry) => entry.key === hoveredKey) ?? null)
+    : null;
+
+  return (
+    <div
+      ref={railRef}
+      aria-hidden={left === null}
+      className="absolute top-1/2 z-20 -translate-y-1/2"
+      style={{
+        left: left ?? 0,
+        visibility: left === null ? "hidden" : "visible",
+      }}
+    >
+      <nav
+        aria-label={t("Jump to one of your questions")}
+        // Negative margins turn the padding into an invisible grab area:
+        // the ticks are hairlines, so the pointer must be able to claim
+        // the rail from a few px away in the empty gutter around them.
+        className="relative -my-2 -ml-2 py-2 pl-2 pr-4"
+        onPointerLeave={() => setHoveredKey(null)}
+      >
+        <div
+          ref={trackRef}
+          className="hide-scrollbar relative flex flex-col overflow-y-auto overscroll-contain"
+          style={{ maxHeight: `${TRACK_MAX_VH * 100}vh` }}
+        >
+          {entries.map((entry, index) => {
+            const isActive = entry.key === activeKey;
+            const isHovered = entry.key === hoveredKey;
+            const preview = (fromPointer: boolean) => {
+              setPreviewFromPointer(fromPointer);
+              setHoveredKey(entry.key);
+              parkCardAt(index, entries.length);
+            };
+            return (
+              <button
+                key={entry.key}
+                type="button"
+                data-tick={entry.key}
+                onPointerEnter={(event) => {
+                  if (event.pointerType === "mouse" && window.matchMedia("(hover: hover) and (pointer: fine)").matches) preview(true);
+                }}
+                onFocus={(event) => {
+                  if (event.currentTarget.matches(":focus-visible")) preview(false);
+                }}
+                onBlur={() => setHoveredKey(null)}
+                onClick={() => onJump(entry.key)}
+                aria-current={isActive ? "true" : undefined}
+                aria-label={`${entry.ordinal}. ${entry.title}`}
+                className="flex shrink-0 items-center rounded focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-[var(--ring)]"
+                style={{ height: TICK_ROW_PX, width: TICK_MAX_WIDTH_PX }}
+              >
+                <span
+                  className={`h-[2px] w-full origin-left rounded-full motion-reduce:transition-none ${
+                    previewFromPointer ? "transition-[transform,opacity]" : ""
+                  } ${
+                    entry.tone === "peer"
+                      ? isHovered || isActive
+                        ? "bg-[var(--primary)] opacity-100"
+                        : hot
+                          ? "bg-[var(--primary)] opacity-70"
+                          : "bg-[var(--primary)] opacity-40"
+                      : isHovered
+                        ? "bg-[var(--foreground)] opacity-100"
+                        : isActive
+                          ? "bg-[var(--foreground)] opacity-80"
+                          : hot
+                            ? "bg-[var(--muted-foreground)] opacity-55"
+                            : "bg-[var(--muted-foreground)] opacity-25"
+                  }`}
+                  style={{
+                    transform: `scaleX(${tickWidth(entry.weight, hot, isActive || isHovered) / TICK_MAX_WIDTH_PX})`,
+                  }}
+                />
+              </button>
+            );
+          })}
+        </div>
+
+        {/* The preview overlays the transcript without intercepting clicks.
+            pointer-transparent so it can never swallow a click meant for
+            the message underneath it, and painted on --popover rather
+            than a blur: every theme publishes a near-opaque popover
+            colour, so the text on top stays crisp instead of picking up
+            the paragraph it covers. */}
+        <AnimatePresence>
+          {hovered ? (
+            <motion.div
+              key="turn-preview"
+              aria-hidden="true"
+              initial={previewFromPointer ? { opacity: 0 } : false}
+              animate={{ opacity: 1 }}
+              exit={{ opacity: 0 }}
+              transition={{ duration: reduceMotion || !previewFromPointer ? 0 : 0.12, ease: [0.23, 1, 0.32, 1] }}
+              style={{ top: cardY ?? "50%" }}
+              className="pointer-events-none absolute left-full z-10 ml-2 w-[290px] -translate-y-1/2 rounded-2xl border border-[var(--border)] bg-[var(--popover)] px-3.5 py-3 text-[var(--popover-foreground)] shadow-[0_16px_44px_-18px_var(--overlay)]"
+            >
+              <div className="flex items-baseline gap-2 text-[10px] font-medium uppercase tracking-[0.08em] text-[var(--muted-foreground)]">
+                <span className="tabular-nums">
+                  {hovered.ordinal}/{entries.length}
+                </span>
+                {hovered.badge ? (
+                  <span
+                    className={`truncate normal-case tracking-normal ${
+                      hovered.tone === "peer"
+                        ? "text-[var(--primary)]"
+                        : "opacity-80"
+                    }`}
+                  >
+                    {hovered.badge}
+                  </span>
+                ) : hovered.capability && hovered.capability !== "chat" ? (
+                  <span className="truncate normal-case tracking-normal opacity-80">
+                    {t(getModeBadgeLabel(hovered.capability))}
+                  </span>
+                ) : null}
+              </div>
+              <div className="mt-1.5 line-clamp-3 text-[12.5px] font-medium leading-[1.5]">
+                {hovered.title}
+              </div>
+              {hovered.reply ? (
+                <div className="mt-1.5 line-clamp-2 text-[11.5px] leading-[1.55] text-[var(--muted-foreground)]">
+                  {hovered.reply}
+                </div>
+              ) : null}
+            </motion.div>
+          ) : null}
+        </AnimatePresence>
+      </nav>
+    </div>
+  );
+}

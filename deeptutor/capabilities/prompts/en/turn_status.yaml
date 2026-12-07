@@ -1,0 +1,4 @@
+# Modified for Learner Studio (upstream DeepTutor v1.6.15); see NOTICE and MODIFICATIONS.md.
+notices:
+  capability_incomplete: "The requested operation did not complete. Please retry; previously saved work is preserved."
+  empty_visible_answer: "The model finished without a visible answer. Please retry."

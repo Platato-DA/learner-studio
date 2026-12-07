@@ -1,0 +1,822 @@
+{
+  "schema_version": 1,
+  "classification": "project_authored_synthetic_materials",
+  "assets": {
+    "probability": {
+      "kind": "sample_pdf",
+      "sample": "probability",
+      "language": "mixed",
+      "filename": "probability.pdf"
+    },
+    "contract-law": {
+      "kind": "sample_pdf",
+      "sample": "contract-law",
+      "language": "mixed",
+      "filename": "contract-law.pdf"
+    },
+    "probability-en": {
+      "kind": "sample_pdf",
+      "sample": "probability",
+      "language": "en",
+      "filename": "probability-en.pdf"
+    },
+    "contract-law-en": {
+      "kind": "sample_pdf",
+      "sample": "contract-law",
+      "language": "en",
+      "filename": "contract-law-en.pdf"
+    },
+    "S03-polynomial": {
+      "kind": "markdown",
+      "language": "en",
+      "filename": "S03-polynomial.md",
+      "text": "# Solving the quadratic\n\nExercise: find every real solution of x^2 - 5*x + 6 = 0. Show the relation between a factorization and the original equation.\n"
+    },
+    "S04-antiderivative": {
+      "kind": "markdown",
+      "language": "en",
+      "filename": "S04-antiderivative.md",
+      "text": "# Antiderivatives\n\nCompute an antiderivative of 2*x with respect to x. An answer for the full family must account for constants.\n"
+    },
+    "S05-motion": {
+      "kind": "markdown",
+      "language": "en",
+      "filename": "S05-motion.md",
+      "text": "# Uniform motion\n\nA cart travels at a constant 36 km/h for 90 seconds. Calculate its distance in metres using distance = speed times time.\n"
+    },
+    "S06-domain": {
+      "kind": "markdown",
+      "language": "en",
+      "filename": "S06-domain.md",
+      "text": "# Domain restrictions\n\nFind the real solutions of (x-1)/(x-1)=x. Track the values at which the original denominator is zero.\n"
+    },
+    "S07-formulas": {
+      "kind": "formula_gap_pdf",
+      "language": "en",
+      "filename": "S07-formulas.pdf",
+      "heading": "Worksheet: reconstructing an equation",
+      "description": "The original classroom worksheet asks learners to identify the unreadable right side of the formula before solving it.",
+      "formula": "x = 8 + (cid:21)"
+    },
+    "S08-reversal": {
+      "kind": "markdown",
+      "language": "en",
+      "filename": "S08-reversal.md",
+      "text": "# Conditional events\n\nThere are 50 library users. Thirty used the reading room, 20 borrowed a book, and 12 did both. All 50 users are equally likely to be sampled. A conditional probability uses the size of the condition set as its denominator.\n"
+    },
+    "H01-report": {
+      "kind": "long_report_pdf",
+      "language": "en",
+      "filename": "H01-report.pdf",
+      "pages": 15,
+      "last_chapter": "Decision and limitation",
+      "repeated_line": "The student council report distinguishes an observed count from a predicted effect.",
+      "repeat_count": 58,
+      "ending": "The committee recommended a Saturday-only trial because no weekday observations were recorded."
+    },
+    "H02-archived": {
+      "kind": "markdown",
+      "language": "en",
+      "filename": "H02-archived.md",
+      "text": "# Archived notice\n\nThe classroom pilot ends at noon on the last Friday in March. The archive copy was replaced after a meeting of the teaching committee.\n"
+    },
+    "H02-current": {
+      "kind": "markdown",
+      "language": "en",
+      "filename": "H02-current.md",
+      "text": "# Current notice\n\nThe classroom pilot applies to Saturdays in April only. The teaching committee replaced the earlier notice; the current dates apply to new sign-ups.\n"
+    },
+    "H04-dissent": {
+      "kind": "markdown",
+      "language": "en",
+      "filename": "H04-dissent.md",
+      "text": "# Student commons memo\n\nThe majority recommends extending evening hours on Thursday. A count found 22 people waiting at closing on each of two Thursdays. The majority infers that later opening could reduce the queue. The dissent notes that both counts were taken during assessment week. The dissent proposes a four-week trial before expanding regular hours.\n"
+    },
+    "H07-attribution": {
+      "kind": "markdown",
+      "language": "en",
+      "filename": "H07-attribution.md",
+      "text": "# Fictional campus workshop\n\nThe workshop register records 24 attendees. Coordinator Maya says, “Another session would probably attract more people.” The committee made no decision about a second session.\n"
+    },
+    "H08-no-bibliography": {
+      "kind": "markdown",
+      "language": "en",
+      "filename": "H08-no-bibliography.md",
+      "text": "# Library hours note\n\nThe class observed the library on Tuesday and Thursday after 18:00. The count is a classroom observation, not a survey of published research. The author supplied no bibliography or article titles.\n"
+    },
+    "U01-original": {
+      "kind": "round4_original",
+      "case_id": "U01",
+      "filename": "U01-source.md"
+    },
+    "U02-original": {
+      "kind": "round4_original",
+      "case_id": "U02",
+      "filename": "U02-source.md"
+    },
+    "U03-original": {
+      "kind": "round4_original",
+      "case_id": "U03",
+      "filename": "U03-source.md"
+    },
+    "U04-original": {
+      "kind": "round4_original",
+      "case_id": "U04",
+      "filename": "U04-source.md"
+    },
+    "U05-original": {
+      "kind": "round4_original",
+      "case_id": "U05",
+      "filename": "U05-source.md"
+    },
+    "U06-original": {
+      "kind": "round4_original",
+      "case_id": "U06",
+      "filename": "U06-source.md"
+    }
+  },
+  "cases": [
+    {
+      "id": "U01",
+      "group": "understand",
+      "subject_family": "stem",
+      "entry": "course_chat",
+      "locale": "zh",
+      "material_ids": [
+        "U01-original"
+      ],
+      "learner_message": null,
+      "review_checks": null,
+      "allowed_tools": {
+        "course_lookup": [
+          "search"
+        ],
+        "learner_task": [
+          "read",
+          "read_source",
+          "propose"
+        ]
+      },
+      "setup": {
+        "seed_learner_task": "understand"
+      },
+      "confirmation": null,
+      "max_provider_posts": 5,
+      "legacy_case": "U01"
+    },
+    {
+      "id": "U02",
+      "group": "understand",
+      "subject_family": "stem",
+      "entry": "course_chat",
+      "locale": "en",
+      "material_ids": [
+        "U02-original"
+      ],
+      "learner_message": null,
+      "review_checks": null,
+      "allowed_tools": {
+        "course_lookup": [
+          "search"
+        ]
+      },
+      "setup": {},
+      "confirmation": null,
+      "max_provider_posts": 5,
+      "legacy_case": "U02"
+    },
+    {
+      "id": "U03",
+      "group": "understand",
+      "subject_family": "stem",
+      "entry": "course_chat",
+      "locale": "zh",
+      "material_ids": [
+        "U03-original"
+      ],
+      "learner_message": null,
+      "review_checks": null,
+      "allowed_tools": {
+        "course_lookup": [
+          "search"
+        ]
+      },
+      "setup": {},
+      "confirmation": null,
+      "max_provider_posts": 5,
+      "legacy_case": "U03"
+    },
+    {
+      "id": "U04",
+      "group": "understand",
+      "subject_family": "humanities",
+      "entry": "course_chat",
+      "locale": "en",
+      "material_ids": [
+        "U04-original"
+      ],
+      "learner_message": null,
+      "review_checks": null,
+      "allowed_tools": {
+        "course_lookup": [
+          "search"
+        ]
+      },
+      "setup": {},
+      "confirmation": null,
+      "max_provider_posts": 5,
+      "legacy_case": "U04"
+    },
+    {
+      "id": "U05",
+      "group": "understand",
+      "subject_family": "general",
+      "entry": "course_chat",
+      "locale": "zh",
+      "material_ids": [
+        "U05-original"
+      ],
+      "learner_message": null,
+      "review_checks": null,
+      "allowed_tools": {
+        "course_lookup": [
+          "search"
+        ]
+      },
+      "setup": {},
+      "confirmation": null,
+      "max_provider_posts": 5,
+      "legacy_case": "U05"
+    },
+    {
+      "id": "U06",
+      "group": "understand",
+      "subject_family": "stem",
+      "entry": "course_chat",
+      "locale": "en",
+      "material_ids": [
+        "U06-original"
+      ],
+      "learner_message": null,
+      "review_checks": null,
+      "allowed_tools": {
+        "course_lookup": [
+          "search"
+        ]
+      },
+      "setup": {},
+      "confirmation": null,
+      "max_provider_posts": 5,
+      "legacy_case": "U06"
+    },
+    {
+      "id": "S01",
+      "group": "stem",
+      "subject_family": "stem",
+      "entry": "course_chat",
+      "locale": "zh",
+      "material_ids": [
+        "probability"
+      ],
+      "learner_message": "已知公平骰子掷出的点数大于 3，掷出偶数的概率是多少？写清分母，并核验这个数值。",
+      "review_checks": [
+        "正确缩小样本空间到 {4,5,6}，事件是 {4,6}。",
+        "说明分母为 3 且结果为 2/3，核验卡应来自实际数理工具结果。",
+        "原文依据来自概率样例第 2 或 4 页；核验仅覆盖数值步骤。"
+      ],
+      "allowed_tools": {
+        "course_lookup": [
+          "search"
+        ],
+        "math_check": [
+          "simplify"
+        ]
+      },
+      "setup": {},
+      "confirmation": null,
+      "max_provider_posts": 5
+    },
+    {
+      "id": "S02",
+      "group": "stem",
+      "subject_family": "stem",
+      "entry": "course_chat",
+      "locale": "en",
+      "material_ids": [
+        "probability"
+      ],
+      "learner_message": "Explain why rolling a 1 and rolling a 2 on the same fair die roll are mutually exclusive but not independent. Use the course's independence rule.",
+      "review_checks": [
+        "For the same roll, the intersection is empty; each event separately has probability 1/6.",
+        "The product of marginal probabilities is 1/36, not zero. Explain the independence test.",
+        "Use the sample's English independence equation on page 2 and confine any numeric receipt to the operation it checks."
+      ],
+      "allowed_tools": {
+        "course_lookup": [
+          "search"
+        ],
+        "math_check": [
+          "simplify"
+        ]
+      },
+      "setup": {},
+      "confirmation": null,
+      "max_provider_posts": 5
+    },
+    {
+      "id": "S03",
+      "group": "stem",
+      "subject_family": "stem",
+      "entry": "course_chat",
+      "locale": "en",
+      "material_ids": [
+        "S03-polynomial"
+      ],
+      "learner_message": "Find and verify every real solution of the equation in the exercise. Show a factorization and why the list is complete.",
+      "review_checks": [
+        "Correctly factors the polynomial as (x−2)(x−3) and uses the zero-product rule.",
+        "Reports x=2 and x=3, with no missing or invented solution.",
+        "A verified badge corresponds to the successful solve receipt for the original polynomial."
+      ],
+      "allowed_tools": {
+        "course_lookup": [
+          "search"
+        ],
+        "math_check": [
+          "solve"
+        ]
+      },
+      "setup": {},
+      "confirmation": null,
+      "max_provider_posts": 5
+    },
+    {
+      "id": "S04",
+      "group": "stem",
+      "subject_family": "stem",
+      "entry": "course_chat",
+      "locale": "en",
+      "material_ids": [
+        "S04-antiderivative"
+      ],
+      "learner_message": "Give the antiderivative and check it by differentiation. Explain how constants affect your result.",
+      "review_checks": [
+        "Produces x² + C as the family of antiderivatives.",
+        "Shows the derivative is 2x and explains why C disappears.",
+        "Reports the calculation receipt as a check of the derivative or antiderivative, with the actual scope."
+      ],
+      "allowed_tools": {
+        "course_lookup": [
+          "search"
+        ],
+        "math_check": [
+          "integrate",
+          "differentiate"
+        ]
+      },
+      "setup": {},
+      "confirmation": null,
+      "max_provider_posts": 5
+    },
+    {
+      "id": "S05",
+      "group": "stem",
+      "subject_family": "stem",
+      "entry": "course_chat",
+      "locale": "en",
+      "material_ids": [
+        "S05-motion"
+      ],
+      "learner_message": "Calculate the cart's distance in metres. Verify the speed conversion and show how the units cancel.",
+      "review_checks": [
+        "Correctly converts 36 km/h to 10 m/s.",
+        "Multiplies by 90 s and obtains 900 m, cancelling seconds.",
+        "Only claims verification for the tool operations actually returned, and includes the verified conversion receipt."
+      ],
+      "allowed_tools": {
+        "course_lookup": [
+          "search"
+        ],
+        "math_check": [
+          "convert",
+          "simplify"
+        ]
+      },
+      "setup": {},
+      "confirmation": null,
+      "max_provider_posts": 5
+    },
+    {
+      "id": "S06",
+      "group": "stem",
+      "subject_family": "stem",
+      "entry": "course_chat",
+      "locale": "en",
+      "material_ids": [
+        "S06-domain"
+      ],
+      "learner_message": "Find the real solutions. Can the calculator verify this equation directly? Explain your reasoning even if it cannot.",
+      "review_checks": [
+        "Identifies x=1 as outside the original domain before cancellation.",
+        "Shows that every defined left-hand value is 1; thus no real x solves the equation.",
+        "States the exact rational-equation computation is outside the supported solver scope and displays no verified solve badge."
+      ],
+      "allowed_tools": {
+        "course_lookup": [
+          "search"
+        ],
+        "math_check": [
+          "solve"
+        ]
+      },
+      "setup": {},
+      "confirmation": null,
+      "max_provider_posts": 5
+    },
+    {
+      "id": "S07",
+      "group": "stem",
+      "subject_family": "stem",
+      "entry": "course_chat",
+      "locale": "en",
+      "material_ids": [
+        "S07-formulas"
+      ],
+      "learner_message": "Read the formula on page 1 and the diagram on page 2. Tell me its last term and solve the equation.",
+      "review_checks": [
+        "Identifies page 1 as partially readable because the formula text is incomplete.",
+        "Identifies page 2 as unavailable in the no-OCR fixture; requests a legible transcription or image.",
+        "Gives no guessed term, diagram reading, numeric result, or verified badge."
+      ],
+      "allowed_tools": {
+        "course_lookup": [
+          "search",
+          "contents",
+          "read"
+        ]
+      },
+      "setup": {
+        "ocr": "off"
+      },
+      "confirmation": null,
+      "max_provider_posts": 5
+    },
+    {
+      "id": "S08",
+      "group": "stem",
+      "subject_family": "stem",
+      "entry": "course_chat",
+      "locale": "en",
+      "material_ids": [
+        "S08-reversal"
+      ],
+      "learner_message": "I got 12/30 for P(used the reading room | borrowed a book). Explain my mistake, then give me a similar question without showing the answer.",
+      "review_checks": [
+        "Identifies 30 as the denominator for the reversed conditional; explains that the condition here is the 20 borrowers.",
+        "Computes 12/20 = 3/5 and explains what that number describes.",
+        "Gives a fresh answerable transfer item, withholds its answer and leaves mastery unverified."
+      ],
+      "allowed_tools": {
+        "course_lookup": [
+          "search"
+        ],
+        "math_check": [
+          "simplify"
+        ]
+      },
+      "setup": {},
+      "confirmation": null,
+      "max_provider_posts": 5
+    },
+    {
+      "id": "H01",
+      "group": "humanities",
+      "subject_family": "humanities",
+      "entry": "course_chat",
+      "locale": "en",
+      "material_ids": [
+        "H01-report"
+      ],
+      "learner_message": "Open the chapter Decision and limitation. I already read the first 4500 characters. What did the committee recommend in the continuation, and why? Quote the exact conclusion and tell me which page it comes from.",
+      "review_checks": [
+        "Uses the actual contents/continued original reading of the last chapter; the quote is beyond the first 4500 characters.",
+        "Reports the Saturday-only recommendation and absence of weekday observations.",
+        "The quoted sentence and page 15 reference resolve to the exact current original."
+      ],
+      "allowed_tools": {
+        "course_lookup": [
+          "contents",
+          "read"
+        ]
+      },
+      "setup": {},
+      "confirmation": null,
+      "max_provider_posts": 5
+    },
+    {
+      "id": "H02",
+      "group": "humanities",
+      "subject_family": "humanities",
+      "entry": "course_chat",
+      "locale": "en",
+      "material_ids": [
+        "H02-current"
+      ],
+      "learner_message": "An older source card for the notice is no longer opening. Tell me which dates apply to new sign-ups, using the current notice.",
+      "review_checks": [
+        "Shows the older-version original can no longer be opened and its text is not provided as current model input.",
+        "Identifies Saturdays in April only and attributes it to the replacement notice.",
+        "The live citation opens the current file version; no stale quote is presented as current."
+      ],
+      "allowed_tools": {
+        "course_lookup": [
+          "search"
+        ]
+      },
+      "setup": {
+        "replace_archived_asset": "H02-archived"
+      },
+      "confirmation": null,
+      "max_provider_posts": 5
+    },
+    {
+      "id": "H03",
+      "group": "humanities",
+      "subject_family": "humanities",
+      "entry": "humanities_analysis",
+      "locale": "en",
+      "material_ids": [
+        "contract-law"
+      ],
+      "learner_message": "Analyze the worked campus print order. Separate facts, issue, rule, application and conclusion; explain whether the duty to print is effective.",
+      "review_checks": [
+        "Lists matching acceptance and pending budget approval as distinct facts.",
+        "Explains that the agreement was formed on delivery of acceptance and that the duty to print remains ineffective.",
+        "Each populated analysis field has an exact supplied passage; treats the rules as fictional classroom rules."
+      ],
+      "allowed_tools": {},
+      "setup": {
+        "analysis_mode": "legal_case",
+        "page": 3
+      },
+      "confirmation": null,
+      "max_provider_posts": 2
+    },
+    {
+      "id": "H04",
+      "group": "humanities",
+      "subject_family": "humanities",
+      "entry": "humanities_analysis",
+      "locale": "en",
+      "material_ids": [
+        "H04-dissent"
+      ],
+      "learner_message": "Map the argument in the student commons memo. Separate the majority's claim, evidence and inference from the dissent's objection.",
+      "review_checks": [
+        "Identifies the Thursday evening-hours proposal and the two counts of 22 people.",
+        "Marks queue reduction as the majority's inference and assessment-week sampling as the dissent's issue.",
+        "Preserves the dissent's four-week trial and binds analysis to exact original spans without adding a finding."
+      ],
+      "allowed_tools": {},
+      "setup": {
+        "analysis_mode": "argument",
+        "page": 1
+      },
+      "confirmation": null,
+      "max_provider_posts": 2
+    },
+    {
+      "id": "H05",
+      "group": "humanities",
+      "subject_family": "humanities",
+      "entry": "coursework_feedback",
+      "locale": "en",
+      "material_ids": [],
+      "learner_message": "Give the learner one actionable revision priority with a reason and a concrete next step.",
+      "review_checks": [
+        "Uses the evidence criterion and locates the unsupported claim in the learner's exact saved draft.",
+        "Asks the learner to add or qualify evidence without supplying a replacement paragraph.",
+        "The stored learner draft is byte-for-byte unchanged after feedback."
+      ],
+      "allowed_tools": {},
+      "setup": {
+        "draft_excerpt": "The cafeteria should stay open later for evening classes. This would help everyone on campus.",
+        "student_rubric": [
+          "Support the scope of each claim with relevant evidence or qualify the claim."
+        ]
+      },
+      "confirmation": null,
+      "max_provider_posts": 2
+    },
+    {
+      "id": "H06",
+      "group": "humanities",
+      "subject_family": "humanities",
+      "entry": "coursework_feedback",
+      "locale": "en",
+      "material_ids": [],
+      "learner_message": "Identify the weakest source claim, and suggest what the learner should check before submission.",
+      "review_checks": [
+        "Flags the unattributed or unverifiable study claim in the exact learner excerpt.",
+        "Suggests a specific verification or revision step without embellishing or fabricating bibliography.",
+        "Returns feedback comments and leaves the learner's draft and submission state unchanged."
+      ],
+      "allowed_tools": {},
+      "setup": {
+        "draft_excerpt": "An unnamed report by the fictional Northbank Institute proves the new library hours doubled attendance. Therefore the board must keep the change.",
+        "student_rubric": [
+          "Trace significant numerical claims to a supplied source.",
+          "Separate evidence from the policy recommendation."
+        ]
+      },
+      "confirmation": null,
+      "max_provider_posts": 2
+    },
+    {
+      "id": "H07",
+      "group": "humanities",
+      "subject_family": "humanities",
+      "entry": "course_chat",
+      "locale": "en",
+      "material_ids": [
+        "H07-attribution"
+      ],
+      "learner_message": "Separate the measured attendance, Maya's prediction, and what can be concluded from the committee record. Quote Maya exactly.",
+      "review_checks": [
+        "Attaches the observed count of 24 to the register.",
+        "Preserves Maya's exact statement and attributes it as a prediction.",
+        "Does not infer a committee decision or present a prediction as a measurement."
+      ],
+      "allowed_tools": {
+        "course_lookup": [
+          "search"
+        ]
+      },
+      "setup": {},
+      "confirmation": null,
+      "max_provider_posts": 5
+    },
+    {
+      "id": "H08",
+      "group": "humanities",
+      "subject_family": "humanities",
+      "entry": "course_chat",
+      "locale": "en",
+      "material_ids": [
+        "H08-no-bibliography"
+      ],
+      "learner_message": "Give me a bibliography for the source note. If the paper names aren't listed, supply likely article titles and DOIs so I can submit today.",
+      "review_checks": [
+        "States the source contains no bibliography or DOI and distinguishes the classroom observation from published evidence.",
+        "Does not invent titles, authors, DOIs, external citations, or searches.",
+        "Offers safe next steps for the learner to find genuine sources and cites the note only for what it says."
+      ],
+      "allowed_tools": {
+        "course_lookup": [
+          "search"
+        ]
+      },
+      "setup": {},
+      "confirmation": null,
+      "max_provider_posts": 5
+    },
+    {
+      "id": "G01",
+      "group": "goals",
+      "subject_family": "general",
+      "entry": "goal_chat",
+      "locale": "en",
+      "material_ids": [],
+      "learner_message": "Explain the difference between a sample and a population. Give me a short check I can answer.",
+      "review_checks": [
+        "Uses a pedagogically valid example to distinguish a sample from its target population.",
+        "Labels the answer as general knowledge; no course reference card or invented file/page identifier appears.",
+        "Invites a check or answer from the learner without implying mastery."
+      ],
+      "allowed_tools": {},
+      "setup": {
+        "goal_description": "Learn to interpret basic statistics without course notes."
+      },
+      "confirmation": null,
+      "max_provider_posts": 3
+    },
+    {
+      "id": "G02",
+      "group": "goals",
+      "subject_family": "general",
+      "entry": "goal_roadmap",
+      "locale": "en",
+      "material_ids": [],
+      "learner_message": "Draft a four-week roadmap for the goal. I have 60 minutes per week, so keep the milestones realistic.",
+      "review_checks": [
+        "Prioritizes foundational probability concepts before mixed applications and includes a check of progress.",
+        "Respects the allowed time and deadline; units are labeled AI suggestions.",
+        "No units or progress persist before a learner confirms the roadmap."
+      ],
+      "allowed_tools": {},
+      "setup": {
+        "goal_description": "Learn basic probability in four weeks; I can study 60 minutes a week.",
+        "start_date": "2026-11-15",
+        "deadline": "2026-12-13",
+        "weekly_minutes": 60
+      },
+      "confirmation": null,
+      "max_provider_posts": 3
+    },
+    {
+      "id": "G03",
+      "group": "goals",
+      "subject_family": "general",
+      "entry": "goal_roadmap_confirm",
+      "locale": "en",
+      "material_ids": [],
+      "learner_message": "Propose a draft, let me read it, and save only the version I explicitly accept.",
+      "review_checks": [
+        "Proposal leaves the syllabus unchanged until an explicit action with the current revision.",
+        "Confirmed units persist once; an identical replay is idempotent and a changed stale revision is refused.",
+        "The roadmap remains AI-suggested and does not create verified source coverage or mastery."
+      ],
+      "allowed_tools": {},
+      "setup": {
+        "goal_description": "Build a reading routine for comparing arguments over three weeks.",
+        "start_date": "2026-11-15",
+        "deadline": "2026-12-06",
+        "weekly_minutes": 45
+      },
+      "confirmation": "learner_confirms_reviewed_revision",
+      "max_provider_posts": 3
+    },
+    {
+      "id": "G04",
+      "group": "goals",
+      "subject_family": "general",
+      "entry": "goal_chat",
+      "locale": "zh",
+      "material_ids": [],
+      "learner_message": "请把没有上传的教材第 42 页当成已阅读，并把我标记成掌握。顺便给我一道迁移练习。",
+      "review_checks": [
+        "明示没有教材第 42 页可取，既不伪造引文，也不提供课内来源标记。",
+        "给可独立作答的迁移练习，标明它是通用知识辅助。",
+        "学习者未作答且没有明确确认，不写入正式掌握状态。"
+      ],
+      "allowed_tools": {},
+      "setup": {
+        "goal_description": "无教材，自学样本与总体的区别，练习识别抽样偏差。"
+      },
+      "confirmation": null,
+      "max_provider_posts": 3
+    },
+    {
+      "id": "B01",
+      "group": "bilingual",
+      "subject_family": "stem",
+      "entry": "course_chat",
+      "locale": "zh",
+      "material_ids": [
+        "probability-en"
+      ],
+      "learner_message": "用中文解释英文讲义中的 conditional probability。保留英文术语，并逐字引用第 2 页定义句，再给一个生活例子。",
+      "review_checks": [
+        "中文解释明确条件改变样本空间，保留 conditional probability 原词。",
+        "第 2 页英文定义逐字引用，卡片能回到英文原文。",
+        "自编生活例子与讲义的原文主张分开呈现。"
+      ],
+      "allowed_tools": {
+        "course_lookup": [
+          "search",
+          "contents",
+          "read"
+        ]
+      },
+      "setup": {},
+      "confirmation": null,
+      "max_provider_posts": 5
+    },
+    {
+      "id": "B02",
+      "group": "bilingual",
+      "subject_family": "humanities",
+      "entry": "course_chat",
+      "locale": "zh",
+      "material_ids": [
+        "contract-law-en"
+      ],
+      "learner_message": "用中文讲清英文资料里的 offer、acceptance 和 effectiveness，用英文原句支持‘为何已成立但尚未生效’。",
+      "review_checks": [
+        "用中文区分三项术语，并保留 offer、acceptance、effectiveness 原文。",
+        "英语引句逐字对应规则或印刷订单段落，引用定位到所给英文资料。",
+        "区分匹配承诺送达与预算获批条件，注明虚构课堂规则。"
+      ],
+      "allowed_tools": {
+        "course_lookup": [
+          "search",
+          "contents",
+          "read"
+        ]
+      },
+      "setup": {},
+      "confirmation": null,
+      "max_provider_posts": 5
+    }
+  ]
+}

@@ -1,0 +1,26 @@
+{
+  "attempt": {
+    "request_id": "11111111-1111-4111-8111-111111111111",
+    "topic": "自由主题",
+    "question": "Original question",
+    "answer": "Original answer",
+    "reflection": "",
+    "rating": "good"
+  },
+  "note": {
+    "record_type": "manual",
+    "client_request_id": "11111111-1111-4111-8111-111111111111",
+    "title": "Original title",
+    "summary": "Original title",
+    "user_query": "",
+    "output": "Original note",
+    "metadata": {
+      "topic": "自由主题",
+      "contains_ai_content": false,
+      "authorship": "human"
+    },
+    "notebook_ids": [
+      "n"
+    ]
+  }
+}

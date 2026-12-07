@@ -1,0 +1,48 @@
+[package]
+name = "learner-studio-desktop"
+version = "0.9.0-beta.1"
+description = "Learner Studio native desktop shell"
+edition = "2021"
+rust-version = "1.94"
+publish = false
+
+[lib]
+name = "learner_studio_desktop_lib"
+crate-type = ["rlib"]
+
+[[bin]]
+name = "learner-studio"
+path = "src/main.rs"
+
+[build-dependencies]
+tauri-build = { version = "2.7", features = [] }
+
+[dependencies]
+libc = "0.2"
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+tauri = { version = "2.12", features = [] }
+tauri-plugin-dialog = "2.8"
+tauri-plugin-opener = "2.7"
+tauri-plugin-single-instance = "2.5"
+tauri-plugin-updater = "2.14.1"
+tokio = { version = "1", features = ["time"] }
+url = "2"
+
+[dev-dependencies]
+tauri = { version = "2.12", features = ["test"] }
+
+[target.'cfg(windows)'.dependencies]
+windows-sys = { version = "0.61", features = [
+  "Win32_Foundation",
+  "Win32_Security",
+  "Win32_System_JobObjects",
+  "Win32_System_Threading",
+] }
+
+[features]
+default = ["custom-protocol"]
+custom-protocol = ["tauri/custom-protocol"]
+
+[profile.release]
+strip = "symbols"

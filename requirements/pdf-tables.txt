@@ -1,0 +1,10 @@
+# ============================================
+# DeepTutor PDF Table/Layout Extraction — Addon
+# ============================================
+# Mirrors pyproject.toml `[project.optional-dependencies].pdf-tables`.
+# Keep in sync with pyproject.toml when adding/updating dependencies.
+#
+# Preferred install (from a source clone): pip install -e ".[pdf-tables]"
+# Use this file for Docker/CI when pyproject.toml/source code aren't yet available.
+
+pdfplumber>=0.11.0

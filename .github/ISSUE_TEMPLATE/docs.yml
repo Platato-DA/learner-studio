@@ -1,0 +1,18 @@
+# Modified for Learner Studio (upstream DeepTutor v1.6.15); see NOTICE and MODIFICATIONS.md.
+name: Documentation issue / 文档问题
+description: Report an unclear, incorrect or missing instruction.
+title: "[Docs] "
+body:
+  - type: input
+    id: page
+    attributes:
+      label: Guide and section / 文档与小节
+    validations:
+      required: true
+  - type: textarea
+    id: issue
+    attributes:
+      label: Which step did you try? / 试了哪一步？
+      description: Describe where you got stuck and how the instructions could help you finish.
+    validations:
+      required: true

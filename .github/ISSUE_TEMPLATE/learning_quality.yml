@@ -1,0 +1,29 @@
+name: Learning quality or citation / 教学质量或引用
+description: Report a wrong answer, unsupported quote, calculation check or unhelpful feedback.
+title: "[Learning] "
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Use an original example or materials that you can share publicly. Never paste API keys or private student data. Refer to SECURITY.md for privacy problems.
+  - type: input
+    id: environment
+    attributes:
+      label: App version, model and language / 版本、模型与语言
+      description: "Include whether your model ran locally, used a cloud provider, or was a test double."
+    validations:
+      required: true
+  - type: textarea
+    id: context
+    attributes:
+      label: Task and source / 任务与原文
+      description: "Include the smallest shareable question and source with its page or section."
+    validations:
+      required: true
+  - type: textarea
+    id: check
+    attributes:
+      label: What the app did and what you expected / 实际结果与期望
+      description: "Quote the affected claim or feedback and identify the exact evidence for your correction."
+    validations:
+      required: true

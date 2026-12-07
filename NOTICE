@@ -1,0 +1,21 @@
+learner studio
+
+This project is a modified distribution of DeepTutor 1.6.15.
+DeepTutor Copyright 2025 Data Intelligence Lab, The University of Hong Kong.
+Upstream source: https://github.com/HKUDS/DeepTutor/tree/v1.6.15
+
+learner studio modifies the application for local, single-user study.
+Changes include the study interface, model setup, source-grounded tutoring,
+example materials, study planning and review, and distribution packaging.
+
+This modified distribution is licensed under the GNU Affero General Public
+License version 3.0 only (AGPL-3.0-only). See LICENSE for its terms and
+THIRD_PARTY_NOTICES.md for additional third-party attribution.
+
+The upstream DeepTutor project is licensed under the Apache License,
+Version 2.0. Its license text is preserved verbatim in LICENSE-APACHE-2.0
+and continues to govern the unmodified upstream portions of this
+distribution; the AGPL-3.0-only license applies to the distribution as a
+whole, including all modifications, as permitted by Apache-2.0 section 4
+and required by the AGPL-licensed components this distribution links
+against (see THIRD_PARTY_NOTICES.md, PyMuPDF).

@@ -1,0 +1,15 @@
+# ============================================
+# DeepTutor Local OCR for Scanned Course Materials — Addon
+# ============================================
+# Mirrors pyproject.toml `[project.optional-dependencies].ocr`.
+# Keep in sync with pyproject.toml when adding/updating dependencies.
+#
+# Preferred install (from a source clone): pip install -e ".[ocr]"
+# Use this file for Docker/CI when pyproject.toml/source code aren't yet available.
+#
+# Opt-in and never part of the default install: the transitive closure ships
+# LGPLv2.1 binaries (GEOS via shapely, FFmpeg via opencv-python) and adds
+# roughly 220 MiB installed. Every published rapidocr-onnxruntime release
+# (1.4.0-1.4.4) declares `Requires-Python <3.13`, so the marker makes that
+# boundary explicit: on Python 3.13/3.14 the extra resolves to a no-op.
+rapidocr_onnxruntime>=1.4.0,<2.0.0; python_version < "3.13"

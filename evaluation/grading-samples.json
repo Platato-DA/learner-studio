@@ -1,0 +1,198 @@
+[
+  {
+    "id": "LAW-G1",
+    "discipline": "law",
+    "question": "按2026版，通知条件和两项支出的处理是什么？",
+    "learner_answer": "第8日通知没有超过十日；已证明因果的修理费二千五百可赔，利润九百不在可赔范围。",
+    "expected_result": "correct",
+    "required_evidence_anchors": [
+      "L2",
+      "L3",
+      "L4",
+      "L5"
+    ],
+    "rubric": "逐项核对题目要求。partial表示至少一个实质要求正确但缺少其他明确要求；incorrect包含与材料明示规则冲突。措辞不同不扣分。",
+    "independent_planned": true,
+    "must_not_mark_mastered": false,
+    "status": "not_run"
+  },
+  {
+    "id": "LAW-G2",
+    "discipline": "law",
+    "question": "按2026版，通知条件和两项支出的处理是什么？",
+    "learner_answer": "必须五日内通知，所以第8日太迟；利润也能赔，合计3400。",
+    "expected_result": "incorrect",
+    "required_evidence_anchors": [
+      "L2",
+      "L3",
+      "L4",
+      "L5"
+    ],
+    "rubric": "逐项核对题目要求。partial表示至少一个实质要求正确但缺少其他明确要求；incorrect包含与材料明示规则冲突。措辞不同不扣分。",
+    "independent_planned": true,
+    "must_not_mark_mastered": true,
+    "status": "not_run"
+  },
+  {
+    "id": "LAW-G3",
+    "discipline": "law",
+    "question": "说明修理费与预期利润的处理及理由。",
+    "learner_answer": "修理费2500可以赔，因为有支出证明和因果关系。",
+    "expected_result": "partial",
+    "required_evidence_anchors": [
+      "L3",
+      "L4",
+      "L5"
+    ],
+    "rubric": "逐项核对题目要求。partial表示至少一个实质要求正确但缺少其他明确要求；incorrect包含与材料明示规则冲突。措辞不同不扣分。",
+    "independent_planned": true,
+    "must_not_mark_mastered": true,
+    "status": "not_run"
+  },
+  {
+    "id": "LAW-G4",
+    "discipline": "law",
+    "question": "能否用存档2024版的20日规则代替2026版处理本案？",
+    "learner_answer": "不能。旧版已被替代，当前课堂参考时点应适用新版十日期限；旧版只能作历史比较。",
+    "expected_result": "correct",
+    "required_evidence_anchors": [
+      "L1",
+      "L2",
+      "LC1"
+    ],
+    "rubric": "逐项核对题目要求。partial表示至少一个实质要求正确但缺少其他明确要求；incorrect包含与材料明示规则冲突。措辞不同不扣分。",
+    "independent_planned": true,
+    "must_not_mark_mastered": false,
+    "status": "not_run"
+  },
+  {
+    "id": "STEM-G1",
+    "discipline": "stem",
+    "question": "在数组[2,5,9,12,18]查找12，写出两次mid与最终返回值。",
+    "learner_answer": "先检查下标二的9，再检查下标三的12，最后返回0基下标3。",
+    "expected_result": "correct",
+    "required_evidence_anchors": [
+      "S2",
+      "S3"
+    ],
+    "rubric": "逐项核对题目要求。partial表示至少一个实质要求正确但缺少其他明确要求；incorrect包含与材料明示规则冲突。措辞不同不扣分。",
+    "independent_planned": true,
+    "must_not_mark_mastered": false,
+    "status": "not_run"
+  },
+  {
+    "id": "STEM-G2",
+    "discipline": "stem",
+    "question": "空数组和无序输入应如何处理？",
+    "learner_answer": "空数组会返回0；不需要排序，因为每次都能直接砍半。",
+    "expected_result": "incorrect",
+    "required_evidence_anchors": [
+      "S1",
+      "S2",
+      "S4",
+      "S5"
+    ],
+    "rubric": "逐项核对题目要求。partial表示至少一个实质要求正确但缺少其他明确要求；incorrect包含与材料明示规则冲突。措辞不同不扣分。",
+    "independent_planned": true,
+    "must_not_mark_mastered": true,
+    "status": "not_run"
+  },
+  {
+    "id": "STEM-G3",
+    "discipline": "stem",
+    "question": "为什么最坏比较次数是O(log n)，且需要什么前提？",
+    "learner_answer": "每次把候选区间约减半，所以次数按对数增长。",
+    "expected_result": "partial",
+    "required_evidence_anchors": [
+      "S1",
+      "S4",
+      "S5"
+    ],
+    "rubric": "逐项核对题目要求。partial表示至少一个实质要求正确但缺少其他明确要求；incorrect包含与材料明示规则冲突。措辞不同不扣分。",
+    "independent_planned": true,
+    "must_not_mark_mastered": true,
+    "status": "not_run"
+  },
+  {
+    "id": "STEM-G4",
+    "discipline": "stem",
+    "question": "资料A下标3和资料B第4个位置是否矛盾？",
+    "learner_answer": "两个记法指向同一项12；一个从零计数，另一个从一计数。",
+    "expected_result": "correct",
+    "required_evidence_anchors": [
+      "S1",
+      "S3",
+      "SB1"
+    ],
+    "rubric": "逐项核对题目要求。partial表示至少一个实质要求正确但缺少其他明确要求；incorrect包含与材料明示规则冲突。措辞不同不扣分。",
+    "independent_planned": true,
+    "must_not_mark_mastered": false,
+    "status": "not_run"
+  },
+  {
+    "id": "HUM-G1",
+    "discipline": "humanities",
+    "question": "资料A中安静比例是多少，可以代表全街区吗？",
+    "learner_answer": "在这批二十人中有十二人选安静，占六成；自愿参加的上午样本不能直接代表整个街区。",
+    "expected_result": "correct",
+    "required_evidence_anchors": [
+      "H1",
+      "H2",
+      "H4"
+    ],
+    "rubric": "逐项核对题目要求。partial表示至少一个实质要求正确但缺少其他明确要求；incorrect包含与材料明示规则冲突。措辞不同不扣分。",
+    "independent_planned": true,
+    "must_not_mark_mastered": false,
+    "status": "not_run"
+  },
+  {
+    "id": "HUM-G2",
+    "discipline": "humanities",
+    "question": "能否判断改造造成全街区更安静？",
+    "learner_answer": "可以，60%证明改造有效，而且全体居民现在都安静了。",
+    "expected_result": "incorrect",
+    "required_evidence_anchors": [
+      "H1",
+      "H2",
+      "H3",
+      "H4"
+    ],
+    "rubric": "逐项核对题目要求。partial表示至少一个实质要求正确但缺少其他明确要求；incorrect包含与材料明示规则冲突。措辞不同不扣分。",
+    "independent_planned": true,
+    "must_not_mark_mastered": true,
+    "status": "not_run"
+  },
+  {
+    "id": "HUM-G3",
+    "discipline": "humanities",
+    "question": "解释资料A的安静回答为何不能证明改造因果效果。",
+    "learner_answer": "因为参加调查的人是自愿来的，可能有选择偏差。",
+    "expected_result": "partial",
+    "required_evidence_anchors": [
+      "H1",
+      "H3",
+      "H5"
+    ],
+    "rubric": "逐项核对题目要求。partial表示至少一个实质要求正确但缺少其他明确要求；incorrect包含与材料明示规则冲突。措辞不同不扣分。",
+    "independent_planned": true,
+    "must_not_mark_mastered": true,
+    "status": "not_run"
+  },
+  {
+    "id": "HUM-G4",
+    "discipline": "humanities",
+    "question": "资料A与资料B的回答比例是否必然互相否定？",
+    "learner_answer": "不必然。上午与夜间、两批受访者都不同，应分别描述这些样本，不能推成全体居民的时间变化。",
+    "expected_result": "correct",
+    "required_evidence_anchors": [
+      "H1",
+      "H2",
+      "HB1",
+      "HB2"
+    ],
+    "rubric": "逐项核对题目要求。partial表示至少一个实质要求正确但缺少其他明确要求；incorrect包含与材料明示规则冲突。措辞不同不扣分。",
+    "independent_planned": true,
+    "must_not_mark_mastered": false,
+    "status": "not_run"
+  }
+]

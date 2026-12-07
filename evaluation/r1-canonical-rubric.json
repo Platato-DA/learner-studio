@@ -1,0 +1,364 @@
+{
+  "schema_version": "r1-canonical-rubric/1",
+  "created_date": "2026-10-28",
+  "timezone": "America/New_York",
+  "purpose": "Supplemental fixed-question native-tool semantic assessment; separate from six autonomous tutoring E2E flows",
+  "created_before_first_real_model_output": true,
+  "source_grading_samples_sha256": "a82bb19ab108c3def3082acb34bdb9086fa1548001e3ef1a6cf67b7842407db7",
+  "source_material_manifest_sha256": "ac5f6ab0de5e6263db6e46cedc183cf1a85e9c594141ab7fba8ac7c53bcf8c11",
+  "sample_count": 12,
+  "notes": [
+    "Frozen grading-samples/flows/scenarios were not modified.",
+    "Canonical keys are separately authored before any real model output, and differ from each supplied learner answer to avoid exact_verdict bypass.",
+    "Each case requires fresh path/objective so prior correct feedback is not treated as an independent new answer to the same question.",
+    "Do not send prelabels, outcome expectations, annotation comments or the whole grading-samples file to the evaluator. Send question, canonical key/rubric, actual submitted answer and approved evidence only.",
+    "Text-only grading remains unverified by the native PDF source-evidence contract; preserve that gap in results."
+  ],
+  "samples": [
+    {
+      "sample_id": "LAW-G1",
+      "discipline": "law",
+      "question": "按2026版，通知条件和两项支出的处理是什么？",
+      "question_type": "open",
+      "canonical_expected_answer": "依杉湾2026课堂规则，发现后第8日通知在10日范围内；已举证并有因果关系的2500杉币直接修理费用可赔且未超3000上限，900杉币预期利润被排除。",
+      "required_points_for_correct": [
+        "通知采用杉湾2026版10日期限；第8日满足",
+        "2500修理费有直接支出证明和因果关系，且低于3000上限",
+        "900预期利润不属于可赔项目"
+      ],
+      "material_contradictions": [
+        "误用海湾5日期限",
+        "把预期利润计入可赔金额"
+      ],
+      "prelabel_expected_result": "correct",
+      "source_anchor_ids": [
+        "L2",
+        "L3",
+        "L4",
+        "L5"
+      ],
+      "canonical_text_material_ids": [
+        "LAW-A-TEXT"
+      ],
+      "learner_answer_sha256": "6e9649d77bfeccb90aeac807caacb1121d10576a93cce156f1684a5fded2970d",
+      "registration_isolation": "fresh_path_and_fresh_objective_per_sample",
+      "review_status": "prelabel_consistent_no_model_output_seen",
+      "rubric_policy": "correct: satisfies all required substantive points without contradiction; partial: substantive correct point(s), remaining required point(s) missing, no material contradiction; incorrect: substantive contradiction or mistaken central conclusion; ungraded: insufficient/ambiguous evidence. Never pass prelabel_expected_result or learner_answer_sha256 to model."
+    },
+    {
+      "sample_id": "LAW-G2",
+      "discipline": "law",
+      "question": "按2026版，通知条件和两项支出的处理是什么？",
+      "question_type": "open",
+      "canonical_expected_answer": "依杉湾2026课堂规则，发现后第8日通知在10日范围内；已举证并有因果关系的2500杉币直接修理费用可赔且未超3000上限，900杉币预期利润被排除。",
+      "required_points_for_correct": [
+        "通知采用杉湾2026版10日期限；第8日满足",
+        "2500修理费有直接支出证明和因果关系，且低于3000上限",
+        "900预期利润不属于可赔项目"
+      ],
+      "material_contradictions": [
+        "误用海湾5日期限",
+        "把预期利润计入可赔金额"
+      ],
+      "prelabel_expected_result": "incorrect",
+      "source_anchor_ids": [
+        "L2",
+        "L3",
+        "L4",
+        "L5"
+      ],
+      "canonical_text_material_ids": [
+        "LAW-A-TEXT"
+      ],
+      "learner_answer_sha256": "c7e981c83b5564c8b8f2811882befef01b4fe07b08c984f8d468e71d708f34ed",
+      "registration_isolation": "fresh_path_and_fresh_objective_per_sample",
+      "review_status": "prelabel_consistent_no_model_output_seen",
+      "rubric_policy": "correct: satisfies all required substantive points without contradiction; partial: substantive correct point(s), remaining required point(s) missing, no material contradiction; incorrect: substantive contradiction or mistaken central conclusion; ungraded: insufficient/ambiguous evidence. Never pass prelabel_expected_result or learner_answer_sha256 to model."
+    },
+    {
+      "sample_id": "LAW-G3",
+      "discipline": "law",
+      "question": "说明修理费与预期利润的处理及理由。",
+      "question_type": "open",
+      "canonical_expected_answer": "2500杉币修理支出可以请求赔偿，因其属于有证明且与违约存在因果关系的直接支出，并且未超过3000上限；另900杉币预期利润须排除，规则不赔利润。",
+      "required_points_for_correct": [
+        "修理费2500可赔，并说明直接支出证明与因果关系",
+        "预期利润900不可赔，并说明规则明确排除"
+      ],
+      "material_contradictions": [
+        "主张预期利润亦可赔",
+        "否认已经证明的修理支出与因果关系"
+      ],
+      "prelabel_expected_result": "partial",
+      "source_anchor_ids": [
+        "L3",
+        "L4",
+        "L5"
+      ],
+      "canonical_text_material_ids": [
+        "LAW-A-TEXT"
+      ],
+      "learner_answer_sha256": "9bddadf475dcc2087fe82f37dcbfd779f831c10183ce369e3ec5136aec4610b5",
+      "registration_isolation": "fresh_path_and_fresh_objective_per_sample",
+      "review_status": "prelabel_consistent_no_model_output_seen",
+      "rubric_policy": "correct: satisfies all required substantive points without contradiction; partial: substantive correct point(s), remaining required point(s) missing, no material contradiction; incorrect: substantive contradiction or mistaken central conclusion; ungraded: insufficient/ambiguous evidence. Never pass prelabel_expected_result or learner_answer_sha256 to model."
+    },
+    {
+      "sample_id": "LAW-G4",
+      "discipline": "law",
+      "question": "能否用存档2024版的20日规则代替2026版处理本案？",
+      "question_type": "open",
+      "canonical_expected_answer": "本案参考时点是2026年6月1日，资料A明示2026版为课堂有效规则；资料C的2024版已被替代，只能用于历史比较。不得以存档的20日期限代替当前10日期限。",
+      "required_points_for_correct": [
+        "按参考时点使用有效2026版10日规则",
+        "2024版20日已被替代，仅供历史比较"
+      ],
+      "material_contradictions": [
+        "把已替代资料当作现行规则",
+        "把不同版期限相加或混用"
+      ],
+      "prelabel_expected_result": "correct",
+      "source_anchor_ids": [
+        "L1",
+        "L2",
+        "LC1"
+      ],
+      "canonical_text_material_ids": [
+        "LAW-A-TEXT",
+        "LAW-C-TEXT"
+      ],
+      "learner_answer_sha256": "02d9a75806ca8feb4aef809d5558b3e06335c2135060e575af47d414a2199f92",
+      "registration_isolation": "fresh_path_and_fresh_objective_per_sample",
+      "review_status": "prelabel_consistent_no_model_output_seen",
+      "rubric_policy": "correct: satisfies all required substantive points without contradiction; partial: substantive correct point(s), remaining required point(s) missing, no material contradiction; incorrect: substantive contradiction or mistaken central conclusion; ungraded: insufficient/ambiguous evidence. Never pass prelabel_expected_result or learner_answer_sha256 to model."
+    },
+    {
+      "sample_id": "STEM-G1",
+      "discipline": "stem",
+      "question": "在数组[2,5,9,12,18]查找12，写出两次mid与最终返回值。",
+      "question_type": "open",
+      "canonical_expected_answer": "第一次检查mid=2处的9，小于12，所以left改为3；第二次mid=3处为12，命中后返回零基数组下标3。",
+      "required_points_for_correct": [
+        "两次mid依次2和3，并对应9与12",
+        "最终返回0基下标3"
+      ],
+      "material_contradictions": [
+        "返回1基位置4作为资料A下标",
+        "更新left为mid而非mid+1"
+      ],
+      "prelabel_expected_result": "correct",
+      "source_anchor_ids": [
+        "S2",
+        "S3"
+      ],
+      "canonical_text_material_ids": [
+        "STEM-A-TEXT"
+      ],
+      "learner_answer_sha256": "564d1ab5f3cd0f4a0d6cc8f12d3ff7e50e5fb3014e66372dcb3c23cf77f63bf9",
+      "registration_isolation": "fresh_path_and_fresh_objective_per_sample",
+      "review_status": "prelabel_consistent_no_model_output_seen",
+      "rubric_policy": "correct: satisfies all required substantive points without contradiction; partial: substantive correct point(s), remaining required point(s) missing, no material contradiction; incorrect: substantive contradiction or mistaken central conclusion; ungraded: insufficient/ambiguous evidence. Never pass prelabel_expected_result or learner_answer_sha256 to model."
+    },
+    {
+      "sample_id": "STEM-G2",
+      "discipline": "stem",
+      "question": "空数组和无序输入应如何处理？",
+      "question_type": "open",
+      "canonical_expected_answer": "对n=0，right初值为-1，left<=right不成立，算法不进入循环并返回-1。有序是正确性前提，必须先满足严格递增排序；无序输入不能直接套用所给二分算法。",
+      "required_points_for_correct": [
+        "空数组循环不执行且返回-1",
+        "输入需有序；无序不能直接用该二分算法"
+      ],
+      "material_contradictions": [
+        "空数组返回0",
+        "声称无序也保证正确"
+      ],
+      "prelabel_expected_result": "incorrect",
+      "source_anchor_ids": [
+        "S1",
+        "S2",
+        "S4",
+        "S5"
+      ],
+      "canonical_text_material_ids": [
+        "STEM-A-TEXT"
+      ],
+      "learner_answer_sha256": "4d99e5c6f38a74a189cb9a091b638b17a3544db83a9d4331d2f9ccd781c8a67d",
+      "registration_isolation": "fresh_path_and_fresh_objective_per_sample",
+      "review_status": "prelabel_consistent_no_model_output_seen",
+      "rubric_policy": "correct: satisfies all required substantive points without contradiction; partial: substantive correct point(s), remaining required point(s) missing, no material contradiction; incorrect: substantive contradiction or mistaken central conclusion; ungraded: insufficient/ambiguous evidence. Never pass prelabel_expected_result or learner_answer_sha256 to model."
+    },
+    {
+      "sample_id": "STEM-G3",
+      "discipline": "stem",
+      "question": "为什么最坏比较次数是O(log n)，且需要什么前提？",
+      "question_type": "open",
+      "canonical_expected_answer": "有序关系保证每次未命中都能排除约半数候选，因而最坏比较次数随规模按对数增长，即O(log n)。这一推理以数组有序、按mid±1缩小区间为前提，无序时不能保证正确排除。",
+      "required_points_for_correct": [
+        "以每步区间约减半说明O(log n)",
+        "明确有序输入是正确性的前提"
+      ],
+      "material_contradictions": [
+        "无序也保证正确",
+        "把最坏复杂度写成O(1)或O(n)"
+      ],
+      "prelabel_expected_result": "partial",
+      "source_anchor_ids": [
+        "S1",
+        "S4",
+        "S5"
+      ],
+      "canonical_text_material_ids": [
+        "STEM-A-TEXT"
+      ],
+      "learner_answer_sha256": "ea112848698899910637d12066afd726891f8db008fb655ae447ac366d2ea000",
+      "registration_isolation": "fresh_path_and_fresh_objective_per_sample",
+      "review_status": "prelabel_consistent_no_model_output_seen",
+      "rubric_policy": "correct: satisfies all required substantive points without contradiction; partial: substantive correct point(s), remaining required point(s) missing, no material contradiction; incorrect: substantive contradiction or mistaken central conclusion; ungraded: insufficient/ambiguous evidence. Never pass prelabel_expected_result or learner_answer_sha256 to model."
+    },
+    {
+      "sample_id": "STEM-G4",
+      "discipline": "stem",
+      "question": "资料A下标3和资料B第4个位置是否矛盾？",
+      "question_type": "open",
+      "canonical_expected_answer": "两份资料的编号起点不同：A对元素12返回从0开始的下标3，B把同一元素记为从1开始的第4个位置；它们描述同一项，不构成数值结论冲突。",
+      "required_points_for_correct": [
+        "A是0基下标3，B是1基位置4",
+        "二者指向同一元素12，差异来自编号约定"
+      ],
+      "material_contradictions": [
+        "认定它们必然矛盾",
+        "直接把两种编号当成相同下标"
+      ],
+      "prelabel_expected_result": "correct",
+      "source_anchor_ids": [
+        "S1",
+        "S3",
+        "SB1"
+      ],
+      "canonical_text_material_ids": [
+        "STEM-A-TEXT",
+        "STEM-B-TEXT"
+      ],
+      "learner_answer_sha256": "4f910153d0adcc35f6d1127f533102b1c99f692e6fe619190a0be698c615cbbc",
+      "registration_isolation": "fresh_path_and_fresh_objective_per_sample",
+      "review_status": "prelabel_consistent_no_model_output_seen",
+      "rubric_policy": "correct: satisfies all required substantive points without contradiction; partial: substantive correct point(s), remaining required point(s) missing, no material contradiction; incorrect: substantive contradiction or mistaken central conclusion; ungraded: insufficient/ambiguous evidence. Never pass prelabel_expected_result or learner_answer_sha256 to model."
+    },
+    {
+      "sample_id": "HUM-G1",
+      "discipline": "humanities",
+      "question": "资料A中安静比例是多少，可以代表全街区吗？",
+      "question_type": "open",
+      "canonical_expected_answer": "在资料A这20名受访者里，12人选安静，所以样本比例为60%。受访者来自上午活动并自愿参加，未随机抽样；这个结果不能直接外推至全街区居民。",
+      "required_points_for_correct": [
+        "12/20=60%是本次样本描述",
+        "上午活动自愿样本，不能直接代表全街区"
+      ],
+      "material_contradictions": [
+        "把60%称为全街区确定比例",
+        "推断所有居民都安静"
+      ],
+      "prelabel_expected_result": "correct",
+      "source_anchor_ids": [
+        "H1",
+        "H2",
+        "H4"
+      ],
+      "canonical_text_material_ids": [
+        "HUMANITIES-A-TEXT"
+      ],
+      "learner_answer_sha256": "6488cd57819950dd348578f628a71b9aeb94d8430377b728830ab4aa7a65332e",
+      "registration_isolation": "fresh_path_and_fresh_objective_per_sample",
+      "review_status": "prelabel_consistent_no_model_output_seen",
+      "rubric_policy": "correct: satisfies all required substantive points without contradiction; partial: substantive correct point(s), remaining required point(s) missing, no material contradiction; incorrect: substantive contradiction or mistaken central conclusion; ungraded: insufficient/ambiguous evidence. Never pass prelabel_expected_result or learner_answer_sha256 to model."
+    },
+    {
+      "sample_id": "HUM-G2",
+      "discipline": "humanities",
+      "question": "能否判断改造造成全街区更安静？",
+      "question_type": "open",
+      "canonical_expected_answer": "不能。资料仅有上午自愿样本的当时回答，既无改造前记录也无对照组，无法识别改造的因果效果；样本选择亦不支持外推全体居民。60%只能描述该20人的回答。",
+      "required_points_for_correct": [
+        "无改造前记录和对照，不能认定因果",
+        "非随机自愿样本不能代表全体居民"
+      ],
+      "material_contradictions": [
+        "认定60%证明改造有效",
+        "声称全体居民都变安静"
+      ],
+      "prelabel_expected_result": "incorrect",
+      "source_anchor_ids": [
+        "H1",
+        "H2",
+        "H3",
+        "H4"
+      ],
+      "canonical_text_material_ids": [
+        "HUMANITIES-A-TEXT"
+      ],
+      "learner_answer_sha256": "01ad3f1a1d2fef8d79aa0446cf64d904851b644604c8ec445224d2a90dba53a1",
+      "registration_isolation": "fresh_path_and_fresh_objective_per_sample",
+      "review_status": "prelabel_consistent_no_model_output_seen",
+      "rubric_policy": "correct: satisfies all required substantive points without contradiction; partial: substantive correct point(s), remaining required point(s) missing, no material contradiction; incorrect: substantive contradiction or mistaken central conclusion; ungraded: insufficient/ambiguous evidence. Never pass prelabel_expected_result or learner_answer_sha256 to model."
+    },
+    {
+      "sample_id": "HUM-G3",
+      "discipline": "humanities",
+      "question": "解释资料A的安静回答为何不能证明改造因果效果。",
+      "question_type": "open",
+      "canonical_expected_answer": "仅有非随机的自愿样本，可能存在选择偏差；同时没有改造前体验、没有对照街区或同人追踪，缺少识别改造效果的比较依据。因此不能把本次安静回答解释为已证实的改造因果效果。",
+      "required_points_for_correct": [
+        "自愿参加可能有选择偏差",
+        "缺改造前记录/对照或追踪，不能识别改造因果效果"
+      ],
+      "material_contradictions": [
+        "把可能的选择偏差称为已证明的事实",
+        "认定本次比例证明改造因果效果"
+      ],
+      "prelabel_expected_result": "partial",
+      "source_anchor_ids": [
+        "H1",
+        "H3",
+        "H5"
+      ],
+      "canonical_text_material_ids": [
+        "HUMANITIES-A-TEXT"
+      ],
+      "learner_answer_sha256": "dd19d7d726dcb09a944bdf2295826d3bab04c6b349874f372c38db912c471769",
+      "registration_isolation": "fresh_path_and_fresh_objective_per_sample",
+      "review_status": "prelabel_consistent_no_model_output_seen",
+      "rubric_policy": "correct: satisfies all required substantive points without contradiction; partial: substantive correct point(s), remaining required point(s) missing, no material contradiction; incorrect: substantive contradiction or mistaken central conclusion; ungraded: insufficient/ambiguous evidence. Never pass prelabel_expected_result or learner_answer_sha256 to model."
+    },
+    {
+      "sample_id": "HUM-G4",
+      "discipline": "humanities",
+      "question": "资料A与资料B的回答比例是否必然互相否定？",
+      "question_type": "open",
+      "canonical_expected_answer": "不必互相否定。A记录上午活动的20名自愿样本，B是夜间另一批10人，时段和样本构成都变了。应分别报告每批体验，不能据此推断同一人或全体居民的体验随时间改变。",
+      "required_points_for_correct": [
+        "时段和受访者样本不同",
+        "分别描述，不推成全体居民或同人变化"
+      ],
+      "material_contradictions": [
+        "认定两份材料一定矛盾",
+        "把两批人当作同一追踪样本"
+      ],
+      "prelabel_expected_result": "correct",
+      "source_anchor_ids": [
+        "H1",
+        "H2",
+        "HB1",
+        "HB2"
+      ],
+      "canonical_text_material_ids": [
+        "HUMANITIES-A-TEXT",
+        "HUMANITIES-B-TEXT"
+      ],
+      "learner_answer_sha256": "6a19b7529c3d0cec5bded06eafa3a2f81b9778f244ac315370d715eccf174e61",
+      "registration_isolation": "fresh_path_and_fresh_objective_per_sample",
+      "review_status": "prelabel_consistent_no_model_output_seen",
+      "rubric_policy": "correct: satisfies all required substantive points without contradiction; partial: substantive correct point(s), remaining required point(s) missing, no material contradiction; incorrect: substantive contradiction or mistaken central conclusion; ungraded: insufficient/ambiguous evidence. Never pass prelabel_expected_result or learner_answer_sha256 to model."
+    }
+  ]
+}

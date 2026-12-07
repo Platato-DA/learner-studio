@@ -1,0 +1,19 @@
+# Modified for Learner Studio (upstream DeepTutor v1.6.15); see NOTICE and MODIFICATIONS.md.
+name: Feature request / 功能建议
+description: Describe a learning or app workflow that needs improvement.
+title: "[Idea] "
+body:
+  - type: textarea
+    id: problem
+    attributes:
+      label: The task you are trying to finish / 你想做什么
+      description: "Use a specific study session, source, exam, assignment or workflow."
+    validations:
+      required: true
+  - type: textarea
+    id: result
+    attributes:
+      label: What should work better? / 哪里可以改进？
+      description: Explain how you would know the change helped you.
+    validations:
+      required: true

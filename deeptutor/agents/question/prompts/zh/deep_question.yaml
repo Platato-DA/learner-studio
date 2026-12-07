@@ -1,0 +1,9 @@
+# Modified for Learner Studio (upstream DeepTutor v1.6.15); see NOTICE and MODIFICATIONS.md.
+status:
+  topic_required: "自定义出题模式需要提供主题。"
+  parsing_uploaded: "正在解析上传的试卷并提取题型模板..."
+  parsing_directory: "正在加载已解析的试卷并提取题型模板..."
+  invalid_pdf: "请选择可读取且符合大小限制的 PDF。"
+  invalid_paper_dir: "请选择本机已保存的试卷，或上传试卷 PDF。"
+  mimic_needs_paper: "仿题模式需要上传 PDF 或提供已解析的试卷目录。"
+  llm_call_failed: "LLM 调用失败。"

@@ -1,0 +1,43 @@
+{
+  "schema_version": 1,
+  "source_contract": "apps/desktop/src-tauri/src/runtime.rs",
+  "runtimes": [
+    {
+      "id": "cpython",
+      "name": "Portable CPython",
+      "version": "3.12.13",
+      "license": "PSF-2.0",
+      "artifact": "uv-managed Python runtime (python-build-standalone distribution)",
+      "source_url": "https://www.python.org/downloads/release/python-31213/",
+      "installer_variable": "python_version",
+      "status": "embedded desktop runtime",
+      "notice_files": [
+        "lib/python3.12/LICENSE.txt",
+        "LICENSE.txt",
+        "licenses/"
+      ],
+      "note": "The CPython implementation is PSF-2.0. The selected managed archive can contain additional third-party components, so its upstream LICENSE.txt and any component license notices must travel with the runtime resource."
+    },
+    {
+      "id": "node",
+      "name": "Node.js",
+      "version": "22.23.1",
+      "license": "MIT",
+      "artifact": "official Node.js platform archives",
+      "source_url": "https://nodejs.org/dist/v22.23.1/",
+      "installer_variable": "node_version",
+      "status": "embedded desktop runtime",
+      "notice_files": [
+        "LICENSE"
+      ],
+      "note": "Node.js is MIT-licensed. The official LICENSE file carries the bundled third-party notices used by the embedded runtime; retain it with the runtime resource."
+    }
+  ],
+  "webview2": {
+    "name": "Microsoft Edge WebView2 Evergreen runtime",
+    "status": "bootstrapper-only",
+    "source_url": "https://developer.microsoft.com/microsoft-edge/webview2/",
+    "license": null,
+    "note": "The source tree contains no Microsoft WebView2 runtime files. Windows installers use Tauri embedBootstrapper mode: the small Microsoft evergreen bootstrapper is embedded in the installer and downloads the current WebView2 runtime from Microsoft when needed. Microsoft terms and notices apply to both bootstrapper and runtime."
+  }
+}

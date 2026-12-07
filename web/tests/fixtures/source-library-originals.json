@@ -1,0 +1,63 @@
+{
+  "source": "real get_source_library on synthetic isolated storage",
+  "response": {
+    "items": [
+      {
+        "id": "account:kb:Original course",
+        "name": "Original course",
+        "source": "user",
+        "assigned": false,
+        "read_only": false,
+        "provenance_label": "Account library",
+        "metadata": {
+          "source_reading": true,
+          "source_only": true,
+          "reading_status": "stored",
+          "retrieval_mode": "selected_text",
+          "index_ready": false
+        },
+        "available": true,
+        "status": "source_ready",
+        "source_reading": true,
+        "source_only": true,
+        "workspace_id": "",
+        "content_workspace_id": "",
+        "content_workspace_name": "Account library"
+      },
+      {
+        "id": "workspace:ws_677f94b50b8a48a4bb780a0803f173b2:kb:Workspace original",
+        "name": "Workspace original",
+        "source": "user",
+        "assigned": false,
+        "read_only": false,
+        "provenance_label": "Synthetic workspace",
+        "metadata": {
+          "source_reading": true,
+          "source_only": true,
+          "reading_status": "stored",
+          "retrieval_mode": "selected_text",
+          "index_ready": false
+        },
+        "available": true,
+        "status": "source_ready",
+        "source_reading": true,
+        "source_only": true,
+        "workspace_id": "ws_677f94b50b8a48a4bb780a0803f173b2",
+        "content_workspace_id": "ws_677f94b50b8a48a4bb780a0803f173b2",
+        "content_workspace_name": "Synthetic workspace"
+      }
+    ],
+    "unavailable_workspaces": []
+  },
+  "children": {
+    "files": [
+      {
+        "name": "chapter.md",
+        "type": "file",
+        "size": 41,
+        "modified": 1793258893.0783803,
+        "mime_type": "text/markdown"
+      }
+    ]
+  }
+}

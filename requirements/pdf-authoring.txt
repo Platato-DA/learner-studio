@@ -1,0 +1,12 @@
+# ============================================
+# DeepTutor PDF Authoring — Addon
+# ============================================
+# Mirrors pyproject.toml `[project.optional-dependencies].pdf-authoring`.
+# Keep in sync with pyproject.toml when adding/updating dependencies.
+#
+# Preferred install (from a source clone): pip install -e ".[pdf-authoring]"
+# Use this file for Docker/CI when pyproject.toml/source code aren't yet available.
+
+# PDF creation from scratch in the built-in PDF skill. Reading, merging,
+# filling and rendering PDFs use core PyMuPDF/pypdf and never need this.
+reportlab>=4.0.0

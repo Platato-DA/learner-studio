@@ -1,0 +1,25 @@
+{
+  "fixture_schema": "g2-fixtures/1",
+  "materials_checked": 14,
+  "text_pdfs_checked": 3,
+  "image_only_pdf_checked": 1,
+  "flows_prepared": 6,
+  "scenarios_prepared": 24,
+  "grading_samples_prepared": 12,
+  "grading_distribution": {
+    "correct": 6,
+    "incorrect": 3,
+    "partial": 3
+  },
+  "retrieval_eligible_scenarios": 9,
+  "network_calls": 0,
+  "real_model_calls": 0,
+  "result": "pass_fixture_integrity_only",
+  "not_proven": [
+    "teaching quality",
+    "semantic grading quality",
+    "retrieval hit rate",
+    "real resource observation",
+    "G2 adoption"
+  ]
+}

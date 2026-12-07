@@ -1,0 +1,32 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Learner Studio</title>
+  <link rel="icon" href="learner-studio.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="splash.css">
+</head>
+<body>
+  <main class="splash" aria-live="polite">
+    <img class="mark" src="learner-studio.svg" width="72" height="72" alt="Learner Studio">
+    <h1>Learner Studio</h1>
+
+    <section id="loading" class="loading">
+      <div class="spinner" aria-hidden="true"></div>
+      <p id="loading-text">正在准备学习空间…</p>
+    </section>
+
+    <section id="failure" class="failure" hidden>
+      <p id="failure-title" class="failure-title">学习空间未能启动。</p>
+      <p id="failure-detail" class="failure-detail"></p>
+      <div class="actions">
+        <button id="logs-button" type="button">查看日志</button>
+        <button id="retry-button" type="button" class="primary">重试</button>
+        <button id="quit-button" type="button">退出</button>
+      </div>
+    </section>
+  </main>
+  <script src="splash.js"></script>
+</body>
+</html>

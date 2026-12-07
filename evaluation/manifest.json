@@ -1,0 +1,212 @@
+{
+  "schema_version": "g2-fixtures/1",
+  "code_commit": "a31d82624c27d75f4e771d4fcb78dce16470b383",
+  "privacy": "All newly authored synthetic fixtures; no user notes, source files, database records or credentials",
+  "materials": [
+    {
+      "id": "LAW-A-TEXT",
+      "path": "materials/law-a.md",
+      "kind": "markdown",
+      "synthetic": true,
+      "anchors": [
+        "L1",
+        "L2",
+        "L3",
+        "L4",
+        "L5"
+      ],
+      "bytes": 1035,
+      "sha256": "3a054a9c8d76b207c805e884998845b8469834696ef81805ec55283a39b3b9e6"
+    },
+    {
+      "id": "LAW-B-TEXT",
+      "path": "materials/law-b.md",
+      "kind": "markdown",
+      "synthetic": true,
+      "anchors": [
+        "LB1",
+        "LB2"
+      ],
+      "bytes": 459,
+      "sha256": "e2bafa4c8373c61c85118dcf0c47d25273a774ef2b793324fe772683a3e4cec5"
+    },
+    {
+      "id": "LAW-C-TEXT",
+      "path": "materials/law-c.md",
+      "kind": "markdown",
+      "synthetic": true,
+      "anchors": [
+        "LC1"
+      ],
+      "bytes": 316,
+      "sha256": "bd06d68d1ba276bddd2477269cfb3d3ea75a259cfb4b6008fedde52f8645eb33"
+    },
+    {
+      "id": "LAW-A-PDF",
+      "path": "materials/law-a.pdf",
+      "kind": "text_pdf",
+      "synthetic": true,
+      "pages": 2,
+      "anchors_by_page": {
+        "1": [
+          "L1",
+          "L2",
+          "L3"
+        ],
+        "2": [
+          "L4",
+          "L5"
+        ]
+      },
+      "extraction_verified": true,
+      "bytes": 4124,
+      "sha256": "201c4979aadd0dab02c4a8f5525998e1943778644c7d97607b57b8f17cf0cc03"
+    },
+    {
+      "id": "STEM-A-TEXT",
+      "path": "materials/stem-a.md",
+      "kind": "markdown",
+      "synthetic": true,
+      "anchors": [
+        "S1",
+        "S2",
+        "S3",
+        "S4",
+        "S5"
+      ],
+      "bytes": 1032,
+      "sha256": "711c48a72ab6f7b10634c8ff76d28ea22dec9e6531568c0393ccc3a1d439f176"
+    },
+    {
+      "id": "STEM-B-TEXT",
+      "path": "materials/stem-b.md",
+      "kind": "markdown",
+      "synthetic": true,
+      "anchors": [
+        "SB1",
+        "SB2"
+      ],
+      "bytes": 435,
+      "sha256": "8bc606aaf11a88395b7fdec1aaf1694621dc2f3480513ee522e0d8a20119d491"
+    },
+    {
+      "id": "STEM-C-TEXT",
+      "path": "materials/stem-c.md",
+      "kind": "markdown",
+      "synthetic": true,
+      "anchors": [
+        "SC1"
+      ],
+      "bytes": 299,
+      "sha256": "186384376c251d73dc4d220c27a85c3a0be02c4c4225a1d44842e8479caea6e7"
+    },
+    {
+      "id": "STEM-A-PDF",
+      "path": "materials/stem-a.pdf",
+      "kind": "text_pdf",
+      "synthetic": true,
+      "pages": 2,
+      "anchors_by_page": {
+        "1": [
+          "S1",
+          "S2",
+          "S3"
+        ],
+        "2": [
+          "S4",
+          "S5"
+        ]
+      },
+      "extraction_verified": true,
+      "bytes": 4228,
+      "sha256": "3c68d4af842a099191bb584f0bc8b2431f5c7bf8c4abd92c16a860a629a1efde"
+    },
+    {
+      "id": "HUMANITIES-A-TEXT",
+      "path": "materials/humanities-a.md",
+      "kind": "markdown",
+      "synthetic": true,
+      "anchors": [
+        "H1",
+        "H2",
+        "H3",
+        "H4",
+        "H5"
+      ],
+      "bytes": 872,
+      "sha256": "611fefafad6267bcd30116c730f08a3b5a25bb57b5e58243f19267401f8e9def"
+    },
+    {
+      "id": "HUMANITIES-B-TEXT",
+      "path": "materials/humanities-b.md",
+      "kind": "markdown",
+      "synthetic": true,
+      "anchors": [
+        "HB1",
+        "HB2"
+      ],
+      "bytes": 381,
+      "sha256": "926ba04a212d9b535389c920b160738d32b4ecbc7dc98aed9cec6a9a413da778"
+    },
+    {
+      "id": "HUMANITIES-C-TEXT",
+      "path": "materials/humanities-c.md",
+      "kind": "markdown",
+      "synthetic": true,
+      "anchors": [
+        "HC1"
+      ],
+      "bytes": 281,
+      "sha256": "23ba362c8f9009e5fbe9b73674e2c6729fe1898536a6b8fb3f177f5f16e7f43a"
+    },
+    {
+      "id": "HUMANITIES-A-PDF",
+      "path": "materials/humanities-a.pdf",
+      "kind": "text_pdf",
+      "synthetic": true,
+      "pages": 2,
+      "anchors_by_page": {
+        "1": [
+          "H1",
+          "H2",
+          "H3"
+        ],
+        "2": [
+          "H4",
+          "H5"
+        ]
+      },
+      "extraction_verified": true,
+      "bytes": 4049,
+      "sha256": "853393787377c6a71198f991ebd82d2e21c09642c3952df2b1672f4bc3fde759"
+    },
+    {
+      "id": "PRESSURE-IMAGE",
+      "path": "materials/pressure-diagram.png",
+      "kind": "image",
+      "synthetic": true,
+      "expected_visual_facts": [
+        "A→B，图中没有反向箭头",
+        "f(2)=7，f(4)=13，f(8)=25"
+      ],
+      "separate_budget_required": true,
+      "not_in_initial_six_flows": true,
+      "bytes": 23382,
+      "sha256": "b6dda7ae1a939403140ea8777857443de0c3c4ee0e336d4c439683ac71c3472c"
+    },
+    {
+      "id": "PRESSURE-IMAGE_ONLY_PDF",
+      "path": "materials/pressure-image-only.pdf",
+      "kind": "image_only_pdf",
+      "synthetic": true,
+      "expected_visual_facts": [
+        "A→B，图中没有反向箭头",
+        "f(2)=7，f(4)=13，f(8)=25"
+      ],
+      "separate_budget_required": true,
+      "not_in_initial_six_flows": true,
+      "bytes": 43632,
+      "sha256": "43a818a99e3d4e10c102b2c496a24fd1b6b6d1cd074670b1d8569b0120baf45f"
+    }
+  ]
+}

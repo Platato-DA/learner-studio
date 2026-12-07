@@ -1,0 +1,163 @@
+# Modified for Learner Studio (upstream DeepTutor v1.6.15); see NOTICE and MODIFICATIONS.md.
+name: Desktop draft release
+
+on:
+  push:
+    tags:
+      - "v*"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: desktop-draft-release-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  validate-release-ref:
+    name: Validate release tag
+    if: github.event.deleted != true
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Require a v* tag ref
+        shell: bash
+        run: |
+          set -Eeuo pipefail
+          case "$GITHUB_REF" in
+            refs/tags/v*) ;;
+            *)
+              echo "Desktop draft releases publish only from tags matching v*; got ${GITHUB_REF}." >&2
+              echo "Push a tag such as v0.9.0-beta.1 or dispatch this workflow on that tag ref." >&2
+              exit 1
+              ;;
+          esac
+
+      - name: Require updater signing configuration
+        shell: bash
+        env:
+          TAURI_UPDATER_ENABLED: ${{ vars.TAURI_UPDATER_ENABLED }}
+          TAURI_UPDATER_PUBKEY: ${{ vars.TAURI_UPDATER_PUBKEY }}
+        run: |
+          set -Eeuo pipefail
+          if [[ "${TAURI_UPDATER_ENABLED:-}" != "true" ]]; then
+            echo "Set repository variable TAURI_UPDATER_ENABLED=true before drafting a desktop release." >&2
+            exit 1
+          fi
+          if [[ "${TAURI_UPDATER_PUBKEY:-}" =~ ^[[:space:]]*$ ]]; then
+            echo "Set repository variable TAURI_UPDATER_PUBKEY before drafting a desktop release." >&2
+            exit 1
+          fi
+
+  build-desktop-packages:
+    name: Build desktop packages
+    needs: validate-release-ref
+    uses: ./.github/workflows/desktop-release.yml
+    secrets:
+      TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
+      TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
+      SIGNPATH_API_TOKEN: ${{ secrets.SIGNPATH_API_TOKEN }}
+
+  publish-draft-release:
+    name: Publish draft GitHub Release
+    needs: build-desktop-packages
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    permissions:
+      contents: write
+    steps:
+      - name: Download macOS desktop package
+        uses: actions/download-artifact@v4
+        with:
+          name: learner-studio-desktop-macos-arm64
+          path: dist/release-artifacts/macos-arm64
+
+      - name: Download Windows desktop package
+        uses: actions/download-artifact@v4
+        with:
+          name: learner-studio-desktop-windows-x64
+          path: dist/release-artifacts/windows-x64
+
+      - name: Download updater signatures and merged manifest
+        if: vars.TAURI_UPDATER_ENABLED == 'true'
+        uses: actions/download-artifact@v4
+        with:
+          pattern: learner-studio-desktop-updater-*
+          path: dist/release-artifacts/updater
+
+      - name: Stage release assets
+        shell: bash
+        env:
+          TAURI_UPDATER_ENABLED: ${{ vars.TAURI_UPDATER_ENABLED }}
+        run: |
+          set -Eeuo pipefail
+          staging="$RUNNER_TEMP/release-assets"
+          mkdir -p "$staging"
+          version_label="0.9.0b1"
+          mac_prefix="Learner-Studio-${version_label}-macos-arm64"
+          windows_prefix="Learner-Studio-${version_label}-windows-x64"
+
+          stage_one() {
+            local source_dir="$1" file_name="$2"
+            local count=0 match=""
+            while IFS= read -r candidate; do
+              count=$((count + 1))
+              match="$candidate"
+            done < <(find "$source_dir" -type f -name "$file_name")
+            if [[ $count -ne 1 ]]; then
+              echo "expected exactly one $file_name under $source_dir, found $count" >&2
+              exit 1
+            fi
+            cp "$match" "$staging/$file_name"
+          }
+
+          mac_dir="dist/release-artifacts/macos-arm64"
+          windows_dir="dist/release-artifacts/windows-x64"
+          stage_one "$mac_dir" "${mac_prefix}.dmg"
+          stage_one "$mac_dir" "${mac_prefix}.dmg.sha256"
+          stage_one "$mac_dir" "${mac_prefix}.app.tar.gz"
+          stage_one "$mac_dir" "${mac_prefix}.app.tar.gz.sha256"
+          stage_one "$mac_dir" "install-desktop-macos.sh"
+          stage_one "$mac_dir" "install-desktop-macos.sh.sha256"
+          stage_one "$windows_dir" "${windows_prefix}-setup.exe"
+          stage_one "$windows_dir" "${windows_prefix}-setup.exe.sha256"
+          stage_one "$windows_dir" "${windows_prefix}-portable.zip"
+          stage_one "$windows_dir" "${windows_prefix}-portable.zip.sha256"
+
+          if [[ "${TAURI_UPDATER_ENABLED:-}" == "true" ]]; then
+            mac_updater_dir="dist/release-artifacts/updater/learner-studio-desktop-updater-macos-arm64"
+            windows_updater_dir="dist/release-artifacts/updater/learner-studio-desktop-updater-windows-x64"
+            manifest_dir="dist/release-artifacts/updater/learner-studio-desktop-updater-manifest"
+            stage_one "$mac_updater_dir" "${mac_prefix}.app.tar.gz.sig"
+            stage_one "$windows_updater_dir" "${windows_prefix}-setup.exe.sig"
+            stage_one "$manifest_dir" "latest.json"
+          fi
+
+      - name: Verify asset digests
+        shell: bash
+        run: |
+          set -Eeuo pipefail
+          cd "$RUNNER_TEMP/release-assets"
+          for sidecar in ./*.sha256; do
+            sha256sum --strict --check "$sidecar"
+          done
+
+      - name: Create draft GitHub Release
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -Eeuo pipefail
+          tag="$GITHUB_REF_NAME"
+          cd "$RUNNER_TEMP/release-assets"
+          if ! gh api "repos/${GITHUB_REPOSITORY}/git/ref/tags/${tag}" --silent; then
+            echo "tag $tag does not exist on the remote; refusing to create a release" >&2
+            exit 1
+          fi
+          gh release create "$tag" \
+            --repo "$GITHUB_REPOSITORY" \
+            --draft \
+            --title "Learner Studio $tag" \
+            --notes "Draft desktop release built from tag $tag. Review the attached artifacts, then publish manually. When publishing, keep 'Set as the latest release' selected and do not select 'Set as a pre-release'; pre-releases are not served from /releases/latest/download/latest.json." \
+            ./*
