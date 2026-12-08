@@ -66,13 +66,13 @@ describe('published version and runtime contracts', () => {
       { readme: 'README.md', runtime: 'Runtime', computer: 'Computer' },
       { readme: 'README.zh-CN.md', runtime: '运行时', computer: '电脑' },
     ]
-    for (const [index, { readme, runtime, computer }] of locales.entries()) {
-      for (const [file, markdown] of [[readme, text(readme)], ['INSTALL-MACOS.md', guide[index]]]) {
-        expect(requirementVersions(markdown, runtime, 2), `${file} / ${runtime} / Terminal`).toEqual([pinned])
-        expect(requirementVersions(markdown, computer, 3), `${file} / ${computer} / source`).toEqual([major])
-      }
-      const testedRuntime = /\bNode(?:\.js)?\s+(\d+)\s+LTS\s*[(（][^()（）\d]*(\d+\.\d+\.\d+)[)）]/
-      expect(testedRuntime.exec(guide[index])?.slice(1), `INSTALL-MACOS.md / ${runtime} introduction`).toEqual([major, pinned])
+    for (const [index, { readme, computer }] of locales.entries()) {
+      const markdown = text(readme)
+      expect(markdown).toContain('Learner-Studio-0.9.0b2-macos-arm64')
+      expect(markdown).not.toContain('download the Release `install-online.sh`')
+      expect(markdown).not.toContain('下载 Release 的 `install-online.sh`')
+      expect(guide[index]).toContain('Learner-Studio-0.9.0b2-macos-arm64.dmg')
+      expect(guide[index]).toContain('INSTALL-DESKTOP.md')
       expect(new Set(nodeVersions(contributing[index])), `CONTRIBUTING.md / ${computer}`).toEqual(new Set([major]))
     }
     expect(semver.satisfies(pinned, range)).toBe(true)

@@ -122,13 +122,13 @@ def test_matching_release_names_and_digest_identify_the_exact_wheel(
 @pytest.mark.parametrize(
     "tag",
     [
-        "v0.9.0b1",
+        "v0.9.0b2",
         "learner-studio-v99.99.99b1",
         "learner-studio-v0.9.0",
         "learner-studio-v0.9.0rc1",
         "learner-studio-v0.9.0b01",
-        "learner-studio-v00.9.0b1",
-        "learner-studio-v0.9.0b1+arbitrary",
+        "learner-studio-v00.9.0b2",
+        "learner-studio-v0.9.0b2+arbitrary",
     ],
 )
 def test_upstream_mismatching_or_malformed_tags_fail_the_guard(tag: str) -> None:

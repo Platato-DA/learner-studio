@@ -242,13 +242,13 @@ def test_verify_wheel_clean_tree_passes(tmp_path: Path, monkeypatch: pytest.Monk
             payload["license"] = entry["license"]
         (pkg_dir / "package.json").write_text(json.dumps(payload))
 
-    dist = tmp_path / "learner_studio-0.9.0b1.dist-info"
+    dist = tmp_path / "learner_studio-0.9.0b2.dist-info"
     licenses = dist / "licenses"
     licenses.mkdir(parents=True)
     project = tomllib.loads((REPOSITORY_ROOT / "pyproject.toml").read_text())["project"]
     metadata = EmailMessage()
     metadata["Name"] = project["name"]
-    metadata["Version"] = "0.9.0b1"
+    metadata["Version"] = "0.9.0b2"
     metadata["License-Expression"] = project["license"]
     metadata["Requires-Python"] = project["requires-python"]
     for name in gen.LICENSE_FILES:

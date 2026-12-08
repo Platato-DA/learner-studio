@@ -40,27 +40,18 @@ Learner Studio 采用 **AGPL-3.0-only** 许可证。本项目基于 [DeepTutor v
 
 ### 1. 桌面应用——学生首选
 
-从 [GitHub Releases](https://github.com/Platato-DA/learner-studio/releases) 下载 Apple Silicon macOS 或 Windows x64 离线桌面包，然后按[桌面安装指南](docs-for-user/INSTALL-DESKTOP.md)操作。包内自带 Python 3.12、Node.js 22.23.1、后端与网页界面，安装时不需要源码仓或包管理器。签名桌面版内置一键原地更新器：验证 Ed25519 更新签名、防止降级、可按配置端点故障切换，先停止本地服务再替换同一安装位置并重启；学习数据保留在独立数据目录，不会生成重复应用。
+从 [GitHub Releases](https://github.com/Platato-DA/learner-studio/releases) 下载 Apple Silicon macOS 或 Windows x64 离线桌面包，然后按[桌面安装指南](docs-for-user/INSTALL-DESKTOP.md)与 [macOS 说明](docs-for-user/INSTALL-MACOS.md)操作。包内自带 Python 3.12、Node.js 22.23.1、后端与网页界面，安装时不需要源码仓或包管理器。签名桌面版内置一键原地更新器：验证 Ed25519 更新签名、防止降级、可按配置端点故障切换，先停止本地服务再替换同一安装位置并重启；学习数据保留在独立数据目录，不会生成重复应用。
 
 macOS 离线安装与原地升级已通过实机验收。Windows x64 的支持证据以首次公开仓 `windows-latest` CI 验证为边界，不代表 Windows 实机验收。本 Beta 不把 Linux 作为终端用户目标。
 
-### 2. 高级安装路径
+### 2. 公开 Release 实际提供什么
 
-终端快速安装与源码开发是面向有需要用户的高级路径。终端安装器仅支持 Apple Silicon macOS。
+公开 Release 提供 13 件 Apple Silicon macOS 与 Windows x64 离线桌面资产：`Learner-Studio-0.9.0b2-macos-arm64.dmg`、`Learner-Studio-0.9.0b2-macos-arm64.app.tar.gz`、`Learner-Studio-0.9.0b2-windows-x64-setup.exe`、`Learner-Studio-0.9.0b2-windows-x64-portable.zip`、`install-desktop-macos.sh`、启用更新器时的签名/清单文件，以及对应 `.sha256` 校验文件。Release 页不发布 `install-online.sh`、Python wheel、`macos-arm64-py312-core.lock.txt` 或 `RELEASE-COORDINATES.md`；请不要按这些名称下载。
 
-| 要求 | 终端安装——受支持的公开 Beta | 源码开发——贡献者工作流 |
-| --- | --- | --- |
-| 电脑 | 使用原生 arm64「终端」的 Apple Silicon Mac。就终端安装路径而言，Intel macOS、Windows 或 Linux 不是受支持的终端用户目标。 | 能运行 Python 3.12 与 Node.js 22 LTS 的贡献者电脑。该工作流用于开发，不会把其他操作系统变成受支持的终端用户安装目标。 |
-| 运行时 | Release 的 `install-online.sh` 会在独立安装目录下载并验证锁定的 Node 22.23.1、uv 0.12.4 与 CPython 3.12.13；无需 `sudo`。 | 用 `uv pip install -e ".[dev]"` 安装本检出版，用 `npm ci --legacy-peer-deps` 安装 Web 依赖。 |
-| 启动 | `"$HOME/.learner-studio-install/current/bin/learner-studio" start` | 集成源码运行用 `uv run --no-project learner-studio start --dev`；前端迭代时在源码检出中运行后端并执行 `(cd web && npm run dev)`。 |
-| 网络 | 安装器下载并验证依赖时需要联网。云模型可按需配置，是否使用由你决定。 | 安装依赖需要联网。常规开发检查可使用夹具或本地模型替身，不需要真实模型密钥。 |
-| 模型 | 示例、导入和手动计划不强制要求模型。向导支持云端预设、自定义 OpenAI 兼容端点，以及实验性 Ollama / LM Studio；带出处回答需要支持工具调用的聊天模型。 | 模型入口相同，也可使用本地测试替身离线开发。 |
+- **学生：**按[桌面安装指南](docs-for-user/INSTALL-DESKTOP.md)列出的真实桌面文件下载，并在打开或安装前核对 `.sha256` 校验文件。
+- **源码开发者与贡献者：**按[贡献指南](CONTRIBUTING.md)在具备 Python 3.12 与 Node.js 22 LTS 的机器上操作，用 `uv pip install -e ".[dev]"` 安装本检出版，并用 `npm ci --legacy-peer-deps` 安装 Web 依赖。源码工作流是开发路径，不是公开的终端用户安装路径。
 
-**终端用户**请按 [Apple Silicon macOS 一键快速安装](docs-for-user/INSTALL-MACOS.md#macos-安装指南)：下载 Release 的 `install-online.sh`、wheel、`macos-arm64-py312-core.lock.txt` 及对应 `.sha256` 校验文件，核对校验值后运行安装器。安装器还会先验证 wheel 与锁文件，再安装哈希锁定的依赖。
-
-**源码开发者**请按[贡献指南](CONTRIBUTING.md)操作。源码工作流不是公开的终端用户安装路径，也不改变 Apple Silicon macOS 终端安装边界。
-
-运行版的**对应源码**可在「设置 → 关于」下载，也可运行 `"$HOME/.learner-studio-install/current/bin/learner-studio" source`。
+运行版可在「设置 → 关于」获取**对应源码**；源码/终端安装中也可使用 `learner-studio source` 命令。
 
 ## 可以做什么
 
@@ -84,7 +75,7 @@ macOS 离线安装与原地升级已通过实机验收。Windows x64 的支持�
 
 ## 当前 Beta 边界说明
 
-- **终端安装仍仅支持 Apple Silicon macOS。** 桌面离线包提供 Apple Silicon macOS 与 Windows x64 版本。macOS 离线安装与原地升级已通过实机验收；Windows x64 的支持证据以首次公开仓 `windows-latest` CI 验证为边界，不代表实机验收。本 Beta 不把 Linux 作为终端用户目标。
+- **公开 Beta 通过离线桌面包分发。** 桌面离线包提供 Apple Silicon macOS 与 Windows x64 版本。macOS 离线安装与原地升级已通过实机验收；Windows x64 的支持证据以首次公开仓 `windows-latest` CI 验证为边界，不代表实机验收。本 Beta 不把 Linux 作为终端用户目标。
 - **纯图片扫描页**没有可引用的文字层，本版会诚实标为不可读而不做识别。请改用可选中文字的 PDF 或有权使用的文字版。
 - **本地模型属于实验性功能**，带出处回答要求模型与本地服务支持工具调用。
 - **本 Beta 不含逐句内联引文**；请使用出处卡和原文上下文弹层核对。

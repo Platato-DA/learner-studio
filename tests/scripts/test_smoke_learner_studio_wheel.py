@@ -17,7 +17,7 @@ from scripts import smoke_learner_studio_wheel as smoke
 
 
 def test_candidate_rejects_wheel_mismatch_or_substitution(tmp_path: Path) -> None:
-    wheel = tmp_path / "learner_studio-0.9.0b1-py3-none-any.whl"
+    wheel = tmp_path / "learner_studio-0.9.0b2-py3-none-any.whl"
     wheel.write_bytes(b"same wheel bytes")
     digest = hashlib.sha256(wheel.read_bytes()).hexdigest()
     (tmp_path / "sha256.txt").write_text(digest + "\n", encoding="ascii")
@@ -70,7 +70,7 @@ def _check_web(port: int, home: Path, source: bytes) -> None:
         port,
         port,
         home,
-        version="0.9.0b1",
+        version="0.9.0b2",
         build_id="build",
         source_sha256=hashlib.sha256(source).hexdigest(),
     )
@@ -99,7 +99,7 @@ def test_web_smoke_checks_home_static_bundle_auth_version_source_and_routes(tmp_
             200,
             {},
             (
-                '{"current_version":"0.9.0b1","corresponding_source":{"sha256":"' + digest + '"}}'
+                '{"current_version":"0.9.0b2","corresponding_source":{"sha256":"' + digest + '"}}'
             ).encode(),
         ),
         "/api/system/corresponding-source": (200, {}, source),

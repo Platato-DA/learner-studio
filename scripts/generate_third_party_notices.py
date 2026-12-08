@@ -54,6 +54,9 @@ CARGO_LOCK = PROJECT_ROOT / "apps" / "desktop" / "src-tauri" / "Cargo.lock"
 DESKTOP_CARGO_INVENTORY = LICENSES_DIR / "desktop-cargo-inventory.json"
 DESKTOP_RUNTIME_MANIFEST = LICENSES_DIR / "desktop-runtimes.json"
 DESKTOP_INSTALLER = PROJECT_ROOT / "packaging" / "macos-fast-install" / "install-online.sh"
+MINERU_LEGACY_FIXTURE = (
+    PROJECT_ROOT / "tests/fixtures/lightrag_bridge/mineru-legacy-official-example/content_list.json"
+)
 LICENSE_FILES = (
     "LICENSE",
     "LICENSE-APACHE-2.0",
@@ -798,6 +801,7 @@ def input_hashes() -> dict[str, str]:
         DESKTOP_CARGO_INVENTORY,
         DESKTOP_RUNTIME_MANIFEST,
         DESKTOP_INSTALLER,
+        MINERU_LEGACY_FIXTURE,
         LICENSES_DIR / "overrides.toml",
         LICENSES_DIR / "python-licenses-cache.json",
         LICENSES_DIR / "wheel-runtime-manifest.json",
@@ -1320,6 +1324,18 @@ def build_document() -> str:
     )
     lines.append(
         "- [mpmath](https://github.com/mpmath/mpmath) is a SymPy runtime dependency. BSD-3-Clause. Copyright (c) 2005-2021 Fredrik Johansson and mpmath contributors."
+    )
+    lines.append("")
+    lines.append("### MinerU official legacy schema example fixture")
+    lines.append("")
+    lines.append(
+        "- Fixture: `tests/fixtures/lightrag_bridge/mineru-legacy-official-example/content_list.json` (3,407 bytes)"
+    )
+    lines.append("- Project: [opendatalab/MinerU](https://github.com/opendatalab/MinerU)")
+    lines.append("- Source commit: `61cc6886fe3edda8aa1c5b8bd2b6eaedddb8af99`")
+    lines.append("- License: AGPL-3.0-only")
+    lines.append(
+        "- Use: byte-exact official documentation example retained only as test evidence for the LightRAG parser bridge; it is not a runtime dependency or live parser capture."
     )
     lines.append("")
     lines.append("### CSSwitch")

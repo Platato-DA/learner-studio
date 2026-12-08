@@ -89,6 +89,16 @@ MANIFEST
 *.env.local
 !.env.example
 
+# Local MCP configuration and private keys/certificates
+.mcp.json
+*.mcp.json
+*.key
+*.pem
+*.p12
+*.pfx
+private-keys/
+secrets/
+
 # Virtual environments
 env/
 venv/

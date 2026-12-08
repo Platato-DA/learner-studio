@@ -39,27 +39,18 @@ After installation and first launch:
 
 ### 1. Desktop app — recommended for students
 
-Download the offline desktop package for Apple Silicon macOS or Windows x64 from [GitHub Releases](https://github.com/Platato-DA/learner-studio/releases), then follow [Desktop installation](docs-for-user/INSTALL-DESKTOP.md). The package embeds Python 3.12, Node.js 22.23.1, the backend and the web interface, so installation does not require a source checkout or package manager. Signed desktop builds include a one-click in-place updater: it verifies Ed25519 update signatures, protects against downgrades, can fail over across configured endpoints, stops local services before replacing the same installation, restarts the app, preserves the separate study-data home, and does not create a duplicate app.
+Download the offline desktop package for Apple Silicon macOS or Windows x64 from [GitHub Releases](https://github.com/Platato-DA/learner-studio/releases), then follow [Desktop installation](docs-for-user/INSTALL-DESKTOP.md) and the [macOS notes](docs-for-user/INSTALL-MACOS.md). The package embeds Python 3.12, Node.js 22.23.1, the backend and the web interface, so installation does not require a source checkout or package manager. Signed desktop builds include a one-click in-place updater: it verifies Ed25519 update signatures, protects against downgrades, can fail over across configured endpoints, stops local services before replacing the same installation, restarts the app, preserves the separate study-data home, and does not create a duplicate app.
 
 macOS offline installation and in-place upgrade have passed real-machine acceptance. Windows x64 support evidence is bounded by the first public `windows-latest` CI validation; that is not Windows real-machine acceptance. Linux is not a supported end-user target in this Beta.
 
-### 2. Advanced install tracks
+### 2. What the public Release contains
 
-Terminal fast install and source development are advanced paths for users who need them. The terminal installer supports only Apple Silicon macOS.
+The public Release provides 13 offline desktop assets for Apple Silicon macOS and Windows x64: `Learner-Studio-0.9.0b2-macos-arm64.dmg`, `Learner-Studio-0.9.0b2-macos-arm64.app.tar.gz`, `Learner-Studio-0.9.0b2-windows-x64-setup.exe`, `Learner-Studio-0.9.0b2-windows-x64-portable.zip`, `install-desktop-macos.sh`, updater signature/manifest files where enabled, and matching `.sha256` sidecars. It does not publish `install-online.sh`, a Python wheel, `macos-arm64-py312-core.lock.txt`, or `RELEASE-COORDINATES.md`; do not download those names from the Release page.
 
-| Requirement | Terminal install — supported public Beta | Source development — contributor workflow |
-| --- | --- | --- |
-| Computer | Apple Silicon Mac in a native arm64 Terminal. For this terminal-install path, Intel macOS, Windows and Linux are not supported end-user targets. | A contributor machine with Python 3.12 and Node.js 22 LTS. This workflow is for development and does not turn any other OS into a supported end-user install. |
-| Runtime | The Release `install-online.sh` downloads and verifies pinned Node 22.23.1, uv 0.12.4 and CPython 3.12.13 in a private installation directory; no `sudo`. | Install the checkout with `uv pip install -e ".[dev]"` and web dependencies with `npm ci --legacy-peer-deps`. |
-| Start | `"$HOME/.learner-studio-install/current/bin/learner-studio" start` | `uv run --no-project learner-studio start --dev` for the integrated source run; for frontend iteration, run the backend and `(cd web && npm run dev)` in the source checkout. |
-| Network | Required while the installer downloads and verifies dependencies. Cloud model use is optional and uses the provider you configure. | Required to install dependencies. Standard development checks can use fixtures or a local model double; no real model key is required. |
-| Model | Optional for examples, imports and manual plans. Cloud presets, custom OpenAI-compatible endpoints, and experimental Ollama / LM Studio are supported in setup; grounded answers need a tool-capable chat model. | Same model surface, plus local test doubles for offline development. |
+- **Students:** use the actual desktop files listed in [Desktop installation](docs-for-user/INSTALL-DESKTOP.md) and verify the `.sha256` sidecars before opening or installing.
+- **Source developers and contributors:** follow [Contributing](CONTRIBUTING.md) on a machine with Python 3.12 and Node.js 22 LTS, install the checkout with `uv pip install -e ".[dev]"`, and install web dependencies with `npm ci --legacy-peer-deps`. The source workflow is a development path, not the public end-user install path.
 
-**Terminal users** should follow the [Apple Silicon macOS one-click fast install](docs-for-user/INSTALL-MACOS.md): download the Release `install-online.sh`, wheel, `macos-arm64-py312-core.lock.txt`, and their `.sha256` sidecars, verify the sidecars, then run the installer. The installer also verifies the wheel and lockfile before installing hash-locked dependencies.
-
-**Source developers** should follow [Contributing](CONTRIBUTING.md). The source workflow is not the public end-user install path and does not change the Apple Silicon macOS terminal-install boundary.
-
-The running build offers its **Corresponding Source** in **Settings → About** or by running `"$HOME/.learner-studio-install/current/bin/learner-studio" source`.
+The running build offers its **Corresponding Source** in **Settings → About** or through the `learner-studio source` command in a source/terminal installation.
 
 ## What you can do
 
@@ -83,7 +74,7 @@ Use `learner-studio provider login openai-codex` for OAuth, `learner-studio prov
 
 ## Current Beta limits
 
-- **Terminal install remains Apple Silicon macOS only.** Desktop offline packages are provided for Apple Silicon macOS and Windows x64. macOS offline installation and in-place upgrade have passed real-machine acceptance; Windows x64 evidence is bounded by the first public `windows-latest` CI validation and is not real-machine acceptance. Linux is not a supported end-user target in this Beta.
+- **The public Beta is distributed as offline desktop packages.** Desktop offline packages are provided for Apple Silicon macOS and Windows x64. macOS offline installation and in-place upgrade have passed real-machine acceptance; Windows x64 evidence is bounded by the first public `windows-latest` CI validation and is not real-machine acceptance. Linux is not a supported end-user target in this Beta.
 - **Scanned image-only pages** have no text layer to cite; this Beta marks them honestly as unreadable rather than recognizing them. Use a text-selectable PDF or a permitted text copy where one exists.
 - **Local models are experimental** and require tool calling for grounded answers.
 - **Sentence-by-sentence inline citations** are not part of this Beta; use the source cards and original-context popup.

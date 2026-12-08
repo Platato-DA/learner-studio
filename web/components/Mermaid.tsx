@@ -81,17 +81,26 @@ export const Mermaid: React.FC<MermaidProps> = ({ chart, className = "" }) => {
   const containerRef = useRef<HTMLDivElement>(null);
   const [svg, setSvg] = useState<string>("");
   const [error, setError] = useState<string | null>(null);
-  const [stable, setStable] = useState(false);
+  const [renderedChart, setRenderedChart] = useState("");
   const [id] = useState(() => `mermaid-${++mermaidIdCounter}`);
   const [themeToken, setThemeToken] = useState(0);
   const lastChartRef = useRef(chart);
+  const translateRef = useRef(t);
+  const renderSequenceRef = useRef(0);
+  const inFlightKeyRef = useRef<string | null>(null);
+
+  useEffect(() => {
+    translateRef.current = t;
+  }, [t]);
 
   useEffect(() => {
     lastChartRef.current = chart;
-    setStable(false);
+    renderSequenceRef.current += 1;
+    inFlightKeyRef.current = null;
+    setError(null);
 
     const timer = window.setTimeout(() => {
-      if (lastChartRef.current === chart) setStable(true);
+      if (lastChartRef.current === chart) setRenderedChart(chart);
     }, DEBOUNCE_MS);
 
     return () => window.clearTimeout(timer);
@@ -105,30 +114,33 @@ export const Mermaid: React.FC<MermaidProps> = ({ chart, className = "" }) => {
   }, []);
 
   useEffect(() => {
-    if (!stable) return;
-
     let cancelled = false;
+    const sequence = renderSequenceRef.current;
+    const renderKey = `${themeToken}:${renderedChart}`;
     const renderChart = async () => {
       // The error view has no SVG container. A corrected chart must still
       // reach the renderer so success can mount that container again.
-      if (!chart.trim()) return;
+      if (!renderedChart.trim() || inFlightKeyRef.current === renderKey) return;
+      inFlightKeyRef.current = renderKey;
 
       try {
         const mermaid = await loadMermaid();
         applyMermaidTheme(mermaid);
         cleanupMermaidOrphans(id);
-        const { svg: renderedSvg } = await mermaid.render(id, chart.trim());
-        if (!cancelled) {
+        const { svg: renderedSvg } = await mermaid.render(id, renderedChart.trim());
+        if (!cancelled && sequence === renderSequenceRef.current) {
           setSvg(renderedSvg);
           setError(null);
         }
       } catch (err) {
         cleanupMermaidOrphans(id);
-        if (!cancelled) {
+        if (!cancelled && sequence === renderSequenceRef.current) {
           setError(
-            err instanceof Error ? err.message : t("Failed to render diagram"),
+            err instanceof Error ? err.message : translateRef.current("Failed to render diagram"),
           );
         }
+      } finally {
+        if (inFlightKeyRef.current === renderKey) inFlightKeyRef.current = null;
       }
     };
 
@@ -136,7 +148,7 @@ export const Mermaid: React.FC<MermaidProps> = ({ chart, className = "" }) => {
     return () => {
       cancelled = true;
     };
-  }, [stable, chart, id, t, themeToken]);
+  }, [renderedChart, id, themeToken]);
 
   if (error) {
     return (
@@ -159,7 +171,7 @@ export const Mermaid: React.FC<MermaidProps> = ({ chart, className = "" }) => {
     );
   }
 
-  if (!stable && !svg) {
+  if (renderedChart !== chart && !svg) {
     return (
       <div
         className={`my-4 rounded-xl border border-[var(--border)] bg-[var(--muted)]/50 px-4 py-3 text-sm text-[var(--muted-foreground)] ${className}`}

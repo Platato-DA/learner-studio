@@ -3354,6 +3354,40 @@ async def test_health_counts_registry_without_constructing_index_manager(tmp_pat
     result = await knowledge_router_module.health_check()
     assert result["status"] == "ok"
     assert result["knowledge_bases_count"] == 2
+    assert result["config_exists"] is True
+    assert result["base_dir_exists"] is True
+    serialized = json.dumps(result)
+    assert str(tmp_path) not in serialized
+    assert str(Path.home()) not in serialized
+    assert "/Users/" not in serialized and "/home/" not in serialized
+    assert "config_file" not in result and "base_dir" not in result
+
+
+@pytest.mark.asyncio
+async def test_health_error_is_correlatable_without_leaking_paths_or_tracebacks(
+    tmp_path, monkeypatch, caplog
+):
+    sensitive = tmp_path / "private-kb-home"
+    monkeypatch.setattr(
+        knowledge_router_module,
+        "current_kb_base_dir",
+        lambda: (_ for _ in ()).throw(RuntimeError(f"cannot read {sensitive}")),
+    )
+
+    with caplog.at_level(logging.WARNING):
+        result = await knowledge_router_module.health_check()
+
+    assert result["status"] == "error"
+    assert result["error_code"] == "knowledge_health_check_failed"
+    assert result["diagnostic_id"]
+    serialized = json.dumps(result)
+    assert str(tmp_path) not in serialized
+    assert str(Path.home()) not in serialized
+    assert "/Users/" not in serialized and "/home/" not in serialized
+    assert "Traceback" not in serialized and "cannot read" not in serialized
+    assert set(result) == {"status", "error_code", "diagnostic_id"}
+    assert result["diagnostic_id"] in caplog.text
+    assert str(sensitive) not in caplog.text
 
 
 # ---------------------------------------------------------------------------

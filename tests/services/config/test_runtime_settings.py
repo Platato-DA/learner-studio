@@ -58,6 +58,7 @@ def test_runtime_settings_creates_defaults_without_reading_dotenv(tmp_path: Path
 
     assert service.load_system(include_process_overrides=False)["backend_port"] == 8001
     assert service.load_system(include_process_overrides=False)["version_check_enabled"] is False
+    assert service.load_system(include_process_overrides=False)["sandbox_allow_subprocess"] is False
     assert service.load_auth(include_process_overrides=False)["enabled"] is False
     assert service.load_integrations(include_process_overrides=False)["pocketbase_url"] == ""
 

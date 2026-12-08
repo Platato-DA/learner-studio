@@ -59,7 +59,7 @@ def test_complete_web_package_tree_passes(tmp_path: Path) -> None:
 
 def test_wheel_validation_requires_web_assets_and_rejects_local_paths(tmp_path: Path) -> None:
     package = complete_web_tree(tmp_path)
-    wheel = tmp_path / "learner_studio-0.9.0b1-py3-none-any.whl"
+    wheel = tmp_path / "learner_studio-0.9.0b2-py3-none-any.whl"
     with ZipFile(wheel, "w") as archive:
         for path in package.rglob("*"):
             if path.is_file():

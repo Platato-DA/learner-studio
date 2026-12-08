@@ -35,7 +35,7 @@ vi.mock("@/hooks/useChatWorkspaces", () => ({ useChatWorkspaces: () => ({ worksp
 vi.mock("@/lib/app-update", () => ({
   fetchAppUpdateStatus: vi.fn().mockResolvedValue(undefined),
   subscribeAppUpdateStatus: (listener: (value: unknown) => void) => {
-    listener({ status: { current_version: "0.9.0b1", check_enabled: false }, error: "" });
+    listener({ status: { current_version: "0.9.0b2", check_enabled: false }, error: "" });
     return () => {};
   },
 }));
@@ -192,7 +192,7 @@ it("keeps every link in the real drawer unique, including its version footer", (
   expect(new Set(paths).size).toBe(7);
   expect(paths).not.toContain("/co-writer");
   expect(drawer.getByRole("link", { name: "Help" })).toHaveAttribute("href", "/settings/about");
-  expect(drawer.getByRole("status")).toHaveTextContent("v0.9.0b1");
+  expect(drawer.getByRole("status")).toHaveTextContent("v0.9.0b2");
 });
 
 it("keeps the same primary sections for restricted surfaces and leaves setup free of unrelated actions", () => {

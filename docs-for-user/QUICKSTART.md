@@ -2,7 +2,7 @@
 
 [简体中文](#快速上手) · [Desktop installation](INSTALL-DESKTOP.md) · [Advanced macOS terminal install](INSTALL-MACOS.md)
 
-Most students should install the offline desktop app for Apple Silicon macOS or Windows x64 from [GitHub Releases](https://github.com/Platato-DA/learner-studio/releases), following [Desktop installation](INSTALL-DESKTOP.md). Signed desktop builds include a one-click in-place updater. The Apple Silicon macOS terminal fast install and the source workflow are advanced alternatives; source developers should use [Contributing](../CONTRIBUTING.md).
+Most students should install the offline desktop app for Apple Silicon macOS or Windows x64 from [GitHub Releases](https://github.com/Platato-DA/learner-studio/releases), following [Desktop installation](INSTALL-DESKTOP.md). Signed desktop builds include a one-click in-place updater. The source workflow is for contributors; source developers should use [Contributing](../CONTRIBUTING.md).
 
 ## Your first five minutes
 
@@ -14,13 +14,7 @@ Most students should install the offline desktop app for Apple Silicon macOS or 
 
 ## 1. Start and choose a model path
 
-Open the installed **Learner Studio** desktop app. If you intentionally use the advanced terminal installation on Apple Silicon macOS, run:
-
-```sh
-"$HOME/.learner-studio-install/current/bin/learner-studio" start
-```
-
-The first-run guide opens in the desktop window (or in your browser for a terminal install). Pick **English** or **简体中文**, then choose one path:
+Open the installed **Learner Studio** desktop app. The first-run guide opens in the desktop window. Pick **English** or **简体中文**, then choose one path:
 
 - **Cloud presets:** DeepSeek, Qwen (Alibaba Cloud Model Studio), Kimi, Zhipu AI, or SiliconFlow.
 - **Custom OpenAI-compatible endpoint:** enter **Base URL**, **API key**, and the exact **Model ID**.
@@ -64,7 +58,7 @@ Open **任务 / Tasks (`/tasks`)** to filter and manage confirmed work and due p
 
 ## 快速上手
 
-大多数学生应从 [GitHub Releases](https://github.com/Platato-DA/learner-studio/releases) 下载 Apple Silicon macOS 或 Windows x64 离线桌面应用，并按[桌面安装指南](INSTALL-DESKTOP.md)安装。签名桌面版内置一键原地更新器。Apple Silicon macOS 终端快速安装和源码工作流是高级备选路径；源码开发者请使用[贡献指南](../CONTRIBUTING.md)。
+大多数学生应从 [GitHub Releases](https://github.com/Platato-DA/learner-studio/releases) 下载 Apple Silicon macOS 或 Windows x64 离线桌面应用，并按[桌面安装指南](INSTALL-DESKTOP.md)安装。签名桌面版内置一键原地更新器。源码工作流面向贡献者；源码开发者请使用[贡献指南](../CONTRIBUTING.md)。
 
 ### 五分钟路径
 
@@ -76,13 +70,7 @@ Open **任务 / Tasks (`/tasks`)** to filter and manage confirmed work and due p
 
 ### 1. 启动并选择模型路径
 
-打开已安装的 **Learner Studio** 桌面应用。如果你明确使用 Apple Silicon macOS 上的高级终端安装，则运行：
-
-```sh
-"$HOME/.learner-studio-install/current/bin/learner-studio" start
-```
-
-首次启动向导会在桌面窗口中打开（终端安装则在浏览器中打开）。选择 **简体中文** 或 **English**，然后选择一种路径：
+打开已安装的 **Learner Studio** 桌面应用。首次启动向导会在桌面窗口中打开。选择 **简体中文** 或 **English**，然后选择一种路径：
 
 - **云端预设**：DeepSeek、通义千问·百炼、Kimi、智谱 AI 或硅基流动。
 - **自定义 OpenAI 兼容端点**：填写 **接口地址（Base URL）**、**API 密钥** 和完整 **模型 ID**。

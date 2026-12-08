@@ -8,9 +8,9 @@
 # don't yet have access to pyproject.toml + source code.
 #
 # Preferred installs:
-#   pip install deeptutor               # Full app (public wheel)
-#   pip install deeptutor-cli           # CLI-only public wheel
+#   Download the desktop app from Learner Studio GitHub Releases (end users)
 #   pip install -e .                    # Source checkout
+#   uv pip install -e ".[dev]"          # Source checkout with dev/test tools
 #   pip install -e ".[partners]"       # Server + partner channel SDKs
 #   pip install -e ".[matrix]"         # Matrix channel for partners
 #   pip install -e ".[math-animator]"  # Manim animation engine (addon)

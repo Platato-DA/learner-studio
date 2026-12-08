@@ -3,8 +3,8 @@
 set -Eeuo pipefail
 
 ROOT=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")/.." && pwd)
-VERSION_LABEL="0.9.0b1"
-TAURI_VERSION="0.9.0-beta.1"
+VERSION_LABEL="0.9.0b2"
+TAURI_VERSION="0.9.0-beta.2"
 UPDATER_PUBKEY=""
 RELEASES_URL=""
 UPDATER_ENDPOINTS=()
@@ -19,8 +19,8 @@ Usage: scripts/package_desktop_macos.sh [options]
 Options:
   --runtime-dir PATH       Offline runtime tree (default: dist/runtime/macos-arm64)
   --output-dir PATH        Artifact output directory (default: dist/desktop/macos-arm64)
-  --version-label LABEL    Artifact version label (default: 0.9.0b1)
-  --tauri-version VERSION  Tauri semver version (default: 0.9.0-beta.1)
+  --version-label LABEL    Artifact version label (default: 0.9.0b2)
+  --tauri-version VERSION  Tauri semver version (default: 0.9.0-beta.2)
   --updater-pubkey KEY     Updater Ed25519 public key (requires --updater-endpoint)
   --updater-endpoint URL   Updater manifest endpoint; repeat for fallback order
   --releases-url URL       Manual releases page URL written into the merged updater config
@@ -70,7 +70,6 @@ need_command hdiutil
 need_command tar
 need_command grep
 need_command shasum
-need_command xattr
 cargo tauri --version >/dev/null 2>&1 || fail "cargo-tauri is required (cargo install tauri-cli --locked)"
 [[ $(uname -s) == Darwin ]] || fail "macOS packaging must run on macOS"
 [[ $(uname -m) == arm64 ]] || fail "macos-arm64 packaging must run on Apple Silicon"
@@ -286,8 +285,9 @@ Usage: install-desktop-macos.sh [--archive PATH] [--install-dir PATH] [--overwri
 
 Installs Learner Studio without sudo. By default the archive is read from the
 same directory as this script. The install directory defaults to /Applications
-when writable, otherwise ~/Applications. The target app never receives the
-com.apple.quarantine attribute because it is extracted locally from a tar archive.
+when writable, otherwise ~/Applications. macOS provenance and Gatekeeper
+checks are left intact; the installer verifies the archive digest and the
+app's code signature before copying it.
 USAGE
 }
 
@@ -349,7 +349,6 @@ if command -v codesign >/dev/null 2>&1; then
     exit 1
   }
 fi
-xattr -dr com.apple.quarantine "\$STAGE/\$APP_NAME" 2>/dev/null || true
 if [[ -e "\$TARGET" ]]; then
   rm -rf -- "\$TARGET"
 fi

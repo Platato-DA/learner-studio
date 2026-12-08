@@ -2,19 +2,39 @@
 
 from __future__ import annotations
 
+import argparse
 import hashlib
 import json
+import os
 from pathlib import Path
 import subprocess
+import sys
 
 COMMIT = "61cc6886fe3edda8aa1c5b8bd2b6eaedddb8af99"
 SOURCE_PATH = "docs/en/reference/output_files.md"
-DEFAULT_REPOSITORY = Path("/home/ubuntu/sources/github.com/opendatalab/MinerU")
+REPOSITORY_URL = "https://github.com/opendatalab/MinerU.git"
 HERE = Path(__file__).resolve().parent
 TARGET = HERE / "mineru-legacy-official-example"
 
 
-def main(repository: Path = DEFAULT_REPOSITORY) -> None:
+def repository_from_args(argv: list[str] | None = None) -> Path:
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument(
+        "--repository",
+        type=Path,
+        default=Path(os.environ["MINERU_REPO"]) if os.environ.get("MINERU_REPO") else None,
+        help=f"local MinerU checkout containing commit {COMMIT}",
+    )
+    repository = parser.parse_args(argv).repository
+    if repository is None:
+        raise SystemExit(
+            "Provide --repository or MINERU_REPO for a local checkout of "
+            f"{REPOSITORY_URL} containing commit {COMMIT}."
+        )
+    return repository
+
+
+def main(repository: Path) -> None:
     if TARGET.exists():
         raise SystemExit(f"Refusing to overwrite existing fixture: {TARGET}")
     markdown = subprocess.check_output(
@@ -31,7 +51,7 @@ def main(repository: Path = DEFAULT_REPOSITORY) -> None:
     provenance = {
         "fixture_schema": 1,
         "kind": "official-legacy-schema-example",
-        "repository": "https://github.com/opendatalab/MinerU.git",
+        "repository": REPOSITORY_URL,
         "commit": COMMIT,
         "source_path": SOURCE_PATH,
         "source_section": heading,
@@ -44,4 +64,4 @@ def main(repository: Path = DEFAULT_REPOSITORY) -> None:
 
 
 if __name__ == "__main__":
-    main()
+    main(repository_from_args(sys.argv[1:]))

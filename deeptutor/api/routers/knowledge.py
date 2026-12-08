@@ -1475,14 +1475,22 @@ def _knowledge_health():
         kb_count = len(config.get("knowledge_bases", {}))
         return {
             "status": "ok",
-            "config_file": str(config_file),
             "config_exists": config_exists,
-            "base_dir": str(base_dir),
             "base_dir_exists": base_dir.exists(),
             "knowledge_bases_count": kb_count,
         }
-    except Exception as e:
-        return {"status": "error", "error": str(e), "traceback": traceback.format_exc()}
+    except Exception as exc:
+        diagnostic_id = uuid4().hex[:12]
+        logger.warning(
+            "knowledge health check failed (diagnostic_id=%s, exception=%s)",
+            diagnostic_id,
+            type(exc).__name__,
+        )
+        return {
+            "status": "error",
+            "error_code": "knowledge_health_check_failed",
+            "diagnostic_id": diagnostic_id,
+        }
 
 
 @router.get("/knowledge-bases/rag-providers")

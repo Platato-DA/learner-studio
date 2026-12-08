@@ -64,7 +64,7 @@ _MESSAGES: dict[str, dict[str, str]] = {
         ),
         "sandbox.command_blocked": "Error: command blocked by safety guard (dangerous pattern).",
         "sandbox.disabled_for_account": "Code execution is disabled for your account.",
-        "sandbox.no_backend": "no sandbox backend available",
+        "sandbox.no_backend": "No isolated code-execution backend is available. Host subprocess fallback is disabled; enable sandbox_allow_subprocess or set DEEPTUTOR_SANDBOX_ALLOW_SUBPROCESS=true only if application-level isolation is acceptable.",
     },
     "zh": {
         "api.content_required": "content 不能为空",
@@ -105,7 +105,7 @@ _MESSAGES: dict[str, dict[str, str]] = {
         "mcp.tool_not_available": "该工具在本次对话中不可用，只能调用提示中列出的工具。",
         "sandbox.command_blocked": "错误：命令被安全防护拦截（匹配危险模式）。",
         "sandbox.disabled_for_account": "你的账号已禁用代码执行。",
-        "sandbox.no_backend": "没有可用的沙箱后端",
+        "sandbox.no_backend": "没有可用的隔离代码执行后端。主机子进程回退默认关闭；只有接受应用级隔离时，才可启用 sandbox_allow_subprocess 或设置 DEEPTUTOR_SANDBOX_ALLOW_SUBPROCESS=true。",
     },
 }
 

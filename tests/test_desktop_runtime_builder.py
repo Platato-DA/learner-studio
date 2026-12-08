@@ -130,7 +130,7 @@ def test_local_wheel_direct_url_and_record_entry_are_removed(tmp_path):
         / "lib"
         / "python3.12"
         / "site-packages"
-        / "learner_studio-0.9.0b1.dist-info"
+        / "learner_studio-0.9.0b2.dist-info"
     )
     dist_info.mkdir(parents=True)
     (dist_info / "direct_url.json").write_text(
@@ -138,8 +138,8 @@ def test_local_wheel_direct_url_and_record_entry_are_removed(tmp_path):
     )
     (dist_info / "RECORD").write_text(
         "learner_studio/__init__.py,sha256=abc,1\n"
-        "learner_studio-0.9.0b1.dist-info/direct_url.json,sha256=def,2\n"
-        "learner_studio-0.9.0b1.dist-info/RECORD,,\n",
+        "learner_studio-0.9.0b2.dist-info/direct_url.json,sha256=def,2\n"
+        "learner_studio-0.9.0b2.dist-info/RECORD,,\n",
         encoding="utf-8",
     )
 

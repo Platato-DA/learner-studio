@@ -49,12 +49,11 @@ def test_backend_selection_none_without_optin() -> None:
     assert not isinstance(backend, RestrictedSubprocessBackend)
 
 
-def test_backend_selection_subprocess_optin() -> None:
+def test_backend_selection_subprocess_optin(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(sys, "platform", "darwin")
     settings = SandboxSettings(runner_url="", allow_subprocess=True)
-    # build_backend prefers bwrap on Linux; force the subprocess path by
-    # asserting only when no bwrap candidate is chosen.
     backend = build_backend(settings)
-    assert backend is not None
+    assert isinstance(backend, RestrictedSubprocessBackend)
 
 
 def test_bwrap_binds_usr_local_when_available(tmp_path, monkeypatch: pytest.MonkeyPatch) -> None:

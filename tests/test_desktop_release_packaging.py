@@ -37,7 +37,7 @@ def _assert_updater_environment(env):
 def test_tauri_desktop_release_version_and_webview2_bootstrapper():
     config = json.loads((ROOT / "apps/desktop/src-tauri/tauri.conf.json").read_text())
 
-    assert config["version"] == "0.9.0-beta.1"
+    assert config["version"] == "0.9.0-beta.2"
     assert config["bundle"]["windows"]["webviewInstallMode"] == {
         "type": "embedBootstrapper",
         "silent": True,
@@ -357,7 +357,7 @@ def test_macos_package_smoke_checks_reject_appledouble_and_foreign_roots():
     smoke = _named_step(workflow, "macos-arm64", "Package smoke checks")["run"]
 
     assert (
-        'archive_members=$(tar -tzf "$artifact_dir/Learner-Studio-0.9.0b1-macos-arm64.app.tar.gz")'
+        'archive_members=$(tar -tzf "$artifact_dir/Learner-Studio-0.9.0b2-macos-arm64.app.tar.gz")'
         in smoke
     )
     assert "'(^|/)[.]_'" in smoke
@@ -390,7 +390,7 @@ def test_stock_bash_empty_updater_endpoints_reach_cargo_without_unbound_array(tm
         target.parent.mkdir(parents=True, exist_ok=True)
         target.write_text("", encoding="utf-8")
     (runtime / "runtime.json").write_text(
-        json.dumps({"platform": "macos-arm64", "app_version": "0.9.0b1"}),
+        json.dumps({"platform": "macos-arm64", "app_version": "0.9.0b2"}),
         encoding="utf-8",
     )
 
@@ -631,6 +631,17 @@ def test_release_draft_publication_permissions_are_scoped_to_one_job():
         assert permissions.get("contents") != "write", job_name
 
 
+def test_macos_installer_preserves_quarantine_and_verifies_downloads():
+    script = (ROOT / "scripts/package_desktop_macos.sh").read_text(encoding="utf-8")
+    installer_start = script.index('cat > "$INSTALLER"')
+    installer = script[installer_start:]
+
+    assert "xattr" not in installer
+    assert "com.apple.quarantine" not in installer
+    assert "shasum -a 256" in installer and "SHA-256 mismatch" in installer
+    assert "codesign --verify --deep --strict" in installer
+
+
 def test_release_draft_downloads_desktop_and_updater_artifacts():
     workflow = _release_draft_workflow()
     steps = workflow["jobs"]["publish-draft-release"]["steps"]
@@ -714,10 +725,27 @@ def test_release_draft_never_marks_prerelease_and_warns_to_publish_latest():
     create = next(
         step for step in publish["steps"] if step.get("name") == "Create draft GitHub Release"
     )
-    notes = next(line for line in create["run"].splitlines() if "--notes" in line)
-    assert "Set as the latest release" in notes
-    assert "Set as a pre-release" in notes
-    assert "/releases/latest/download/latest.json" in notes
+    assert 'cat > "$RUNNER_TEMP/release-notes.md"' in create["run"]
+    assert '--notes-file "$RUNNER_TEMP/release-notes.md"' in create["run"]
+    assert "cat > release-notes.md" not in create["run"]
+    assert "--notes-file release-notes.md" not in create["run"]
+    assert "Draft desktop release built from tag" not in create["run"]
+    assert "## Learner Studio desktop beta" in create["run"]
+    assert "## Learner Studio 桌面 Beta" in create["run"]
+    assert "Apple Silicon macOS" in create["run"]
+    assert "Windows x64" in create["run"]
+    assert "shasum -a 256 -c" in create["run"]
+    assert "Get-FileHash" in create["run"]
+    assert "ad-hoc signed" in create["run"]
+    assert "Authenticode" in create["run"]
+    assert "SignPath Foundation" in create["run"]
+    summary_line = next(
+        line for line in create["run"].splitlines() if "GITHUB_STEP_SUMMARY" in line
+    )
+    assert "Set as the latest release" in create["run"]
+    assert "Set as a pre-release" in create["run"]
+    assert "/releases/latest/download/latest.json" in create["run"]
+    assert create["run"].index(summary_line) < create["run"].index('gh release create "$tag"')
 
     signing_runbook = (ROOT / "docs-for-user/RELEASE-SIGNING.md").read_text(encoding="utf-8")
     assert "Set as the latest release" in signing_runbook

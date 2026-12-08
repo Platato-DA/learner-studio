@@ -90,7 +90,7 @@ def test_guard_matches_package_index_instructions_and_allows_local_install_paths
     for command in (
         "uv pip install -e '.[graphrag]'",
         'uv pip install --python "./work env/bin/python" -e ./packaging/deeptutor-cli',
-        'pip install "./learner_studio-0.9.0b1-py3-none-any.whl[guard]"',
+        'pip install "./learner_studio-0.9.0b2-py3-none-any.whl[guard]"',
         "The upstream project HKUDS/DeepTutor is credited in NOTICE.",
     ):
         assert UPSTREAM_INSTALL.search(command) is None, command

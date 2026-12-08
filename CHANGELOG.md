@@ -1,5 +1,32 @@
 # Changelog / 更新日志
 
+## 0.9.0-beta.2 / 0.9.0b2 · Beta security and installation remediation / Beta 安全与安装整改
+
+### Security, privacy and installation transparency
+
+- Disable the host subprocess sandbox fallback by default. Students must explicitly opt in through `sandbox_allow_subprocess` or `DEEPTUTOR_SANDBOX_ALLOW_SUBPROCESS=true`; container or bwrap isolation still takes precedence where available.
+- Stop the knowledge-base health endpoint from exposing local absolute paths, raw exception text or Python tracebacks. Clients receive a stable error code and diagnostic ID while the server records only sanitized diagnostics.
+- Preserve macOS provenance and Gatekeeper checks in the desktop installer: the generated installer no longer strips `com.apple.quarantine`, while retaining SHA-256 verification and deep code-signature validation.
+- Document the zero-cost signing route transparently in English and Chinese: macOS beta builds remain ad-hoc signed without Apple notarization, and Windows artifacts remain unsigned until the planned free SignPath Foundation open-source signing approval. Both platforms now direct students through digest verification and the normal Gatekeeper / SmartScreen first-open flows.
+- Align README, quick-start and macOS installation guidance with the actual 13 public desktop Release assets, removing dangling references to `install-online.sh`, wheel files, dependency locks and `RELEASE-COORDINATES.md`.
+
+### Release quality and compliance
+
+- Replace the draft Release body with bilingual student-facing download, checksum, signature-status, platform-boundary and feedback guidance; move maintainer latest-release warnings to the workflow summary.
+- Fix Mermaid error recovery so a corrected diagram renders once after the debounce instead of racing duplicate renders.
+- Correct installation recommendations in `requirements.txt`, ignore local MCP/private-key files, require an explicit MinerU checkout for the legacy fixture extractor, and record the MinerU official JSON fixture in the generated third-party notices.
+
+### 中文摘要
+
+- 默认关闭主机子进程沙箱回退；学生必须通过设置或环境变量显式授权，容器或 bwrap 隔离仍优先。
+- 知识库健康检查不再泄露本机绝对路径、原始异常或 Python 堆栈，客户端只收到稳定错误码和诊断 ID。
+- macOS 安装器保留系统来源与 Gatekeeper 检查，不再删除隔离属性，同时保留 SHA-256 与代码签名验证。
+- 中英双语透明说明零付费签名路线：macOS Beta 仍为 ad-hoc 签名且未公证，Windows 制品在免费 SignPath Foundation 开源签名获批前未签名；两平台均引导学生先验摘要再走系统正常放行。
+- 对齐 README、快速上手与 macOS 安装文档和实际 13 件桌面 Release 资产，移除不存在的终端安装附件链接。
+- Release 正文改为面向学生的双语下载指引；修复 Mermaid 错误恢复重复渲染；补齐依赖注释、忽略规则、MinerU fixture 参数与第三方声明。
+
+---
+
 ## 0.9.0b1 · Beta candidate / Beta 候选
 
 The project and package use their working Beta name (`learner-studio`, `0.9.0b1`) for this candidate. The external candidate attachment `RELEASE-COORDINATES.md` identifies the exact build and its asset SHA-256 checksums.

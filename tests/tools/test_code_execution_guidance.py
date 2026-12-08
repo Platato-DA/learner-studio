@@ -118,10 +118,10 @@ def test_pdf_skill_has_exact_route_a_pdf_tables_supplement_commands() -> None:
     document = (root / "pdf" / "SKILL.md").read_text()
 
     assert 'APP_SUPPORT="$HOME/Library/Application Support/Learner Studio"' in document
-    assert 'BUNDLE="$HOME/Downloads/learner-studio-0.9.0b1-macos-arm64"' in document
+    assert 'BUNDLE="$HOME/Downloads/learner-studio-0.9.0b2-macos-arm64"' in document
     assert '"$APP_SUPPORT/bundled-runtime/uv-0.12.4/uv" pip install' in document
     assert '--python "$APP_SUPPORT/environments/current/bin/python"' in document
-    assert '"$BUNDLE/app/learner_studio-0.9.0b1-py3-none-any.whl[pdf-tables]"' in document
+    assert '"$BUNDLE/app/learner_studio-0.9.0b2-py3-none-any.whl[pdf-tables]"' in document
     assert '--offline --cache-dir "$COPIED_CACHE"' in document
     assert "SANDBOX: shell" in document
 

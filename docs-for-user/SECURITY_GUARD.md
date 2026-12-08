@@ -33,7 +33,7 @@ Two engine behaviours worth knowing, as of fastapi-guard 8.1.1 / guard-core 4.4.
 
    ```bash
    uv pip install --python "${LEARNER_STUDIO_INSTALL_DIR:-$HOME/.learner-studio-install}/current/bin/python" \
-     "./learner_studio-0.9.0b1-py3-none-any.whl[guard]"
+     "./learner_studio-0.9.0b2-py3-none-any.whl[guard]"
    ```
 
    For source development, use Python 3.12 and Node.js 22 LTS. Run this from the checkout root in the development environment. [Contributing](../CONTRIBUTING.md)

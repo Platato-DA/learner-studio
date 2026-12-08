@@ -1,6 +1,6 @@
 [package]
 name = "learner-studio-desktop"
-version = "0.9.0-beta.1"
+version = "0.9.0-beta.2"
 description = "Learner Studio native desktop shell"
 edition = "2021"
 rust-version = "1.94"

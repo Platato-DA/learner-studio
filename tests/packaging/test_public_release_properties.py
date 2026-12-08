@@ -36,45 +36,6 @@ folders = st.text(alphabet="abcxyz0123 -'é课程", min_size=1, max_size=16).fil
 slugs = st.text(alphabet="abcdefghijklmnopqrstuvwxyz0123456789", min_size=1, max_size=10)
 
 
-def _check_download_and_extra_commands(assets, version, filename):
-    guides = (ROOT / "docs-for-user/INSTALL-MACOS.md").read_text().split("## macOS 安装指南")
-    assert len(guides) == 2
-    install_root = assets.parent / "Starter's install"
-    runtime = install_root / "current"
-    venv.EnvBuilder(with_pip=False).create(runtime)
-    python = runtime / "bin/python"
-    purelib = subprocess.check_output(
-        [python, "-I", "-c", "import sysconfig; print(sysconfig.get_path('purelib'))"], text=True
-    ).strip()
-    metadata = Path(purelib) / f"learner_studio-{version}.dist-info"
-    metadata.mkdir()
-    (metadata / "METADATA").write_text(f"Name: learner-studio\nVersion: {version}\n")
-    executable(runtime / "bin/uv", 'printf "%s\\n" "$@"')
-    (assets / WHEEL).write_bytes(b"other release in the download folder")
-    for guide in guides:
-        (download_entry,) = [
-            line for line in guide.splitlines() if line.startswith("- ") and ".whl`" in line
-        ]
-        (download_pattern,) = re.findall(r"`([^`]+\.whl)`", download_entry)
-        assert "RELEASE-COORDINATES.md" in download_entry and fnmatchcase(
-            filename, download_pattern
-        )
-        (command,) = [
-            body for body in re.findall(r"```sh\n(.*?)\n```", guide, re.S) if "[graphrag]" in body
-        ]
-        arguments = subprocess.check_output(
-            ["bash", "-eu", "-c", command],
-            cwd=assets,
-            env={
-                "PATH": "/usr/bin:/bin",
-                "HOME": str(install_root.parent),
-                "LEARNER_STUDIO_INSTALL_DIR": str(install_root),
-            },
-            text=True,
-        ).splitlines()
-        assert arguments == ["pip", "install", "--python", str(python), f"./{filename}[graphrag]"]
-
-
 @settings(max_examples=15, deadline=None)
 @given(
     folder=folders,
@@ -103,7 +64,6 @@ def test_installer_retries_for_its_actual_wheel_after_moving_to_a_new_shell(
         retried = install.copy_command(line)
         assert install.commands(retried, 1, "Download of node-") == [line]
         install.verify_existing_install()
-        _check_download_and_extra_commands(install.assets, version, filename)
 
 
 @settings(max_examples=18, deadline=None)

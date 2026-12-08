@@ -115,16 +115,16 @@ page.extract_tables(ts)
 
 ### Route A supplement command (macOS offline package)
 
-`APP_SUPPORT` defaults to `$HOME/Library/Application Support/Learner Studio`. `BUNDLE` means the extracted package directory, for example `$HOME/Downloads/learner-studio-0.9.0b1-macos-arm64`. The `uv-0.12.4` path and the `0.9.0b1` wheel name below match the current Route A package; if a future package changes them, read `VERSIONS.json` and `app/` inside that package instead of guessing.
+`APP_SUPPORT` defaults to `$HOME/Library/Application Support/Learner Studio`. `BUNDLE` means the extracted package directory, for example `$HOME/Downloads/learner-studio-0.9.0b2-macos-arm64`. The `uv-0.12.4` path and the `0.9.0b2` wheel name below match the current Route A package; if a future package changes them, read `VERSIONS.json` and `app/` inside that package instead of guessing.
 
 Online supplement — copy exactly, adjusting only `BUNDLE` if the package was extracted elsewhere:
 
 ```zsh
 APP_SUPPORT="$HOME/Library/Application Support/Learner Studio"
-BUNDLE="$HOME/Downloads/learner-studio-0.9.0b1-macos-arm64"
+BUNDLE="$HOME/Downloads/learner-studio-0.9.0b2-macos-arm64"
 "$APP_SUPPORT/bundled-runtime/uv-0.12.4/uv" pip install \
   --python "$APP_SUPPORT/environments/current/bin/python" \
-  "$BUNDLE/app/learner_studio-0.9.0b1-py3-none-any.whl[pdf-tables]"
+  "$BUNDLE/app/learner_studio-0.9.0b2-py3-none-any.whl[pdf-tables]"
 ```
 
 Network-fetched supplement dependencies are outside the offline package's `SHA256SUMS` coverage; use only a trusted network and Python package index.
@@ -133,12 +133,12 @@ Offline supplement — this works only when a usable uv cache was prepared in ad
 
 ```zsh
 APP_SUPPORT="$HOME/Library/Application Support/Learner Studio"
-BUNDLE="$HOME/Downloads/learner-studio-0.9.0b1-macos-arm64"
+BUNDLE="$HOME/Downloads/learner-studio-0.9.0b2-macos-arm64"
 COPIED_CACHE="$HOME/Downloads/uv-cache-pdf-tables"
 "$APP_SUPPORT/bundled-runtime/uv-0.12.4/uv" pip install \
   --python "$APP_SUPPORT/environments/current/bin/python" \
   --offline --cache-dir "$COPIED_CACHE" \
-  "$BUNDLE/app/learner_studio-0.9.0b1-py3-none-any.whl[pdf-tables]"
+  "$BUNDLE/app/learner_studio-0.9.0b2-py3-none-any.whl[pdf-tables]"
 ```
 
 The supplement modifies only the currently selected versioned environment; repeat it after moving `environments/current` to another environment if the feature is still needed. If an assistant runs these commands for the user, it needs permission to execute shell commands in the user's sandbox (the operational run surfaced this as `SANDBOX: shell`). Without that permission, give the user the commands to run in Terminal rather than trying a workaround.

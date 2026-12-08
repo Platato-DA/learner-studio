@@ -15,7 +15,7 @@ describe("Mermaid rendering recovery", () => {
     await screen.findByText("Diagram rendering error", {}, { timeout: 2500 });
     rerender(<Mermaid chart="flowchart TD; A-->B" />);
     await waitFor(() => expect(renderer.render).toHaveBeenCalledTimes(2), { timeout: 2500 });
-    expect(screen.getByLabelText("corrected diagram")).toBeInTheDocument();
+    await waitFor(() => expect(screen.getByLabelText("corrected diagram")).toBeInTheDocument(), { timeout: 2500 });
     expect(screen.queryByText("Diagram rendering error")).not.toBeInTheDocument();
   });
 });

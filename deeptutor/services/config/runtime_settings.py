@@ -36,12 +36,11 @@ DEFAULT_SYSTEM_SETTINGS: dict[str, Any] = {
     "cors_origins": [],
     "disable_ssl_verify": False,
     "chat_attachment_dir": "",
-    # Enable the restricted-subprocess code-execution sandbox (the `exec` /
-    # unified `exec` tool the office skills — docx/pdf/pptx/xlsx — run on).
-    # Default on so document generation works out of the box across all
-    # deployment shapes; a stronger backend (runner sidecar / bwrap) still
-    # takes precedence when available. Set false to disable host-side exec.
-    "sandbox_allow_subprocess": True,
+    # Permit the restricted-subprocess code-execution fallback used by the
+    # `exec` tool. Off by default: host subprocesses have only application-
+    # level isolation, so a new installation must explicitly opt in. A
+    # stronger backend (runner sidecar / bwrap) still takes precedence.
+    "sandbox_allow_subprocess": False,
     # Conservative chat -> deep_question routing. Explicit requests only, and
     # callers can still pass config.auto_route=false for a single turn.
     "capability_routing_enabled": False,
@@ -1435,7 +1434,7 @@ class RuntimeSettingsService:
             "disable_ssl_verify": _coerce_bool(settings.get("disable_ssl_verify"), False),
             "chat_attachment_dir": _string(settings.get("chat_attachment_dir")),
             "sandbox_allow_subprocess": _coerce_bool(
-                settings.get("sandbox_allow_subprocess"), True
+                settings.get("sandbox_allow_subprocess"), False
             ),
             "capability_routing_enabled": _coerce_bool(
                 settings.get("capability_routing_enabled"), False
