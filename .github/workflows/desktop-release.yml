@@ -180,7 +180,7 @@ jobs:
           codesign --verify --deep --strict "$stage/Learner Studio.app"
           "$stage/Learner Studio.app/Contents/Resources/runtime/venv/bin/python" -m deeptutor_cli.main --version
 
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         with:
           name: learner-studio-desktop-macos-arm64
           path: dist/desktop/macos-arm64/
@@ -205,7 +205,7 @@ jobs:
 
       - name: Upload macOS updater signature and manifest
         if: vars.TAURI_UPDATER_ENABLED == 'true'
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: learner-studio-desktop-updater-macos-arm64
           path: |
@@ -323,7 +323,7 @@ jobs:
       - name: Upload unsigned installer for SignPath
         if: vars.SIGNPATH_ORGANIZATION_ID != ''
         id: unsigned-installer-artifact
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: learner-studio-desktop-windows-x64-setup-unsigned
           path: dist/desktop/windows-x64/Learner-Studio-0.9.0b1-windows-x64-setup.exe
@@ -403,7 +403,7 @@ jobs:
 
       - name: Upload Windows updater signature and manifest
         if: vars.TAURI_UPDATER_ENABLED == 'true'
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: learner-studio-desktop-updater-windows-x64
           path: |
@@ -417,7 +417,7 @@ jobs:
         shell: pwsh
         run: Write-Host 'Updater signing is not enabled; updater manifest generation is intentionally skipped.'
 
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         with:
           name: learner-studio-desktop-windows-x64
           path: dist/desktop/windows-x64/
@@ -496,7 +496,7 @@ jobs:
           PYEOF
 
       - name: Upload merged updater manifest
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: learner-studio-desktop-updater-manifest
           path: dist/updater/latest.json

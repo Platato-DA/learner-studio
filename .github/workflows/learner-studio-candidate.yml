@@ -88,7 +88,7 @@ jobs:
           python scripts/check_secret_changes.py --release --wheel "$CANDIDATE_DIR"/*.whl
           python scripts/stage_candidate_assets.py "$CANDIDATE_DIR"
 
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         with:
           name: learner-studio-wheel
           path: ${{ runner.temp }}/learner-studio-candidate/
@@ -130,7 +130,7 @@ jobs:
           python scripts/smoke_learner_studio_wheel.py "$CANDIDATE_DIR"
           --artifacts "$SMOKE_DIR"
 
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         if: always()
         with:
           name: learner-studio-smoke-${{ matrix.os }}
