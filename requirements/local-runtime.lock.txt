@@ -466,7 +466,7 @@ pygments==2.21.0
 pyjwt==2.15.1
     # via
     #   mcp
-pymupdf==1.26.7
+pymupdf==2.2
     # via
     #   -r requirements/local-test.in
     #   learner-studio (pyproject.toml)

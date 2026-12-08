@@ -1,4 +1,4 @@
 # G1 lightweight parser: avoid PyMuPDF 2.x bundled layout/OCR stack.
-PyMuPDF==1.26.7
+PyMuPDF==2.2
 pytest>=8,<10
 pytest-asyncio>=0.23,<2
