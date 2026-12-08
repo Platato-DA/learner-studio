@@ -1,0 +1,149 @@
+# Modified for Learner Studio (upstream DeepTutor v1.6.15); see NOTICE and MODIFICATIONS.md.
+name: Repository Hygiene
+
+on:
+  push:
+    branches:
+      - "**"
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  hygiene:
+    name: Check tracked generated files
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Check changed whitespace
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha || github.event.before }}
+        run: |
+          if ! git cat-file -e "$BASE_SHA^{commit}" 2>/dev/null; then
+            BASE_SHA=$(git rev-parse --verify --quiet HEAD^ || git hash-object -t tree /dev/null)
+          fi
+          git diff --check "$BASE_SHA" HEAD --
+          echo "STUDIO_BASE_COMMIT=$BASE_SHA" >> "$GITHUB_ENV"
+
+      - name: Run repository hygiene check
+        run: python3 scripts/check_workspace_hygiene.py
+
+      - name: Check third-party notices are current
+        run: python3 scripts/generate_third_party_notices.py --check
+
+      - name: Check brand asset provenance
+        run: python3 scripts/check_brand_assets.py
+
+      - name: Install scanner
+        run: python -m pip install detect-secrets==1.5.0 # pragma: allowlist secret
+
+      - name: Check for newly introduced credentials
+        run: python scripts/check_secret_changes.py "$STUDIO_BASE_COMMIT"
+
+      - name: Test release privacy checks
+        run: python -m unittest discover -s scripts/tests -p test_release_privacy.py
+
+  quality-gates:
+    name: Deterministic quality gates
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Check shell script syntax
+        run: |
+          found=0
+          while IFS= read -r -d '' script; do
+            found=1
+            first_line=$(head -n 1 "$script")
+            case "$first_line" in
+              *zsh*)
+                if ! command -v zsh >/dev/null 2>&1; then
+                  echo "zsh is required to syntax-check $script" >&2
+                  exit 1
+                fi
+                zsh -n "$script"
+                ;;
+              *)
+                bash -n "$script"
+                ;;
+            esac
+          done < <(git ls-files -z -- '*.sh')
+          if [ "$found" -eq 0 ]; then
+            echo "No tracked shell scripts found"
+          fi
+
+      - name: Install lightweight test runner
+        run: |
+          python -m pip install --upgrade pip
+          python -m pip install "pytest>=7.0.0" "PyYAML>=6.0" pytest-asyncio hypothesis cryptography httpx aiohttp pydantic pydantic-settings loguru psutil
+
+      - name: Run brand, wheel frontend artifact, and sharding gates
+        run: >-
+          python -m pytest -q
+          tests/test_brand_surface_guard.py
+          tests/test_prepare_web_package.py
+          tests/test_candidate_frontend_assets.py
+          tests/test_version_consistency.py
+          tests/scripts/test_run_test_shard.py
+          tests/test_ci_workflow_guards.py
+
+      - name: Check Sec 4(b) modification notices
+        run: python scripts/check_modification_notices.py
+
+  studio-tests:
+    name: Learner Studio targeted tests
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    env:
+      DEEPTUTOR_VERSION_CHECK_ENABLED: "false"
+      NEXT_TELEMETRY_DISABLED: "1"
+      HF_HUB_OFFLINE: "1"
+      TRANSFORMERS_OFFLINE: "1"
+    steps:
+      - name: Isolate the runtime home
+        run: echo "DEEPTUTOR_HOME=$RUNNER_TEMP/learner-studio-test" >> "$GITHUB_ENV"
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: npm
+          cache-dependency-path: web/package-lock.json
+      - name: Check learning flow and local security
+        run: |
+          python -m pip install -r requirements/server.txt pytest pytest-asyncio
+          mkdir -p "$DEEPTUTOR_HOME/data/user/settings"
+          printf 'system:\n  language: en\nlogging:\n  level: WARNING\n' > "$DEEPTUTOR_HOME/data/user/settings/main.yaml"
+          cp tests/fixtures/ci_model_catalog.json "$DEEPTUTOR_HOME/data/user/settings/model_catalog.json"
+          python -m pytest -q tests/api/test_studio_setup.py tests/api/test_courses_router.py tests/api/test_study_pages.py tests/api/test_learner_doubts.py tests/api/test_learner_reflection.py tests/api/test_local_data_directory.py tests/services/test_math_check.py tests/services/test_course_humanities.py tests/services/test_learner_today.py tests/services/test_study_backup.py
+      - name: Check web unit tests, types and localization
+        working-directory: web
+        run: |
+          npm ci --legacy-peer-deps
+          npm run contracts:check
+          npm run architecture:check
+          npm run typecheck
+          npm run test:unit
+          npm run i18n:parity

@@ -1,0 +1,30 @@
+# Modified for Learner Studio (upstream DeepTutor v1.6.15); see NOTICE and MODIFICATIONS.md.
+name: App or installation issue / 应用或安装问题
+description: Report startup, import, save, display or data-management problems.
+title: "[Bug] "
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Issues are public. Remove keys, private course materials, user information and identifying paths. For security or data leaks, use the repository's SECURITY.md instructions.
+  - type: input
+    id: environment
+    attributes:
+      label: App version and system / 版本与系统
+      placeholder: "0.9.0b1, macOS or Windows version, browser"
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: Steps to see the problem / 复现步骤
+      description: Include whether you used an example, a file or an empty study space.
+    validations:
+      required: true
+  - type: textarea
+    id: result
+    attributes:
+      label: Expected and actual result / 期望与实际表现
+      description: A screenshot or a few sanitized lines of an error message can help.
+    validations:
+      required: true

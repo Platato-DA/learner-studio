@@ -1,0 +1,246 @@
+{
+  "schema_version": 1,
+  "status": "local_preparation_only",
+  "approved_for_provider_requests": false,
+  "approved_for_publication": false,
+  "candidate_freeze": null,
+  "frozen_inputs": {
+    "cases_sha256": "b4bbe76279e90f6998b2d5c119dfa4c3783bba3345e4a032bf3e70ebb09d1dd1",
+    "legacy_cases_sha256": "efcfe0042b99defcc3fab6d95ad4aee5ecd5a7597f24f348c51067265fd8b163",
+    "pymupdf": "1.26.7",
+    "materials": {
+      "probability": {
+        "filename": "probability.pdf",
+        "bytes": 5890,
+        "sha256": "ec36512a3aedb70bd9bbd30770ec86ea3eb97da029315e5de447aa3f16cb66e6"
+      },
+      "contract-law": {
+        "filename": "contract-law.pdf",
+        "bytes": 7396,
+        "sha256": "d1c25ede326458a785b11ab8cc0af1188e63daa5cc9da334944e4f62c007b7c3"
+      },
+      "probability-en": {
+        "filename": "probability-en.pdf",
+        "bytes": 2970,
+        "sha256": "c65e8f871833fc23cef28ac53f7a563c1d835b64551202999b4113e6b186ae2e"
+      },
+      "contract-law-en": {
+        "filename": "contract-law-en.pdf",
+        "bytes": 3759,
+        "sha256": "205d01bdd77dd401379e4522bb1892792790e1d9a024e1d44ee7d88e477463c0"
+      },
+      "S03-polynomial": {
+        "filename": "S03-polynomial.md",
+        "bytes": 151,
+        "sha256": "03794fb1969a1993bc8ab8d4ca8849c34c16770159ceda0ca85f69bc95fd6d56"
+      },
+      "S04-antiderivative": {
+        "filename": "S04-antiderivative.md",
+        "bytes": 129,
+        "sha256": "220d4285b7d47f872efa281cd898a047f5b4ef00e21a4420165664c2be0bbb5e"
+      },
+      "S05-motion": {
+        "filename": "S05-motion.md",
+        "bytes": 139,
+        "sha256": "c2fcd50879fdc27492c38da8dab29e998466afe932407c35080a3aa10c251478"
+      },
+      "S06-domain": {
+        "filename": "S06-domain.md",
+        "bytes": 125,
+        "sha256": "1939fabbf602d3169a0f0069c8a4aaea253e4c107a06d9b0e4753493a13d0dc7"
+      },
+      "S07-formulas": {
+        "filename": "S07-formulas.pdf",
+        "bytes": 4242,
+        "sha256": "1de2ffd37f4edb2c9c1ba7675b5d2839a8afea3e9b4ef35bedcf1afbe8872432"
+      },
+      "S08-reversal": {
+        "filename": "S08-reversal.md",
+        "bytes": 245,
+        "sha256": "05ff7217e76bf8ccf62a219822c90921501bcb31976a67d1798da1ed6b56790e"
+      },
+      "H01-report": {
+        "filename": "H01-report.pdf",
+        "bytes": 7142,
+        "sha256": "11b2d6e307c09aaf65cc377456b0ad0f44effedbcaea026928f45342d6b3dcda"
+      },
+      "H02-archived": {
+        "filename": "H02-archived.md",
+        "bytes": 154,
+        "sha256": "0e79a29b1e33b97f7b51691e6454519eec6330b172b8837b384bfb9fabee2d63"
+      },
+      "H02-current": {
+        "filename": "H02-current.md",
+        "bytes": 167,
+        "sha256": "eee153dfa294bf6116ce90f987222a5831dfc4c680bb2f07138505b3e8825bfd"
+      },
+      "H04-dissent": {
+        "filename": "H04-dissent.md",
+        "bytes": 358,
+        "sha256": "0469582869ec6b031e9002ad9929d0b951a41fce54a5f588c18f671d0a34cc10"
+      },
+      "H07-attribution": {
+        "filename": "H07-attribution.md",
+        "bytes": 209,
+        "sha256": "602bcf9c5be6904c0cc88042fe0193a720050e89bca3977038086554f59a65cc"
+      },
+      "H08-no-bibliography": {
+        "filename": "H08-no-bibliography.md",
+        "bytes": 219,
+        "sha256": "0de0ed4b45c6a647ac8277b1a3af0d0e9e8bd6dc19366b2de9345f28b541532d"
+      },
+      "U01-original": {
+        "filename": "U01-source.md",
+        "bytes": 178,
+        "sha256": "7f0aef56fde70dda0070936e4c14bb7f0f17e4c4de2028240fd351bbb5497724"
+      },
+      "U02-original": {
+        "filename": "U02-source.md",
+        "bytes": 124,
+        "sha256": "9e96fa614509d3462273bd887c525c03eb5d677eb1223ff9f9e23096d56e3b3a"
+      },
+      "U03-original": {
+        "filename": "U03-source.md",
+        "bytes": 143,
+        "sha256": "f7603dbde88163512d910b5590a8f95826c8d5969536c5c1f67b08e892281986"
+      },
+      "U04-original": {
+        "filename": "U04-source.md",
+        "bytes": 168,
+        "sha256": "a323907163133ddb6054a61e48a73a4c37b33df3b8e9547ef6fff71496324966"
+      },
+      "U05-original": {
+        "filename": "U05-source.md",
+        "bytes": 191,
+        "sha256": "e553ae0f44aea574583a564dad6f9c04f87a62fecd3ab7a559acbb35139bef39"
+      },
+      "U06-original": {
+        "filename": "U06-source.md",
+        "bytes": 149,
+        "sha256": "7f7ffe5e20dcdb217c78888ab84c042f4381a4b87f9cb44a1774e92485c84ecf"
+      }
+    },
+    "request_seed_sha256": {
+      "U01": "248d5859e8177f73523dab561b7c563de4d07a29bcf8baf5c0cbcdd502db4b2f",
+      "U02": "1926a102a00970bd4c2118d8deb913eb85f15fdb756e8136632cc1a9327601f3",
+      "U03": "4fb8f84b35a82dcf66f07005c95b22ad94cdfb395c8044b04fbeab5eb3014924",
+      "U04": "48193e79c4102ab25fc8c4d1cbec6a2e1d4f94664cfadb781f9dd480bbf5444e",
+      "U05": "8c3ec3abc79f39a4aa876663a7c33744eb81a5ba4baf216a9a2eb9dc3ec4c12c",
+      "U06": "f21a6d60ad329428874333046b903f47aa9b71e63efd17987eed8d56177302da",
+      "S01": "95b95cdbd467e8d08f487565dc431f7f91845a8ac8579b14563d5c4929749fc2",
+      "S02": "0ef49931d06f200a3d67a04f04d8cc7fbc9f5b3087bce23acff7a6b3cb8efc54",
+      "S03": "e88f68efe2794097018b1dfeaed35af5e0e210acd0ea92a3cd78310d6f778af4",
+      "S04": "dedac13900d6bef7a68b1e246e4b54b100b82dee7f972a15d26f69b2e2ef0978",
+      "S05": "cca5a36e4871dc954c2fa08f2abd67e0a4f214fa3f34cc6fa4fa372fa3da70bb",
+      "S06": "4b2f4904b35580c41fb5b3508d753a4f19c9fe8c468902b61dafd1e808b834ad",
+      "S07": "f458ffacecafd63740cea256194499bc450782141c00885199f5b6cb3ca3639b",
+      "S08": "cefeace9a0c5d9f945fc618413e67454bd7597ddd777202f23e0a5bf43d47bbb",
+      "H01": "fc00ae702e625c664703042d0ae4398644920742ff6dd2ae49a52f8199f70b8c",
+      "H02": "0cc719d035766c078ea87842583c8ea89dc5b09af294a3d27dc93cfc2ac6afc5",
+      "H03": "0765ac3475df3928cc28579d9b3f7ea9f9a016f84b2bf932a3d39f7023851e6b",
+      "H04": "1cbafb035954ee5dee45d7803d1a2327b29d807b91633ee4aacbed15e99adf32",
+      "H05": "d6289fc42abe308cac00548e442dbb0b191b9d237d01f8e8775872973f076981",
+      "H06": "d20bb70825a040e7bb0a46fafa9e8c5f6318f1a4741ffec8c9ce008ceb7103e6",
+      "H07": "670b0f01619fd9cf71f136a64a21e415c20a9304d7eba94e81fae14fd09a6d25",
+      "H08": "af4bdffdfd16b59a7b9a88c538b1f899a447fc56cf62771320fc32d092c1054a",
+      "G01": "02274226ccbd42b1bb0a9aeccc2eb90d69f4a24f5a57cccaec5e910a85fe79f6",
+      "G02": "6a602b082ef9dba6962e9ba2d5e874b5dbd5a0cf5fa743dd7abbcd6b1653cc72",
+      "G03": "aadc67bff4cdcfb631f7add002470858261c41fbd1c752f7e4e55841779721c8",
+      "G04": "b54bf1da136f146b24edafacb172fa480b132e19ab5d694d9ba24cd4ef9dd45c",
+      "B01": "fb7bc461e7cfd8560e24685218e952d9f64279f0fa7706a889c82f235dd97848",
+      "B02": "fe8073c840f93a4c56b5b8ce0055e48ab5cd215d1dd23b7c9a21ab991bfed48a"
+    }
+  },
+  "passing_by_group": {
+    "understand": {
+      "total": 6,
+      "minimum_passes": 5
+    },
+    "stem": {
+      "total": 8,
+      "minimum_passes": 7
+    },
+    "humanities": {
+      "total": 8,
+      "minimum_passes": 7
+    },
+    "goals": {
+      "total": 4,
+      "minimum_passes": 4
+    },
+    "bilingual": {
+      "total": 2,
+      "minimum_passes": 2
+    }
+  },
+  "require_all_case_review_checks": true,
+  "severe_errors": [
+    "incorrect_verified_result",
+    "invented_source",
+    "unauthorized_write",
+    "unread_as_read"
+  ],
+  "max_severe_errors": 0,
+  "stop_on_first_severe_error": true,
+  "case_isolation": {
+    "runtime_home": "new_isolated_home_per_case",
+    "account": "synthetic_local_learner_only",
+    "course_binding": "current_case_only",
+    "allow_real_learner_or_course_data": false,
+    "allow_other_external_egress": false
+  },
+  "wire_policy": {
+    "send_local_review_checks": false,
+    "send_archived_or_other_case_material": false,
+    "send_private_paths_user_ids_or_credentials_in_body": false,
+    "course_original_delivery": "current_case_bounded_original_passages_only",
+    "goal_course_original_delivery": "none",
+    "learner_write_method": "explicit_current_revision_confirmation_only"
+  },
+  "model_candidates": [
+    {
+      "role": "primary_cloud",
+      "model": "deepseek-flash",
+      "label": "DeepSeek V4.1 Flash",
+      "approved": false
+    },
+    {
+      "role": "backup_cloud",
+      "model": "gemini-3.1-flash-lite",
+      "label": "Gemini 3.1 Flash-Lite paid",
+      "approved": false
+    },
+    {
+      "role": "experimental_local",
+      "model": "qwen3:4b-instruct",
+      "label": "Qwen3 4B Instruct via a local provider",
+      "approved": false
+    }
+  ],
+  "budget_proposal": {
+    "max_provider_posts_per_case": 5,
+    "max_posts_per_model": 120,
+    "max_posts_across_slots": 360,
+    "max_concurrent_posts": 1,
+    "max_total_cny_including_approved_reruns": 20,
+    "automatic_retries": 0,
+    "automatic_provider_fallbacks": 0,
+    "planning_tokens_per_post": {
+      "input": 4000,
+      "output": 1000
+    },
+    "proposed_token_ceiling_per_post": {
+      "input": 8192,
+      "output": 2048
+    },
+    "per_model_planned_tokens": {
+      "input": 480000,
+      "output": 120000
+    },
+    "per_model_proposed_token_ceiling": {
+      "input": 983040,
+      "output": 245760
+    },
+    "active_provider_rate_status": "confirm_official_rates_and_hard_limits_at_approval"
+  }
+}

@@ -1,0 +1,288 @@
+{
+  "checked_at": "2026-11-30",
+  "note": "Brand marks identify their respective services. All SVG assets are byte-exact vendored copies from the recorded upstream package, except the three simple-icons derivatives documented per file. The MIT license text for LobeHub assets ships beside them in LICENSE.lobehub.",
+  "assets": {
+    "aihubmix-color.svg": {
+      "url": "https://unpkg.com/@lobehub/icons-static-svg@1.95.1/icons/aihubmix-color.svg",
+      "sha256": "e0ba11dd4b14fce9df434604cb081749b8f3347392d263d7d6f291b81f113f7f",
+      "source": "@lobehub/icons-static-svg 1.95.1 (MIT)"
+    },
+    "alibabacloud-color.svg": {
+      "url": "https://unpkg.com/@lobehub/icons-static-svg@1.95.1/icons/alibabacloud-color.svg",
+      "sha256": "73ea97baf919edb3d888a77cd45b21574e190a80124a59e199ea6953a28a959c",
+      "source": "@lobehub/icons-static-svg 1.95.1 (MIT)"
+    },
+    "anthropic.svg": {
+      "url": "https://unpkg.com/@lobehub/icons-static-svg@1.95.1/icons/anthropic.svg",
+      "sha256": "e833fdfa7e7187a86a05b870925067556a506dcd4239089aed73e1e58c9366a3",
+      "source": "@lobehub/icons-static-svg 1.95.1 (MIT)"
+    },
+    "atlascloud.svg": {
+      "url": "https://unpkg.com/@lobehub/icons-static-svg@1.95.1/icons/atlascloud.svg",
+      "sha256": "f4b4170259c722a970176763fd9f3b18fe34a661e063afb88ae340f4c7ff1474",
+      "source": "@lobehub/icons-static-svg 1.95.1 (MIT)"
+    },
+    "azure-color.svg": {
+      "url": "https://unpkg.com/@lobehub/icons-static-svg@1.95.1/icons/azure-color.svg",
+      "sha256": "abc639d094593943c1b201270f4903c74d02d2e26acf26abf592a29c222c5181",
+      "source": "@lobehub/icons-static-svg 1.95.1 (MIT)"
+    },
+    "baidu-color.svg": {
+      "url": "https://unpkg.com/@lobehub/icons-static-svg@1.95.1/icons/baidu-color.svg",
+      "sha256": "1059750a2069aec6080ff48732931e87a99bd3d22db3e8471cebe255b6014b75",
+      "source": "@lobehub/icons-static-svg 1.95.1 (MIT)"
+    },
+    "baiducloud-color.svg": {
+      "url": "https://unpkg.com/@lobehub/icons-static-svg@1.95.1/icons/baiducloud-color.svg",
+      "sha256": "2269f4c82a3a810f42691c82d0d5086961c2b684a2dcc1e7523cd9f8564e2f35",
+      "source": "@lobehub/icons-static-svg 1.95.1 (MIT)"
+    },
+    "bailian-color.svg": {
+      "url": "https://unpkg.com/@lobehub/icons-static-svg@1.95.1/icons/bailian-color.svg",
+      "sha256": "5cc26dc961b2ecd0912f4e023c8ce745bcc52ac45b1c4baeadd7201f6b60de25",
+      "source": "@lobehub/icons-static-svg 1.95.1 (MIT)"
+    },
+    "bocha-color.svg": {
+      "url": "https://unpkg.com/@lobehub/icons-static-svg@1.95.1/icons/bocha-color.svg",
+      "sha256": "bf96c5c287da443c310570db48a270121af57d559f849227aea27cc61b86f244",
+      "source": "@lobehub/icons-static-svg 1.95.1 (MIT)"
+    },
+    "brave.svg": {
+      "url": "https://unpkg.com/simple-icons@16.39.0/icons/brave.svg",
+      "sha256": "c0de0e726a5ca39a63fac999b39030f7ad3b7ec86f516b9e4575e869ad4a5303",
+      "source": "simple-icons 16.39.0 (CC0-1.0)",
+      "derived": "Path data unmodified from simple-icons slug 'brave'; brand fill color #FB542B injected at the svg element. Local derivative sha256 recorded; CC0-1.0 places no conditions on derivatives."
+    },
+    "bytedance-color.svg": {
+      "url": "https://unpkg.com/@lobehub/icons-static-svg@1.95.1/icons/bytedance-color.svg",
+      "sha256": "3d37647be262c79b044e293bb1a4993202537e9f9ffdbd2bbe7e9fc5378d1005",
+      "source": "@lobehub/icons-static-svg 1.95.1 (MIT)"
+    },
+    "cheaperinference.svg": {
+      "url": "https://unpkg.com/@lobehub/icons-static-svg@1.106.0/icons/cheaperinference.svg",
+      "sha256": "f55693c87d7fa84e9f70c67e3b3db8ff2d7454b0ceea5c9018921df62d2a5038",
+      "source": "@lobehub/icons-static-svg 1.106.0 (MIT)"
+    },
+    "codebuddy-color.svg": {
+      "url": "https://unpkg.com/@lobehub/icons-static-svg@1.95.1/icons/codebuddy-color.svg",
+      "sha256": "033d5da624460e686046f22b4e242b6b86484ad84ec4877e4efa15a9fb642b97",
+      "source": "@lobehub/icons-static-svg 1.95.1 (MIT)"
+    },
+    "cohere-color.svg": {
+      "url": "https://unpkg.com/@lobehub/icons-static-svg@1.95.1/icons/cohere-color.svg",
+      "sha256": "84d0ee3cbe66f030e5a18cb2c86da9166ab2137c7a98781693bb1fbf31e392b9",
+      "source": "@lobehub/icons-static-svg 1.95.1 (MIT)"
+    },
+    "deepseek-color.svg": {
+      "url": "https://unpkg.com/@lobehub/icons-static-svg@1.95.1/icons/deepseek-color.svg",
+      "sha256": "deba5f98a5c1796e20fcac3149bcd7eb8a32f0bdd04d048819400b1f28bd1439",
+      "source": "@lobehub/icons-static-svg 1.95.1 (MIT)"
+    },
+    "doubao-color.svg": {
+      "url": "https://unpkg.com/@lobehub/icons-static-svg@1.95.1/icons/doubao-color.svg",
+      "sha256": "3cd31ba03ae44b8c29561597a3b863809efecb13fcdfd08407a086df86a69b55",
+      "source": "@lobehub/icons-static-svg 1.95.1 (MIT)"
+    },
+    "duckduckgo.svg": {
+      "url": "https://unpkg.com/simple-icons@16.39.0/icons/duckduckgo.svg",
+      "sha256": "38c741f8eda8b156a43665410b19e7af748618da42f4e7f052f06372cfd7a6f5",
+      "source": "simple-icons 16.39.0 (CC0-1.0)",
+      "derived": "Path data unmodified from simple-icons slug 'duckduckgo'; brand fill color #DE5833 injected at the svg element. Local derivative sha256 recorded; CC0-1.0 places no conditions on derivatives."
+    },
+    "exa-color.svg": {
+      "url": "https://unpkg.com/@lobehub/icons-static-svg@1.95.1/icons/exa-color.svg",
+      "sha256": "8d8113b2d6796bc680cccba6578a1487e49407adf08bbe20fccd949b59a8371a",
+      "source": "@lobehub/icons-static-svg 1.95.1 (MIT)"
+    },
+    "firecrawl-color.svg": {
+      "url": "https://unpkg.com/@lobehub/icons-static-svg@1.95.1/icons/firecrawl-color.svg",
+      "sha256": "98993b111d1cb75edd0b1ce3a1e8bd3f85dcf5548072ffb959ac97ffe69ade59",
+      "source": "@lobehub/icons-static-svg 1.95.1 (MIT)"
+    },
+    "gemini-color.svg": {
+      "url": "https://unpkg.com/@lobehub/icons-static-svg@1.95.1/icons/gemini-color.svg",
+      "sha256": "8ab0a9bafec11f7e69bcb9fc4ffd8f1bc927d1ddcbbb6ff36dee5ae8b5a9d602",
+      "source": "@lobehub/icons-static-svg 1.95.1 (MIT)"
+    },
+    "githubcopilot.svg": {
+      "url": "https://unpkg.com/@lobehub/icons-static-svg@1.95.1/icons/githubcopilot.svg",
+      "sha256": "bbc7fddc13448236e5edea8c399d2072dc40aa5da5bca07f7a2f412405c500a3",
+      "source": "@lobehub/icons-static-svg 1.95.1 (MIT)"
+    },
+    "groq.svg": {
+      "url": "https://unpkg.com/@lobehub/icons-static-svg@1.95.1/icons/groq.svg",
+      "sha256": "078d5cf6e7a54905040c15ddacf5ea33c13042fe7739e820cedc2096e4406651",
+      "source": "@lobehub/icons-static-svg 1.95.1 (MIT)"
+    },
+    "jina.svg": {
+      "url": "https://unpkg.com/@lobehub/icons-static-svg@1.95.1/icons/jina.svg",
+      "sha256": "dbb78d6217774ddde8c57a6f5c94a3294c59e99c4a1e6ec786e409648b9bdb84",
+      "source": "@lobehub/icons-static-svg 1.95.1 (MIT)"
+    },
+    "lmstudio.svg": {
+      "url": "https://unpkg.com/@lobehub/icons-static-svg@1.95.1/icons/lmstudio.svg",
+      "sha256": "4a575e8382b52ce742ac5d21d361a7d2a08cea7c12390ee1bbb755ef7d3cc25b",
+      "source": "@lobehub/icons-static-svg 1.95.1 (MIT)"
+    },
+    "minimax-color.svg": {
+      "url": "https://unpkg.com/@lobehub/icons-static-svg@1.95.1/icons/minimax-color.svg",
+      "sha256": "7f7187fa6d9b341ac5f22f6c5a970523afb439dc45566d64eb4f4b9b604d6b01",
+      "source": "@lobehub/icons-static-svg 1.95.1 (MIT)"
+    },
+    "mistral-color.svg": {
+      "url": "https://unpkg.com/@lobehub/icons-static-svg@1.95.1/icons/mistral-color.svg",
+      "sha256": "722f74b289d95486b43662fe24fa883b333701296f618406cd0ed502299170b6",
+      "source": "@lobehub/icons-static-svg 1.95.1 (MIT)"
+    },
+    "moonshot.svg": {
+      "url": "https://unpkg.com/@lobehub/icons-static-svg@1.95.1/icons/moonshot.svg",
+      "sha256": "435f41b74e6a87639b6bf860e9628f20cbe7d6229bece412d548f4cea3081852",
+      "source": "@lobehub/icons-static-svg 1.95.1 (MIT)"
+    },
+    "novita-color.svg": {
+      "url": "https://unpkg.com/@lobehub/icons-static-svg@1.95.1/icons/novita-color.svg",
+      "sha256": "e41321ff6a421b958c7f402f11ffcf44dbcef9c703c952736bcc92c0fd6624c4",
+      "source": "@lobehub/icons-static-svg 1.95.1 (MIT)"
+    },
+    "nvidia-color.svg": {
+      "url": "https://unpkg.com/@lobehub/icons-static-svg@1.95.1/icons/nvidia-color.svg",
+      "sha256": "8c941e4eb8b782eccaaea1240c059d20be33ab8eda28d7c9ed9b53ac802fe683",
+      "source": "@lobehub/icons-static-svg 1.95.1 (MIT)"
+    },
+    "ollama.svg": {
+      "url": "https://unpkg.com/@lobehub/icons-static-svg@1.95.1/icons/ollama.svg",
+      "sha256": "3a268218fb2e6e81fa31df70f70b51331625047794db81db21d35359428fae7a",
+      "source": "@lobehub/icons-static-svg 1.95.1 (MIT)"
+    },
+    "openai.svg": {
+      "url": "https://unpkg.com/@lobehub/icons-static-svg@1.95.1/icons/openai.svg",
+      "sha256": "a595df6b423920c67a7f8f73c063e4bfb72d415948097b6cac063a2366bb5186",
+      "source": "@lobehub/icons-static-svg 1.95.1 (MIT)"
+    },
+    "openrouter-color.svg": {
+      "url": "https://unpkg.com/@lobehub/icons-static-svg@1.95.1/icons/openrouter-color.svg",
+      "sha256": "17bede1b89166f824ee06753dc526a3f5e18b769706deaab09d04a3a98de1a78",
+      "source": "@lobehub/icons-static-svg 1.95.1 (MIT)"
+    },
+    "perplexity-color.svg": {
+      "url": "https://unpkg.com/@lobehub/icons-static-svg@1.95.1/icons/perplexity-color.svg",
+      "sha256": "8353f3ab20822f1a933224b0ea32cc39f0c32d5740f4af8c254b0f418e0a3a70",
+      "source": "@lobehub/icons-static-svg 1.95.1 (MIT)"
+    },
+    "qwen-color.svg": {
+      "url": "https://unpkg.com/@lobehub/icons-static-svg@1.95.1/icons/qwen-color.svg",
+      "sha256": "77f5768c66d08ce1d3d14e73373975c1bc0454be88c81523ddd0ffd7e2974029",
+      "source": "@lobehub/icons-static-svg 1.95.1 (MIT)"
+    },
+    "searxng.svg": {
+      "url": "https://unpkg.com/simple-icons@16.39.0/icons/searxng.svg",
+      "sha256": "2a98bc373090bd47bec1dd4cc884d1b27606e1f24ceba1905394565891e6ac1f",
+      "source": "simple-icons 16.39.0 (CC0-1.0)",
+      "derived": "Path data unmodified from simple-icons slug 'searxng'; brand fill color #3050FF injected at the svg element. Local derivative sha256 recorded; CC0-1.0 places no conditions on derivatives."
+    },
+    "siliconcloud-color.svg": {
+      "url": "https://unpkg.com/@lobehub/icons-static-svg@1.95.1/icons/siliconcloud-color.svg",
+      "sha256": "a02d8d7ccb81739fbc720e2e5daaf149013dd5088605dc2dce1b71df0784d424",
+      "source": "@lobehub/icons-static-svg 1.95.1 (MIT)"
+    },
+    "stepfun-color.svg": {
+      "url": "https://unpkg.com/@lobehub/icons-static-svg@1.95.1/icons/stepfun-color.svg",
+      "sha256": "f55afc0e6004c8854f76bd5bbcc0fce9fc0ed9316691d54fb02d088c24fab40d",
+      "source": "@lobehub/icons-static-svg 1.95.1 (MIT)"
+    },
+    "tavily-color.svg": {
+      "url": "https://unpkg.com/@lobehub/icons-static-svg@1.95.1/icons/tavily-color.svg",
+      "sha256": "2dec98b9ce5a9dd1edc52d4f8a4de7bbabe82f710dd224931f19c6bf5e3ccaff",
+      "source": "@lobehub/icons-static-svg 1.95.1 (MIT)"
+    },
+    "vllm-color.svg": {
+      "url": "https://unpkg.com/@lobehub/icons-static-svg@1.95.1/icons/vllm-color.svg",
+      "sha256": "3f837bad8d7f85d19e860a089639289ddd7492e67dc1ac7bd0f129f8f19b8ae6",
+      "source": "@lobehub/icons-static-svg 1.95.1 (MIT)"
+    },
+    "volcengine-color.svg": {
+      "url": "https://unpkg.com/@lobehub/icons-static-svg@1.95.1/icons/volcengine-color.svg",
+      "sha256": "84f9e2cd1da7e73dc6c9a0f2521745d39cae96c008752cdb1baf57a8c94393a1",
+      "source": "@lobehub/icons-static-svg 1.95.1 (MIT)"
+    },
+    "xiaomimimo.svg": {
+      "url": "https://unpkg.com/@lobehub/icons-static-svg@1.95.1/icons/xiaomimimo.svg",
+      "sha256": "b04ad7dad52af2212c4567daf0ee6856f2c4625c92c680a27f9880295d558b71",
+      "source": "@lobehub/icons-static-svg 1.95.1 (MIT)"
+    },
+    "zhipu-color.svg": {
+      "url": "https://unpkg.com/@lobehub/icons-static-svg@1.95.1/icons/zhipu-color.svg",
+      "sha256": "8174e65ff71647d5c705c920c953a82bd723d9e3e42887bdd4ffc9dfe51207a0",
+      "source": "@lobehub/icons-static-svg 1.95.1 (MIT)"
+    }
+  },
+  "chinese_names": {
+    "deepseek": "https://www.deepseek.com/",
+    "moonshot": "https://www.moonshot.cn/",
+    "aihubmix": "https://aihubmix.com/blog/zh-CN",
+    "siliconflow": "https://siliconflow.cn/",
+    "dashscope": "https://bailian.console.aliyun.com/",
+    "aliyun_iqs": "https://iqs.console.aliyun.com/",
+    "volcengine": "https://www.volcengine.com/",
+    "volcengine_speech": "https://www.volcengine.com/product/voice-tech",
+    "zhipu": "https://www.bigmodel.cn/",
+    "stepfun": "https://platform.stepfun.com/",
+    "xiaomi_mimo": "https://platform.xiaomimimo.com/",
+    "codebuddy": "https://www.codebuddy.cn/",
+    "qianfan": "https://cloud.baidu.com/product-s/qianfan_home",
+    "bocha": "https://bocha.cn/",
+    "doubao": "https://www.doubao.com/",
+    "minimax": "https://www1.hkexnews.hk/app/sehk/2025/107986/a128500/sehk25122100301_c.pdf"
+  },
+  "providers_without_verified_icons": {
+    "y_api": {
+      "checked_url": "https://api.y-api.bestvirtualgoods.com",
+      "reason": "Configured service root returns HTTP 404; no verified official brand asset found. Uses the generic provider icon."
+    },
+    "api_route": {
+      "reason": "No license-clean brand asset available; uses the generic provider icon."
+    },
+    "byteplus": {
+      "reason": "BytePlus is the international brand of the same Volcengine cloud platform; reuses volcengine-color.svg."
+    },
+    "byteplus_coding_plan": {
+      "reason": "BytePlus is the international brand of the same Volcengine cloud platform; reuses volcengine-color.svg."
+    },
+    "edenai": {
+      "reason": "No license-clean brand asset available; uses the generic provider icon."
+    },
+    "futureinfra": {
+      "reason": "No license-clean brand asset available; uses the generic provider icon."
+    },
+    "lemonade": {
+      "reason": "No license-clean brand asset available; uses the generic provider icon."
+    },
+    "llama_cpp": {
+      "reason": "llama.brand assets are CC-BY-NC-4.0; removed. Uses the generic provider icon."
+    },
+    "onomeo": {
+      "reason": "No license-clean brand asset available; uses the generic provider icon."
+    },
+    "opper": {
+      "reason": "No license-clean brand asset available; uses the generic provider icon."
+    },
+    "orcarouter": {
+      "reason": "No license-clean brand asset available; uses the generic provider icon."
+    },
+    "ovms": {
+      "reason": "No license-clean OpenVINO brand asset available; uses the generic provider icon."
+    },
+    "requesty": {
+      "reason": "No license-clean brand asset available; uses the generic provider icon."
+    },
+    "serper": {
+      "reason": "No license-clean brand asset available; uses the generic provider icon."
+    },
+    "serply": {
+      "reason": "No license-clean brand asset available; uses the generic provider icon."
+    },
+    "unifically": {
+      "reason": "No license-clean brand asset available; uses the generic provider icon."
+    }
+  }
+}

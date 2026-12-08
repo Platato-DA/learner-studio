@@ -1,0 +1,137 @@
+# Manual license rulings for scripts/generate_third_party_notices.py.
+#
+# Every entry is a deliberate, reviewed decision. The generator fails closed on
+# any closure package whose license is missing or unparseable and is not ruled
+# on here, so this file is the forcing function that keeps the notices honest.
+# Keys are lowercase `name@version`; `name@*` applies to every pinned version.
+
+# ---------------------------------------------------------------------------
+# npm: packages whose license metadata is absent from the lockfile AND the
+# npm registry. Reviewed 2026-11-30 by inspecting the distributed tarballs.
+# ---------------------------------------------------------------------------
+
+# macOS omits this platform-optional package from node_modules. Its original
+# LICENSE comes from the registry tarball named in web/package-lock.json.
+[npm_notice_files."@emnapi/runtime@1.8.1"]
+file = "npm/emnapi-runtime-1.8.1/LICENSE"
+integrity = "sha512-mehfKSMWjjNol8659Z8KxEMrdSJDDot5SXMq00dM8BN4o+CLNXQ0xH2V7EchNHV4RmbZLmmPdEaXZc5H2FXmDg=="
+sha256 = "2088f55c6731498410b20c95ebd345ed4a4a800bf74c0fba4d282fd2a021daaa"
+
+[npm."khroma@2.1.0"]
+license = "MIT"
+review = "No license metadata in registry or package.json, but the distributed tarball khroma-2.1.0.tgz contains a top-level `license` file with the MIT text (Copyright (c) 2019-present Fabio Spampinato, Andrew Maney). Ruled MIT on that evidence."
+
+[npm."format@0.2.2"]
+license = "MIT"
+review = "package.json declares licenses:[{type:'MIT',url:'http://sjs.mit-license.org'}] and Readme.md states MIT license, copyright 2010-2014 Sami Samhuri. Later upstream versions declare MIT in the registry. Ruled MIT on that evidence."
+
+[npm."buffers@0.1.1"]
+license = "MIT"
+review = "No license metadata anywhere: not in the tarball, not in package.json, not in the upstream repository (substack/node-buffers, 2011). The author's sibling packages in the same dependency family and era (chainsaw, traverse) are MIT/X11. Ruled MIT/X11 by analogy with the review status recorded here; residual risk is negligible (a 40-line buffer utility statically bundled into client chunks). REVIEW-STATUS: no explicit upstream license."
+
+# ---------------------------------------------------------------------------
+# npm: dual-licensed packages — record the elected branch explicitly.
+# ---------------------------------------------------------------------------
+
+[npm."jszip@3.10.1"]
+license = "MIT"
+election = "Upstream license is (MIT OR GPL-3.0-or-later). This distribution elects the MIT branch; the GPL-3.0-or-later option is NOT used."
+
+[npm."dompurify@3.4.0"]
+license = "Apache-2.0"
+election = "Upstream license is (MPL-2.0 OR Apache-2.0). This distribution elects the Apache-2.0 branch; the MPL-2.0 option is NOT used."
+
+[npm."rgbcolor@1.0.1"]
+license = "MIT"
+election = "Upstream license string is 'MIT OR SEE LICENSE IN FEEL-FREE.md'. The tarball carries LICENSE.md with the verbatim MIT text (Copyright (c) 2016 Stoyan Stefanov) and FEEL-FREE.md with an informal permission note ('Feel free to use the code for your own color picker tool or whatever you feel like.'). This distribution elects the MIT branch."
+
+# ---------------------------------------------------------------------------
+# npm: Next.js vendored compiled dependencies whose package.json metadata was
+# stripped by Next.js upstream itself. Reviewed 2026-11-30 against the npm
+# registry and distributed tarballs.
+# ---------------------------------------------------------------------------
+
+[next-compiled."busboy"]
+license = "MIT"
+review = "npm registry busboy declares licenses:[{type:'MIT'}]; author Brian White (mscdex)."
+
+[next-compiled."constants-browserify"]
+license = "MIT"
+review = "npm registry constants-browserify@1.0.0 declares license 'MIT'."
+
+[next-compiled."querystring-es3"]
+license = "MIT"
+review = "npm registry querystring-es3 declares licenses:[{type:'MIT'}]; author Irakli Gozalishvili."
+
+[next-compiled."ignore-loader"]
+license = "MIT"
+review = "No license metadata in registry or package.json, but the distributed tarball ignore-loader-0.1.2.tgz contains a top-level LICENSE file with the MIT text. Ruled MIT on that evidence."
+
+[next-compiled."babel-packages"]
+license = "MIT"
+review = "Not an upstream npm package: this is Next.js's own compiled bundle of @babel/* packages, which are MIT-licensed. Ruled MIT as the aggregate of its parts."
+
+# ---------------------------------------------------------------------------
+# npm: sharp/libvips. Present in the production closure as optional platform
+# packages of Next.js, but excluded from the wheel by
+# scripts/prepare_web_package.py (images.unoptimized). Never shipped.
+# ---------------------------------------------------------------------------
+
+[npm-excluded."sharp"]
+reason = "Optional image optimizer of Next.js; excluded from the wheel by scripts/prepare_web_package.py (_exclude_disabled_image_worker) and enforced by images.unoptimized=true. Not redistributed."
+
+# ---------------------------------------------------------------------------
+# python: license metadata absent or non-SPDX upstream, normalized here.
+# ---------------------------------------------------------------------------
+
+[python."pymupdf@1.26.7"]
+license = "AGPL-3.0-only OR LicenseRef-Artifex-Commercial"
+accept_copyleft = "Route 2 decision: PyMuPDF is deliberately kept. It is dual-licensed GNU Affero GPL v3 / Artifex commercial. Because this distribution does not hold an Artifex commercial license, the AGPL branch applies and the outbound application is licensed AGPL-3.0-only accordingly. See the PyMuPDF section of the notices."
+
+[python."pyte@0.8.2"]
+license = "LGPL-3.0-only"
+accept_copyleft = "Pure-Python LGPL-3.0 library distributed unmodified as its own wheel; the application merely imports it (no derivative work, no static linking). The wheel is the preferred form of modification for a pure-Python package, so LGPL-3.0 sections 4-5 are satisfied by unmodified redistribution with this attribution and the license text in the appendix."
+
+[python."python-dateutil@2.9.0.post0"]
+license = "Apache-2.0 OR BSD-3-Clause"
+review = "Upstream declares 'Dual License' with Apache Software License and BSD License classifiers; contributions after 2017-12-01 are Apache-2.0, the original codebase is BSD-3-Clause. Either branch may be used."
+
+[python."qrcode@8.2"]
+license = "BSD-3-Clause"
+review = "Classifiers list BSD License alongside a stray 'Other/Proprietary License'; the actual license text distributed with qrcode is BSD-3-Clause. Ruled BSD-3-Clause."
+
+[python."uvloop@0.23.0"]
+license = "MIT OR Apache-2.0"
+review = "Upstream legacy string 'MIT License' with both MIT and Apache classifiers; uvloop is dual-licensed MIT OR Apache-2.0. Either branch may be used."
+
+[python."dirtyjson@1.0.8"]
+license = "MIT"
+review = "Classifiers list both Academic Free License and MIT License; the upstream LICENSE file is MIT. Ruled MIT."
+
+[python."pypdfium2@5.14.0"]
+license = "BSD-3-Clause OR Apache-2.0"
+review = "Upstream legacy string 'BSD-3-Clause, Apache-2.0, dependency licenses': pypdfium2's own code is BSD-3-Clause OR Apache-2.0 at the recipient's choice; the bundled PDFium library is BSD-3-Clause. Either branch may be used for the binding code."
+
+[python."pystemmer@2.2.0.3"]
+license = "MIT OR BSD-3-Clause"
+review = "Upstream legacy string 'MIT, BSD' with both classifiers: the Python bindings are MIT/BSD dual-licensed; the bundled libstemmer is BSD-3-Clause."
+
+[python."tqdm@4.70.1"]
+license = "MPL-2.0 AND MIT"
+review = "Upstream legacy string is exactly 'MPL-2.0 AND MIT' (the project is MPL-2.0 overall with some MIT-licensed utilities)."
+
+[python."aiohappyeyeballs@2.7.1"]
+license = "Python-2.0"
+review = "Upstream legacy string 'PSF-2.0' with Python Software Foundation License classifier; SPDX identifier Python-2.0."
+
+[python."defusedxml@0.7.1"]
+license = "Python-2.0"
+review = "Upstream legacy string 'PSFL' with Python Software Foundation License classifier; SPDX identifier Python-2.0."
+
+[python."tiktoken@0.14.0"]
+license = "MIT"
+review = "Upstream embeds the complete MIT license text in the legacy license field instead of declaring a license expression; the text is verbatim MIT (Copyright (c) 2022 OpenAI, Shantanu Jain). Ruled MIT."
+
+[python."mypy-extensions@1.1.0"]
+license = "MIT"
+review = "No license metadata in the PyPI release, but the upstream repository LICENSE file (python/mypy_extensions) states the MIT license. Ruled MIT on that evidence."

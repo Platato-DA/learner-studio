@@ -1,0 +1,10 @@
+# ============================================
+# DeepTutor PageIndex Retrieval — Addon
+# ============================================
+# Mirrors pyproject.toml `[project.optional-dependencies].rag-pageindex`.
+# Keep in sync with pyproject.toml when adding/updating dependencies.
+#
+# Preferred install (from a source clone): pip install -e ".[rag-pageindex]"
+# Use this file for Docker/CI when pyproject.toml/source code aren't yet available.
+
+pageindex>=0.2.10,<0.3.0

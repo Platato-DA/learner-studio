@@ -1,0 +1,66 @@
+# Changelog / 更新日志
+
+## 0.9.0b1 · Beta candidate / Beta 候选
+
+The project and package use their working Beta name (`learner-studio`, `0.9.0b1`) for this candidate. The external candidate attachment `RELEASE-COORDINATES.md` identifies the exact build and its asset SHA-256 checksums.
+
+### Course materials and public builds
+
+- Add several course files at once, see which files need attention and retry an individual upload. An original note photo stays on the device until you agree to send it to the configured vision model for transcription.
+- Public build checks verify the compiled pages for courses, chat, tasks, practice, the reading desk and settings. The packaged Python modules are compared byte for byte with the corresponding release source.
+
+### Writing workbench, desktop shell and appearance
+
+- **Structured paper/report writing workbench:** Six stages with three human gates and direction lock; personal writing-style restoration and de-templated polishing; a transparent three-state first-hand-verification ledger; local review and targeted revision constrained to the original excerpt length; real-font layout measurement for page count and short tail lines; standards-compliant Word/PDF export.
+- **Offline desktop shell:** Apple Silicon macOS and Windows x64 packages bundle Python 3.12, Node.js 22.23.1, the backend and the web interface, so students do not need a source checkout or package manager.
+- **Built-in one-click in-place updater:** Signed desktop builds verify Ed25519-signed update packages and versions, do not offer downgrades, support ordered multi-endpoint failover, stop local services before overwriting the same installation and restarting, preserve the separate study-data home, and avoid duplicate apps.
+- **Four consistent appearances and instant preferences:** Default, Cream, Dark and Glass span app surfaces and the desktop native titlebar; appearance, language and code-block preferences apply immediately.
+
+### Identity, license and upload boundaries
+
+- **Learner Studio identity:** User-facing surfaces (CLI help, startup banner, web settings About section, package metadata) now present the product as Learner Studio. Learner Studio is licensed **AGPL-3.0-only**; it is built on upstream DeepTutor v1.6.15, which remains Apache-2.0, and the CLI help, `--help` output and Settings → About state both facts. The `deeptutor` command remains as a compatibility alias.
+- **25 MiB upload boundary with actionable guidance:** Course-material uploads are limited to **25 MiB (26,214,400 bytes) per file**. The web app checks size, type and empty files *before* transmitting anything, and oversize files are refused with actionable next steps (split by chapter, compress keeping the text layer, or use a smaller text version) in both English and Chinese — never a retry-only dead end, never raw backend debug strings. The server enforces the same boundary independently and returns machine-readable rejection codes.
+- **Platform support boundary:** The terminal installer supports only Apple Silicon macOS. Desktop offline packages are provided for Apple Silicon macOS and Windows x64. macOS offline installation and in-place upgrade have passed real-machine acceptance; Windows x64 support evidence is bounded by the first public `windows-latest` CI validation and is not a Windows real-machine acceptance claim. Linux is not a supported end-user target in this beta.
+
+### Courses, tasks and review
+
+- The four navigation entries are **Today's learning**, **Courses**, **Tasks** and **More**. Start from the canvas, organize materials inside a course, then open your tasks or review calendar. Saved course-library links still open the matching course.
+- **Study desk workflow:** Import PDF, PPTX, DOCX, Markdown or plain-text originals directly into course or standalone topic libraries; toggle active sources (including opt-in linked notebooks and read web sources); open clickable page/slide/excerpt source cards with surrounding context and download link; save cited answers to library notes (retained across restarts); generate source-scoped quizzes and mind maps; and open library-scoped learning paths.
+- Open a source card below a course answer to see the original passage. A shortened reference works when it matches a passage selected for that question. Exact references take priority.
+- When only part of an answer can be verified, the answer shows the supported passages. If a number conflicts with the source or the materials do not cover the question, the answer explains the gap. Calculated probabilities also need source evidence that connects the event to its conditions.
+- You can open a citation while an answer is still arriving. The source stays open and keeps keyboard focus when the answer finishes. Press `Escape` to return to the button that opened it.
+- Clear the pending-confirmation filter in Tasks to see all tasks again. Links between Tasks and the Study desk keep your workspace, and the cross-course schedule lists work due in that workspace.
+- To follow up on a note, quiz or mind map, create a task in **Tasks**. A direct shortcut is planned for a later release.
+
+### Model setup, installation and data
+
+- **Custom OpenAI-compatible endpoints in Setup:** `/studio/setup` supports entering, testing and saving custom OpenAI-compatible endpoints using three fields (**Base URL**, **API key**, **Model ID**) directly inside the streamlined wizard, restores sample-space navigation, and automatically sends a stable `x-opencode-session` header for OpenCode Go endpoints.
+- **Chat-only Study desk default:** Installed Learner Studio wheels default `DEEPTUTOR_SELECTED_READING=1` (while respecting explicit environment overrides), enabling course and topic libraries to import, retrieve and cite originals with a chat model alone. Legacy semantic knowledge bases still require an embedding model if enabled explicitly.
+- **Local-first defaults:** Isolated data directory separate from upstream DeepTutor, local-only bind by default, local usage/cost estimator, learning data backup/restore and deletion controls, and `0600` credential file protection.
+
+### Installation and diagnostics
+
+- Use `learner-studio status` to check a local launcher and `learner-studio doctor --home <folder>` to inspect a separate study folder. The installer includes the verified uv executable for optional dependencies.
+
+- Use the offline desktop package as the primary student installation path; see the [desktop installation guide](docs-for-user/INSTALL-DESKTOP.md). The advanced Terminal installer supports only Apple Silicon macOS, verifies the wheel and dependency lock before installation, and offers PyPI or the Tsinghua HTTPS mirror. [macOS installation guide](docs-for-user/INSTALL-MACOS.md)
+- Find this build's Corresponding Source under **Settings → About** or use the installed CLI's `learner-studio source`.
+
+---
+
+### 中文摘要
+
+- 在课程内可一次添加多份文件，查看失败文件并单独重试。识别手写照片前会询问是否把原图发给已配置的视觉模型。
+- 打包时核对课程、对话、任务、练习、阅读和设置页面的编译文件，并逐一比对 wheel 内 Python 模块与本版对应源码。
+
+- **结构化论文/报告写作工作台**：6 个阶段、3 道人工门禁与方向锁定；个人文风还原和去模板化润色；一手核验三态透明台账；本地审查与按等长约束进行的定点修改；真实字体排版测量页数和短尾行；导出符合规范的 Word/PDF。
+- **离线桌面壳**：Apple Silicon macOS 与 Windows x64 包内置 Python 3.12、Node.js 22.23.1、后端和网页界面，学生无需源码仓或包管理器。
+- **内置一键原地更新器**：签名桌面版验证 Ed25519 签名更新包与版本，不提供降级，支持按顺序多端点故障切换；覆盖同一安装位置并重启前会停止本地服务，保留独立学习数据目录，不生成重复应用。
+- **四套全应用外观与即时偏好**：默认、奶油、深色、琉璃（Default/Cream/Dark/Glass）覆盖应用表面和桌面原生标题栏；外观、语言和代码块偏好即时生效。
+
+- **本机诊断**：`learner-studio status` 显示启动状态，`learner-studio doctor --home <目录>` 检查指定学习目录。终端安装器自带已验证的 uv，可用于安装可选组件。
+
+- **学习入口**：从「今日学习」画布进入学习，在「课程」整理课件、打开原文，在「任务」查看安排，从「更多」进入日历与复习。已保存的课程资料库链接会打开相应课程。
+- 从回答下方的出处卡可以核对原文。简写的引文只有能匹配本次所选资料中的段落时才会显示。部分内容有依据时，回答保留能核实的段落。数字与原文不符、资料未涵盖问题，或推算概率所需的条件无法核实时，回答会说明缺少哪些依据。
+- 回答生成期间也可以打开出处卡。回答结束时原文弹窗仍保留键盘焦点，按 `Escape` 可回到打开它的按钮。
+- **模型与安装边界**：精简启动向导并原生支持填三字段（接口地址、API 密钥、模型 ID）接入自定义 OpenAI 兼容端点（含 OpenCode Go 稳定会话头兼容）与无模型路径；安装版 wheel（SHA-256 见候选坐标附件）默认启用原文阅读模式（无需 Embedding 模型）。终端安装器仅支持 Apple Silicon macOS；桌面离线包提供 Apple Silicon macOS 与 Windows x64。macOS 离线安装与原地升级已通过实机验收；Windows x64 支持证据以首次公开仓 `windows-latest` CI 验证为边界，不是 Windows 实机验收。本 Beta 不把 Linux 作为终端用户目标。
+- **安装与对应源码**：学生优先按[桌面安装指南](docs-for-user/INSTALL-DESKTOP.md)使用离线包；高级用户可按 [macOS 安装指南](docs-for-user/INSTALL-MACOS.md#macos-安装指南) 使用终端安装。使用 `.sha256` 与候选坐标附件核对制品。可在「设置 → 关于」下载与运行版本对应的源码。

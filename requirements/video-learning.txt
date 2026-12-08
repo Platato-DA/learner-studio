@@ -1,0 +1,9 @@
+# Modified for Learner Studio (upstream DeepTutor v1.6.15); see NOTICE and MODIFICATIONS.md.
+# ============================================
+# DeepTutor Video Learning — Addon
+# ============================================
+# Mirrors pyproject.toml `[project.optional-dependencies].video-learning`.
+# Keep in sync with pyproject.toml when adding/updating dependencies.
+#
+# Optional public-caption adapter. Playback itself uses the YouTube IFrame API.
+youtube-transcript-api>=1.2.0,<2.0.0

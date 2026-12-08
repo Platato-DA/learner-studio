@@ -1,0 +1,76 @@
+{
+  "notes": [],
+  "exercises": [],
+  "attempts": [
+    {
+      "id": "1235dad0-f445-4d64-a94b-1a0526723618",
+      "exercise_id": "148affd5-af9c-4e7b-a12c-8ac853e1476c",
+      "revision": 1,
+      "topic": "",
+      "question": "Compare my two saved original links",
+      "rating": "good",
+      "created_at": 1793413843.193672,
+      "due_at": 1793673043.193672,
+      "source": "self_assessment",
+      "tags": [],
+      "related_notes": [],
+      "related_attempts": [],
+      "sources": [
+        {
+          "kind": "local_original",
+          "kb_ref": "account:kb:synthetic-originals",
+          "document_key": "current.md",
+          "source_digest": "2816ba320e345f93f87026f32499b089ab46ec6a64f24f7a9d1e3dac05fa84d2",
+          "origin_account": "fa88b5a91be3efa4674025359a0f63d56dd06ddbcc7d786aafd1f80cc24397f4"
+        },
+        {
+          "kind": "local_original",
+          "kb_ref": "account:kb:synthetic-originals",
+          "document_key": "changed.txt",
+          "source_digest": "ebc0d140d4fb0e2a74ddd3b899f6bc482ec571d8beb78e108b5ef2c7b23df93a",
+          "origin_account": "fa88b5a91be3efa4674025359a0f63d56dd06ddbcc7d786aafd1f80cc24397f4"
+        }
+      ]
+    }
+  ],
+  "sources": [
+    {
+      "source_ref": {
+        "kind": "local_original",
+        "kb_ref": "account:kb:synthetic-originals",
+        "document_key": "current.md",
+        "source_digest": "2816ba320e345f93f87026f32499b089ab46ec6a64f24f7a9d1e3dac05fa84d2",
+        "origin_account": "fa88b5a91be3efa4674025359a0f63d56dd06ddbcc7d786aafd1f80cc24397f4"
+      },
+      "title": "current.md",
+      "url": "/api/knowledge-bases/account%3Akb%3Asynthetic-originals/files/current.md?source_digest=2816ba320e345f93f87026f32499b089ab46ec6a64f24f7a9d1e3dac05fa84d2",
+      "available": true
+    },
+    {
+      "source_ref": {
+        "kind": "local_original",
+        "kb_ref": "account:kb:synthetic-originals",
+        "document_key": "changed.txt",
+        "source_digest": "ebc0d140d4fb0e2a74ddd3b899f6bc482ec571d8beb78e108b5ef2c7b23df93a",
+        "origin_account": "fa88b5a91be3efa4674025359a0f63d56dd06ddbcc7d786aafd1f80cc24397f4"
+      },
+      "available": false,
+      "error": "The original has changed. The saved reference was retained; select the new version explicitly."
+    }
+  ],
+  "complete": false,
+  "errors": [
+    {
+      "kind": "source",
+      "code": "unavailable",
+      "source_ref": {
+        "kind": "local_original",
+        "kb_ref": "account:kb:synthetic-originals",
+        "document_key": "changed.txt",
+        "source_digest": "ebc0d140d4fb0e2a74ddd3b899f6bc482ec571d8beb78e108b5ef2c7b23df93a",
+        "origin_account": "fa88b5a91be3efa4674025359a0f63d56dd06ddbcc7d786aafd1f80cc24397f4"
+      },
+      "message": "The original has changed. The saved reference was retained; select the new version explicitly."
+    }
+  ]
+}

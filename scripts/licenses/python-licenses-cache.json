@@ -1,0 +1,1906 @@
+{
+  "generated_by": "scripts/generate_third_party_notices.py --refresh-python-cache",
+  "source": "PyPI JSON API per pinned version",
+  "packages": {
+    "aiohappyeyeballs@2.7.1": {
+      "name": "aiohappyeyeballs",
+      "version": "2.7.1",
+      "license_expression": null,
+      "license_legacy": "PSF-2.0",
+      "license_classifiers": [
+        "License :: OSI Approved :: Python Software Foundation License"
+      ],
+      "home_page": "https://pypi.org/project/aiohappyeyeballs/"
+    },
+    "aiohttp@3.14.5": {
+      "name": "aiohttp",
+      "version": "3.14.5",
+      "license_expression": "Apache-2.0 AND MIT",
+      "license_legacy": null,
+      "license_classifiers": [],
+      "home_page": "https://pypi.org/project/aiohttp/"
+    },
+    "aiosignal@1.4.0": {
+      "name": "aiosignal",
+      "version": "1.4.0",
+      "license_expression": null,
+      "license_legacy": "Apache 2.0",
+      "license_classifiers": [
+        "License :: OSI Approved :: Apache Software License"
+      ],
+      "home_page": "https://github.com/aio-libs/aiosignal"
+    },
+    "aiosqlite@0.22.1": {
+      "name": "aiosqlite",
+      "version": "0.22.1",
+      "license_expression": null,
+      "license_legacy": null,
+      "license_classifiers": [
+        "License :: OSI Approved :: MIT License"
+      ],
+      "home_page": "https://pypi.org/project/aiosqlite/"
+    },
+    "annotated-doc@0.0.5": {
+      "name": "annotated-doc",
+      "version": "0.0.5",
+      "license_expression": "MIT",
+      "license_legacy": null,
+      "license_classifiers": [],
+      "home_page": "https://pypi.org/project/annotated-doc/"
+    },
+    "annotated-doc@0.0.7": {
+      "name": "annotated-doc",
+      "version": "0.0.7",
+      "license_expression": "MIT",
+      "license_legacy": null,
+      "license_classifiers": [],
+      "home_page": "https://pypi.org/project/annotated-doc/"
+    },
+    "annotated-types@0.8.0": {
+      "name": "annotated-types",
+      "version": "0.8.0",
+      "license_expression": "MIT",
+      "license_legacy": null,
+      "license_classifiers": [
+        "License :: OSI Approved :: MIT License"
+      ],
+      "home_page": "https://pypi.org/project/annotated-types/"
+    },
+    "anthropic@2.14.0": {
+      "name": "anthropic",
+      "version": "2.14.0",
+      "license_expression": null,
+      "license_legacy": "Apache-2.0",
+      "license_classifiers": [
+        "License :: OSI Approved :: Apache Software License"
+      ],
+      "home_page": "https://pypi.org/project/anthropic/"
+    },
+    "anthropic@2.3.0": {
+      "name": "anthropic",
+      "version": "2.3.0",
+      "license_expression": null,
+      "license_legacy": "Apache-2.0",
+      "license_classifiers": [
+        "License :: OSI Approved :: Apache Software License"
+      ],
+      "home_page": "https://pypi.org/project/anthropic/"
+    },
+    "anyio@4.15.1": {
+      "name": "anyio",
+      "version": "4.15.1",
+      "license_expression": "MIT",
+      "license_legacy": null,
+      "license_classifiers": [],
+      "home_page": "https://pypi.org/project/anyio/"
+    },
+    "anyio@4.16.0": {
+      "name": "anyio",
+      "version": "4.16.0",
+      "license_expression": "MIT",
+      "license_legacy": null,
+      "license_classifiers": [],
+      "home_page": "https://pypi.org/project/anyio/"
+    },
+    "arxiv@4.0.2": {
+      "name": "arxiv",
+      "version": "4.0.2",
+      "license_expression": "MIT",
+      "license_legacy": null,
+      "license_classifiers": [
+        "License :: OSI Approved :: MIT License"
+      ],
+      "home_page": "https://pypi.org/project/arxiv/"
+    },
+    "arxiv@4.1.0": {
+      "name": "arxiv",
+      "version": "4.1.0",
+      "license_expression": "MIT",
+      "license_legacy": null,
+      "license_classifiers": [
+        "License :: OSI Approved :: MIT License"
+      ],
+      "home_page": "https://pypi.org/project/arxiv/"
+    },
+    "attrs@26.1.0": {
+      "name": "attrs",
+      "version": "26.1.0",
+      "license_expression": "MIT",
+      "license_legacy": null,
+      "license_classifiers": [],
+      "home_page": "https://pypi.org/project/attrs/"
+    },
+    "banks@2.5.1": {
+      "name": "banks",
+      "version": "2.5.1",
+      "license_expression": "MIT",
+      "license_legacy": null,
+      "license_classifiers": [],
+      "home_page": "https://pypi.org/project/banks/"
+    },
+    "bcrypt@5.0.0": {
+      "name": "bcrypt",
+      "version": "5.0.0",
+      "license_expression": null,
+      "license_legacy": "Apache-2.0",
+      "license_classifiers": [
+        "License :: OSI Approved :: Apache Software License"
+      ],
+      "home_page": "https://pypi.org/project/bcrypt/"
+    },
+    "bm25s@0.3.15": {
+      "name": "bm25s",
+      "version": "0.3.15",
+      "license_expression": null,
+      "license_legacy": null,
+      "license_classifiers": [
+        "License :: OSI Approved :: MIT License"
+      ],
+      "home_page": "https://github.com/xhluca/bm25s"
+    },
+    "boto3@1.43.120": {
+      "name": "boto3",
+      "version": "1.43.120",
+      "license_expression": null,
+      "license_legacy": "Apache-2.0",
+      "license_classifiers": [],
+      "home_page": "https://github.com/boto/boto3"
+    },
+    "botocore@1.43.120": {
+      "name": "botocore",
+      "version": "1.43.120",
+      "license_expression": null,
+      "license_legacy": "Apache-2.0",
+      "license_classifiers": [],
+      "home_page": "https://github.com/boto/botocore"
+    },
+    "certifi@2026.10.23": {
+      "name": "certifi",
+      "version": "2026.10.23",
+      "license_expression": null,
+      "license_legacy": "MPL-2.0",
+      "license_classifiers": [
+        "License :: OSI Approved :: Mozilla Public License 2.0 (MPL 2.0)"
+      ],
+      "home_page": "https://github.com/certifi/python-certifi"
+    },
+    "certifi@2026.11.20": {
+      "name": "certifi",
+      "version": "2026.11.20",
+      "license_expression": null,
+      "license_legacy": "MPL-2.0",
+      "license_classifiers": [
+        "License :: OSI Approved :: Mozilla Public License 2.0 (MPL 2.0)"
+      ],
+      "home_page": "https://github.com/certifi/python-certifi"
+    },
+    "cffi@2.1.1": {
+      "name": "cffi",
+      "version": "2.1.1",
+      "license_expression": "MIT-0",
+      "license_legacy": null,
+      "license_classifiers": [],
+      "home_page": "https://pypi.org/project/cffi/"
+    },
+    "charset-normalizer@3.5.2": {
+      "name": "charset-normalizer",
+      "version": "3.5.2",
+      "license_expression": null,
+      "license_legacy": "MIT",
+      "license_classifiers": [],
+      "home_page": "https://pypi.org/project/charset-normalizer/"
+    },
+    "charset-normalizer@3.5.3": {
+      "name": "charset-normalizer",
+      "version": "3.5.3",
+      "license_expression": null,
+      "license_legacy": "MIT",
+      "license_classifiers": [],
+      "home_page": "https://pypi.org/project/charset-normalizer/"
+    },
+    "click@8.5.0": {
+      "name": "click",
+      "version": "8.5.0",
+      "license_expression": "BSD-3-Clause",
+      "license_legacy": null,
+      "license_classifiers": [],
+      "home_page": "https://pypi.org/project/click/"
+    },
+    "click@8.5.1": {
+      "name": "click",
+      "version": "8.5.1",
+      "license_expression": "BSD-3-Clause",
+      "license_legacy": null,
+      "license_classifiers": [],
+      "home_page": "https://pypi.org/project/click/"
+    },
+    "cloudpickle@3.1.2": {
+      "name": "cloudpickle",
+      "version": "3.1.2",
+      "license_expression": null,
+      "license_legacy": "BSD-3-Clause",
+      "license_classifiers": [
+        "License :: OSI Approved :: BSD License"
+      ],
+      "home_page": "https://github.com/cloudpipe/cloudpickle"
+    },
+    "colorama@0.4.6": {
+      "name": "colorama",
+      "version": "0.4.6",
+      "license_expression": null,
+      "license_legacy": null,
+      "license_classifiers": [
+        "License :: OSI Approved :: BSD License"
+      ],
+      "home_page": "https://pypi.org/project/colorama/"
+    },
+    "croniter@6.2.4": {
+      "name": "croniter",
+      "version": "6.2.4",
+      "license_expression": "MIT",
+      "license_legacy": null,
+      "license_classifiers": [
+        "License :: OSI Approved :: MIT License"
+      ],
+      "home_page": "https://pypi.org/project/croniter/"
+    },
+    "cryptography@50.0.2": {
+      "name": "cryptography",
+      "version": "50.0.2",
+      "license_expression": "Apache-2.0 OR BSD-3-Clause",
+      "license_legacy": null,
+      "license_classifiers": [],
+      "home_page": "https://pypi.org/project/cryptography/"
+    },
+    "dashscope@2.0.2": {
+      "name": "dashscope",
+      "version": "2.0.2",
+      "license_expression": null,
+      "license_legacy": "Apache 2.0",
+      "license_classifiers": [
+        "License :: OSI Approved :: Apache Software License"
+      ],
+      "home_page": "https://dashscope.aliyun.com/"
+    },
+    "dashscope@2.1.2": {
+      "name": "dashscope",
+      "version": "2.1.2",
+      "license_expression": null,
+      "license_legacy": "Apache 2.0",
+      "license_classifiers": [
+        "License :: OSI Approved :: Apache Software License"
+      ],
+      "home_page": "https://dashscope.aliyun.com/"
+    },
+    "dataclasses-json@0.6.7": {
+      "name": "dataclasses-json",
+      "version": "0.6.7",
+      "license_expression": null,
+      "license_legacy": "MIT",
+      "license_classifiers": [
+        "License :: OSI Approved :: MIT License"
+      ],
+      "home_page": "https://github.com/lidatong/dataclasses-json"
+    },
+    "ddgs@9.16.1": {
+      "name": "ddgs",
+      "version": "9.16.1",
+      "license_expression": "MIT",
+      "license_legacy": null,
+      "license_classifiers": [],
+      "home_page": "https://pypi.org/project/ddgs/"
+    },
+    "defusedxml@0.7.1": {
+      "name": "defusedxml",
+      "version": "0.7.1",
+      "license_expression": null,
+      "license_legacy": "PSFL",
+      "license_classifiers": [
+        "License :: OSI Approved :: Python Software Foundation License"
+      ],
+      "home_page": "https://github.com/tiran/defusedxml"
+    },
+    "deprecated@3.0.0": {
+      "name": "deprecated",
+      "version": "3.0.0",
+      "license_expression": "MIT",
+      "license_legacy": null,
+      "license_classifiers": [],
+      "home_page": "https://pypi.org/project/Deprecated/"
+    },
+    "dirtyjson@1.0.8": {
+      "name": "dirtyjson",
+      "version": "1.0.8",
+      "license_expression": null,
+      "license_legacy": "MIT License",
+      "license_classifiers": [
+        "License :: OSI Approved :: Academic Free License (AFL)",
+        "License :: OSI Approved :: MIT License"
+      ],
+      "home_page": "https://github.com/codecobblers/dirtyjson"
+    },
+    "distro@1.9.0": {
+      "name": "distro",
+      "version": "1.9.0",
+      "license_expression": null,
+      "license_legacy": "Apache License, Version 2.0",
+      "license_classifiers": [
+        "License :: OSI Approved :: Apache Software License"
+      ],
+      "home_page": "https://github.com/python-distro/distro"
+    },
+    "docstring-parser@0.18.0": {
+      "name": "docstring-parser",
+      "version": "0.18.0",
+      "license_expression": null,
+      "license_legacy": "MIT",
+      "license_classifiers": [
+        "License :: OSI Approved :: MIT License"
+      ],
+      "home_page": "https://pypi.org/project/docstring-parser/"
+    },
+    "ecdsa@0.19.2": {
+      "name": "ecdsa",
+      "version": "0.19.2",
+      "license_expression": null,
+      "license_legacy": "MIT",
+      "license_classifiers": [],
+      "home_page": "http://github.com/tlsfuzzer/python-ecdsa"
+    },
+    "et-xmlfile@2.0.0": {
+      "name": "et-xmlfile",
+      "version": "2.0.0",
+      "license_expression": null,
+      "license_legacy": "MIT",
+      "license_classifiers": [
+        "License :: OSI Approved :: MIT License"
+      ],
+      "home_page": "https://foss.heptapod.net/openpyxl/et_xmlfile"
+    },
+    "faiss-cpu@1.15.1": {
+      "name": "faiss-cpu",
+      "version": "1.15.1",
+      "license_expression": "MIT",
+      "license_legacy": null,
+      "license_classifiers": [],
+      "home_page": "https://pypi.org/project/faiss-cpu/"
+    },
+    "fastapi@0.162.0": {
+      "name": "fastapi",
+      "version": "0.162.0",
+      "license_expression": "MIT",
+      "license_legacy": null,
+      "license_classifiers": [],
+      "home_page": "https://pypi.org/project/fastapi/"
+    },
+    "fastapi@0.165.0": {
+      "name": "fastapi",
+      "version": "0.165.0",
+      "license_expression": "MIT",
+      "license_legacy": null,
+      "license_classifiers": [],
+      "home_page": "https://pypi.org/project/fastapi/"
+    },
+    "fastuuid@0.14.0": {
+      "name": "fastuuid",
+      "version": "0.14.0",
+      "license_expression": null,
+      "license_legacy": null,
+      "license_classifiers": [
+        "License :: OSI Approved :: BSD License"
+      ],
+      "home_page": "https://pypi.org/project/fastuuid/"
+    },
+    "filelock@3.32.7": {
+      "name": "filelock",
+      "version": "3.32.7",
+      "license_expression": "MIT",
+      "license_legacy": null,
+      "license_classifiers": [
+        "License :: OSI Approved :: MIT License"
+      ],
+      "home_page": "https://pypi.org/project/filelock/"
+    },
+    "filetype@1.2.0": {
+      "name": "filetype",
+      "version": "1.2.0",
+      "license_expression": null,
+      "license_legacy": "MIT",
+      "license_classifiers": [
+        "License :: OSI Approved :: MIT License"
+      ],
+      "home_page": "https://github.com/h2non/filetype.py"
+    },
+    "frozenlist@1.8.0": {
+      "name": "frozenlist",
+      "version": "1.8.0",
+      "license_expression": null,
+      "license_legacy": "Apache-2.0",
+      "license_classifiers": [],
+      "home_page": "https://github.com/aio-libs/frozenlist"
+    },
+    "fsspec@2026.9.0": {
+      "name": "fsspec",
+      "version": "2026.9.0",
+      "license_expression": "BSD-3-Clause",
+      "license_legacy": null,
+      "license_classifiers": [],
+      "home_page": "https://pypi.org/project/fsspec/"
+    },
+    "greenlet@3.5.6": {
+      "name": "greenlet",
+      "version": "3.5.6",
+      "license_expression": "MIT AND PSF-2.0",
+      "license_legacy": null,
+      "license_classifiers": [],
+      "home_page": "https://pypi.org/project/greenlet/"
+    },
+    "griffe@2.4.1": {
+      "name": "griffe",
+      "version": "2.4.1",
+      "license_expression": "ISC",
+      "license_legacy": null,
+      "license_classifiers": [],
+      "home_page": "https://pypi.org/project/griffe/"
+    },
+    "griffecli@2.4.1": {
+      "name": "griffecli",
+      "version": "2.4.1",
+      "license_expression": "ISC",
+      "license_legacy": null,
+      "license_classifiers": [],
+      "home_page": "https://pypi.org/project/griffecli/"
+    },
+    "griffelib@2.4.1": {
+      "name": "griffelib",
+      "version": "2.4.1",
+      "license_expression": "ISC",
+      "license_legacy": null,
+      "license_classifiers": [],
+      "home_page": "https://pypi.org/project/griffelib/"
+    },
+    "h11@0.16.0": {
+      "name": "h11",
+      "version": "0.16.0",
+      "license_expression": null,
+      "license_legacy": "MIT",
+      "license_classifiers": [
+        "License :: OSI Approved :: MIT License"
+      ],
+      "home_page": "https://github.com/python-hyper/h11"
+    },
+    "h2@4.4.1": {
+      "name": "h2",
+      "version": "4.4.1",
+      "license_expression": "MIT",
+      "license_legacy": null,
+      "license_classifiers": [],
+      "home_page": "https://pypi.org/project/h2/"
+    },
+    "hf-xet@1.7.1": {
+      "name": "hf-xet",
+      "version": "1.7.1",
+      "license_expression": "Apache-2.0",
+      "license_legacy": null,
+      "license_classifiers": [
+        "License :: OSI Approved :: Apache Software License"
+      ],
+      "home_page": "https://pypi.org/project/hf-xet/"
+    },
+    "hpack@4.2.0": {
+      "name": "hpack",
+      "version": "4.2.0",
+      "license_expression": "MIT",
+      "license_legacy": null,
+      "license_classifiers": [],
+      "home_page": "https://pypi.org/project/hpack/"
+    },
+    "httpcore2@2.16.0": {
+      "name": "httpcore2",
+      "version": "2.16.0",
+      "license_expression": "BSD-3-Clause",
+      "license_legacy": null,
+      "license_classifiers": [
+        "License :: OSI Approved :: BSD License"
+      ],
+      "home_page": "https://pypi.org/project/httpcore2/"
+    },
+    "httpcore2@2.16.2": {
+      "name": "httpcore2",
+      "version": "2.16.2",
+      "license_expression": "BSD-3-Clause",
+      "license_legacy": null,
+      "license_classifiers": [
+        "License :: OSI Approved :: BSD License"
+      ],
+      "home_page": "https://pypi.org/project/httpcore2/"
+    },
+    "httpcore@1.0.9": {
+      "name": "httpcore",
+      "version": "1.0.9",
+      "license_expression": "BSD-3-Clause",
+      "license_legacy": null,
+      "license_classifiers": [
+        "License :: OSI Approved :: BSD License"
+      ],
+      "home_page": "https://pypi.org/project/httpcore/"
+    },
+    "httptools@0.9.0": {
+      "name": "httptools",
+      "version": "0.9.0",
+      "license_expression": "MIT",
+      "license_legacy": null,
+      "license_classifiers": [],
+      "home_page": "https://pypi.org/project/httptools/"
+    },
+    "httpx-sse@0.4.3": {
+      "name": "httpx-sse",
+      "version": "0.4.3",
+      "license_expression": null,
+      "license_legacy": "MIT",
+      "license_classifiers": [],
+      "home_page": "https://pypi.org/project/httpx-sse/"
+    },
+    "httpx2@2.16.0": {
+      "name": "httpx2",
+      "version": "2.16.0",
+      "license_expression": "BSD-3-Clause",
+      "license_legacy": null,
+      "license_classifiers": [
+        "License :: OSI Approved :: BSD License"
+      ],
+      "home_page": "https://pypi.org/project/httpx2/"
+    },
+    "httpx2@2.16.2": {
+      "name": "httpx2",
+      "version": "2.16.2",
+      "license_expression": "BSD-3-Clause",
+      "license_legacy": null,
+      "license_classifiers": [
+        "License :: OSI Approved :: BSD License"
+      ],
+      "home_page": "https://pypi.org/project/httpx2/"
+    },
+    "httpx@0.28.1": {
+      "name": "httpx",
+      "version": "0.28.1",
+      "license_expression": null,
+      "license_legacy": "BSD-3-Clause",
+      "license_classifiers": [
+        "License :: OSI Approved :: BSD License"
+      ],
+      "home_page": "https://pypi.org/project/httpx/"
+    },
+    "httpx@0.29.0": {
+      "name": "httpx",
+      "version": "0.29.0",
+      "license_expression": "BSD-3-Clause",
+      "license_legacy": null,
+      "license_classifiers": [
+        "License :: OSI Approved :: BSD License"
+      ],
+      "home_page": "https://pypi.org/project/httpx/"
+    },
+    "huggingface-hub@1.33.0": {
+      "name": "huggingface-hub",
+      "version": "1.33.0",
+      "license_expression": null,
+      "license_legacy": "Apache-2.0",
+      "license_classifiers": [
+        "License :: OSI Approved :: Apache Software License"
+      ],
+      "home_page": "https://github.com/huggingface/huggingface_hub"
+    },
+    "hyperframe@6.1.0": {
+      "name": "hyperframe",
+      "version": "6.1.0",
+      "license_expression": null,
+      "license_legacy": "The MIT License (MIT)  Copyright (c) 2014 Cory Benfield  Permission is hereby granted, free of charge, to any person obtaining a copy of this software and associated documentation files (the \"Software\"), to deal in the Software without restriction, including without limitation the rights to use, copy, modify, merge, publish, distribute, sublicense, and/or sell copies of the Software, and to permit persons to whom the Software is furnished to do so, subject to the following conditions:  The above copyright notice and this permission notice shall be included in all copies or substantial portions of the Software.  THE SOFTWARE IS PROVIDED \"AS IS\", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.",
+      "license_classifiers": [
+        "License :: OSI Approved :: MIT License"
+      ],
+      "home_page": "https://pypi.org/project/hyperframe/"
+    },
+    "idna@3.20": {
+      "name": "idna",
+      "version": "3.20",
+      "license_expression": "BSD-3-Clause",
+      "license_legacy": null,
+      "license_classifiers": [],
+      "home_page": "https://pypi.org/project/idna/"
+    },
+    "importlib-metadata@8.9.0": {
+      "name": "importlib-metadata",
+      "version": "8.9.0",
+      "license_expression": "Apache-2.0",
+      "license_legacy": null,
+      "license_classifiers": [],
+      "home_page": "https://pypi.org/project/importlib-metadata/"
+    },
+    "iniconfig@2.3.1": {
+      "name": "iniconfig",
+      "version": "2.3.1",
+      "license_expression": "MIT",
+      "license_legacy": null,
+      "license_classifiers": [],
+      "home_page": "https://pypi.org/project/iniconfig/"
+    },
+    "jinja2@3.1.6": {
+      "name": "jinja2",
+      "version": "3.1.6",
+      "license_expression": null,
+      "license_legacy": null,
+      "license_classifiers": [
+        "License :: OSI Approved :: BSD License"
+      ],
+      "home_page": "https://pypi.org/project/Jinja2/"
+    },
+    "jiter@0.18.0": {
+      "name": "jiter",
+      "version": "0.18.0",
+      "license_expression": "MIT",
+      "license_legacy": null,
+      "license_classifiers": [],
+      "home_page": "https://github.com/pydantic/jiter/"
+    },
+    "jiter@0.19.0": {
+      "name": "jiter",
+      "version": "0.19.0",
+      "license_expression": "MIT",
+      "license_legacy": null,
+      "license_classifiers": [],
+      "home_page": "https://github.com/pydantic/jiter/"
+    },
+    "jmespath@1.1.0": {
+      "name": "jmespath",
+      "version": "1.1.0",
+      "license_expression": null,
+      "license_legacy": "MIT",
+      "license_classifiers": [
+        "License :: OSI Approved :: MIT License"
+      ],
+      "home_page": "https://github.com/jmespath/jmespath.py"
+    },
+    "joblib@1.6.0": {
+      "name": "joblib",
+      "version": "1.6.0",
+      "license_expression": "BSD-3-Clause",
+      "license_legacy": null,
+      "license_classifiers": [],
+      "home_page": "https://pypi.org/project/joblib/"
+    },
+    "json-repair@0.64.2": {
+      "name": "json-repair",
+      "version": "0.64.2",
+      "license_expression": "MIT",
+      "license_legacy": null,
+      "license_classifiers": [],
+      "home_page": "https://pypi.org/project/json-repair/"
+    },
+    "json-repair@0.64.9": {
+      "name": "json-repair",
+      "version": "0.64.9",
+      "license_expression": "MIT",
+      "license_legacy": null,
+      "license_classifiers": [],
+      "home_page": "https://pypi.org/project/json-repair/"
+    },
+    "jsonschema-specifications@2025.9.1": {
+      "name": "jsonschema-specifications",
+      "version": "2025.9.1",
+      "license_expression": "MIT",
+      "license_legacy": null,
+      "license_classifiers": [],
+      "home_page": "https://pypi.org/project/jsonschema-specifications/"
+    },
+    "jsonschema@4.26.0": {
+      "name": "jsonschema",
+      "version": "4.26.0",
+      "license_expression": "MIT",
+      "license_legacy": null,
+      "license_classifiers": [],
+      "home_page": "https://pypi.org/project/jsonschema/"
+    },
+    "litellm@1.106.5": {
+      "name": "litellm",
+      "version": "1.106.5",
+      "license_expression": "MIT",
+      "license_legacy": null,
+      "license_classifiers": [],
+      "home_page": "https://pypi.org/project/litellm/"
+    },
+    "llama-index-core@0.14.25": {
+      "name": "llama-index-core",
+      "version": "0.14.25",
+      "license_expression": "MIT",
+      "license_legacy": null,
+      "license_classifiers": [],
+      "home_page": "https://pypi.org/project/llama-index-core/"
+    },
+    "llama-index-embeddings-openai@0.6.0": {
+      "name": "llama-index-embeddings-openai",
+      "version": "0.6.0",
+      "license_expression": "MIT",
+      "license_legacy": null,
+      "license_classifiers": [],
+      "home_page": "https://pypi.org/project/llama-index-embeddings-openai/"
+    },
+    "llama-index-instrumentation@0.6.0": {
+      "name": "llama-index-instrumentation",
+      "version": "0.6.0",
+      "license_expression": "MIT",
+      "license_legacy": null,
+      "license_classifiers": [],
+      "home_page": "https://pypi.org/project/llama-index-instrumentation/"
+    },
+    "llama-index-llms-openai@0.7.10": {
+      "name": "llama-index-llms-openai",
+      "version": "0.7.10",
+      "license_expression": "MIT",
+      "license_legacy": null,
+      "license_classifiers": [],
+      "home_page": "https://pypi.org/project/llama-index-llms-openai/"
+    },
+    "llama-index-retrievers-bm25@0.7.1": {
+      "name": "llama-index-retrievers-bm25",
+      "version": "0.7.1",
+      "license_expression": "MIT",
+      "license_legacy": null,
+      "license_classifiers": [],
+      "home_page": "https://pypi.org/project/llama-index-retrievers-bm25/"
+    },
+    "llama-index-vector-stores-faiss@0.7.0": {
+      "name": "llama-index-vector-stores-faiss",
+      "version": "0.7.0",
+      "license_expression": "MIT",
+      "license_legacy": null,
+      "license_classifiers": [],
+      "home_page": "https://pypi.org/project/llama-index-vector-stores-faiss/"
+    },
+    "llama-index-workflows@2.26.1": {
+      "name": "llama-index-workflows",
+      "version": "2.26.1",
+      "license_expression": "MIT",
+      "license_legacy": null,
+      "license_classifiers": [],
+      "home_page": "https://pypi.org/project/llama-index-workflows/"
+    },
+    "llama-index@0.14.25": {
+      "name": "llama-index",
+      "version": "0.14.25",
+      "license_expression": "MIT",
+      "license_legacy": null,
+      "license_classifiers": [],
+      "home_page": "https://pypi.org/project/llama-index/"
+    },
+    "loguru@0.7.3": {
+      "name": "loguru",
+      "version": "0.7.3",
+      "license_expression": null,
+      "license_legacy": null,
+      "license_classifiers": [
+        "License :: OSI Approved :: MIT License"
+      ],
+      "home_page": "https://pypi.org/project/loguru/"
+    },
+    "loguru@0.8.0": {
+      "name": "loguru",
+      "version": "0.8.0",
+      "license_expression": null,
+      "license_legacy": null,
+      "license_classifiers": [
+        "License :: OSI Approved :: MIT License"
+      ],
+      "home_page": "https://pypi.org/project/loguru/"
+    },
+    "lxml@6.1.3": {
+      "name": "lxml",
+      "version": "6.1.3",
+      "license_expression": null,
+      "license_legacy": "BSD-3-Clause",
+      "license_classifiers": [],
+      "home_page": "https://lxml.de/"
+    },
+    "lxml@6.2.0": {
+      "name": "lxml",
+      "version": "6.2.0",
+      "license_expression": null,
+      "license_legacy": "BSD-3-Clause",
+      "license_classifiers": [],
+      "home_page": "https://lxml.de/"
+    },
+    "markdown-it-py@4.2.0": {
+      "name": "markdown-it-py",
+      "version": "4.2.0",
+      "license_expression": null,
+      "license_legacy": null,
+      "license_classifiers": [
+        "License :: OSI Approved :: MIT License"
+      ],
+      "home_page": "https://pypi.org/project/markdown-it-py/"
+    },
+    "markdown-it-py@4.3.0": {
+      "name": "markdown-it-py",
+      "version": "4.3.0",
+      "license_expression": null,
+      "license_legacy": null,
+      "license_classifiers": [
+        "License :: OSI Approved :: MIT License"
+      ],
+      "home_page": "https://pypi.org/project/markdown-it-py/"
+    },
+    "markupsafe@3.0.4": {
+      "name": "markupsafe",
+      "version": "3.0.4",
+      "license_expression": "BSD-3-Clause",
+      "license_legacy": null,
+      "license_classifiers": [],
+      "home_page": "https://pypi.org/project/MarkupSafe/"
+    },
+    "marshmallow@3.26.2": {
+      "name": "marshmallow",
+      "version": "3.26.2",
+      "license_expression": null,
+      "license_legacy": null,
+      "license_classifiers": [
+        "License :: OSI Approved :: MIT License"
+      ],
+      "home_page": "https://pypi.org/project/marshmallow/"
+    },
+    "mcp@1.30.0": {
+      "name": "mcp",
+      "version": "1.30.0",
+      "license_expression": null,
+      "license_legacy": "MIT",
+      "license_classifiers": [
+        "License :: OSI Approved :: MIT License"
+      ],
+      "home_page": "https://pypi.org/project/mcp/"
+    },
+    "mdurl@0.1.2": {
+      "name": "mdurl",
+      "version": "0.1.2",
+      "license_expression": null,
+      "license_legacy": null,
+      "license_classifiers": [
+        "License :: OSI Approved :: MIT License"
+      ],
+      "home_page": "https://pypi.org/project/mdurl/"
+    },
+    "mpmath@1.3.0": {
+      "name": "mpmath",
+      "version": "1.3.0",
+      "license_expression": null,
+      "license_legacy": "BSD",
+      "license_classifiers": [
+        "License :: OSI Approved :: BSD License"
+      ],
+      "home_page": "http://mpmath.org/"
+    },
+    "multidict@7.2.1": {
+      "name": "multidict",
+      "version": "7.2.1",
+      "license_expression": "Apache-2.0",
+      "license_legacy": null,
+      "license_classifiers": [],
+      "home_page": "https://pypi.org/project/multidict/"
+    },
+    "mypy-extensions@1.1.0": {
+      "name": "mypy-extensions",
+      "version": "1.1.0",
+      "license_expression": null,
+      "license_legacy": null,
+      "license_classifiers": [],
+      "home_page": "https://pypi.org/project/mypy-extensions/"
+    },
+    "nest-asyncio@1.6.0": {
+      "name": "nest-asyncio",
+      "version": "1.6.0",
+      "license_expression": null,
+      "license_legacy": "BSD",
+      "license_classifiers": [
+        "License :: OSI Approved :: BSD License"
+      ],
+      "home_page": "https://github.com/erdewit/nest_asyncio"
+    },
+    "networkx@3.7": {
+      "name": "networkx",
+      "version": "3.7",
+      "license_expression": "BSD-3-Clause",
+      "license_legacy": null,
+      "license_classifiers": [],
+      "home_page": "https://pypi.org/project/networkx/"
+    },
+    "nltk@3.10.4": {
+      "name": "nltk",
+      "version": "3.10.4",
+      "license_expression": null,
+      "license_legacy": "Apache License, Version 2.0",
+      "license_classifiers": [
+        "License :: OSI Approved :: Apache Software License"
+      ],
+      "home_page": "https://www.nltk.org/"
+    },
+    "numpy@2.5.4": {
+      "name": "numpy",
+      "version": "2.5.4",
+      "license_expression": "BSD-3-Clause AND 0BSD AND MIT AND Zlib AND CC0-1.0",
+      "license_legacy": null,
+      "license_classifiers": [],
+      "home_page": "https://pypi.org/project/numpy/"
+    },
+    "oauth-cli-kit@0.1.6": {
+      "name": "oauth-cli-kit",
+      "version": "0.1.6",
+      "license_expression": null,
+      "license_legacy": "MIT",
+      "license_classifiers": [
+        "License :: OSI Approved :: MIT License"
+      ],
+      "home_page": "https://pypi.org/project/oauth-cli-kit/"
+    },
+    "openai-agents@0.20.0": {
+      "name": "openai-agents",
+      "version": "0.20.0",
+      "license_expression": "MIT",
+      "license_legacy": null,
+      "license_classifiers": [
+        "License :: OSI Approved :: MIT License"
+      ],
+      "home_page": "https://pypi.org/project/openai-agents/"
+    },
+    "openai@2.54.0": {
+      "name": "openai",
+      "version": "2.54.0",
+      "license_expression": null,
+      "license_legacy": "Apache-2.0",
+      "license_classifiers": [
+        "License :: OSI Approved :: Apache Software License"
+      ],
+      "home_page": "https://pypi.org/project/openai/"
+    },
+    "openai@3.60.0": {
+      "name": "openai",
+      "version": "3.60.0",
+      "license_expression": "Apache-2.0",
+      "license_legacy": null,
+      "license_classifiers": [
+        "License :: OSI Approved :: Apache Software License"
+      ],
+      "home_page": "https://pypi.org/project/openai/"
+    },
+    "openpyxl@3.1.5": {
+      "name": "openpyxl",
+      "version": "3.1.5",
+      "license_expression": null,
+      "license_legacy": "MIT",
+      "license_classifiers": [
+        "License :: OSI Approved :: MIT License"
+      ],
+      "home_page": "https://openpyxl.readthedocs.io"
+    },
+    "opentelemetry-api@1.45.1": {
+      "name": "opentelemetry-api",
+      "version": "1.45.1",
+      "license_expression": "Apache-2.0",
+      "license_legacy": null,
+      "license_classifiers": [],
+      "home_page": "https://pypi.org/project/opentelemetry-api/"
+    },
+    "opentelemetry-api@1.45.2": {
+      "name": "opentelemetry-api",
+      "version": "1.45.2",
+      "license_expression": "Apache-2.0",
+      "license_legacy": null,
+      "license_classifiers": [],
+      "home_page": "https://pypi.org/project/opentelemetry-api/"
+    },
+    "opentelemetry-sdk@1.45.1": {
+      "name": "opentelemetry-sdk",
+      "version": "1.45.1",
+      "license_expression": "Apache-2.0",
+      "license_legacy": null,
+      "license_classifiers": [],
+      "home_page": "https://pypi.org/project/opentelemetry-sdk/"
+    },
+    "opentelemetry-sdk@1.45.2": {
+      "name": "opentelemetry-sdk",
+      "version": "1.45.2",
+      "license_expression": "Apache-2.0",
+      "license_legacy": null,
+      "license_classifiers": [],
+      "home_page": "https://pypi.org/project/opentelemetry-sdk/"
+    },
+    "opentelemetry-semantic-conventions@0.66b1": {
+      "name": "opentelemetry-semantic-conventions",
+      "version": "0.66b1",
+      "license_expression": "Apache-2.0",
+      "license_legacy": null,
+      "license_classifiers": [],
+      "home_page": "https://pypi.org/project/opentelemetry-semantic-conventions/"
+    },
+    "opentelemetry-semantic-conventions@0.66b2": {
+      "name": "opentelemetry-semantic-conventions",
+      "version": "0.66b2",
+      "license_expression": "Apache-2.0",
+      "license_legacy": null,
+      "license_classifiers": [],
+      "home_page": "https://pypi.org/project/opentelemetry-semantic-conventions/"
+    },
+    "packaging@26.3": {
+      "name": "packaging",
+      "version": "26.3",
+      "license_expression": "Apache-2.0 OR BSD-2-Clause",
+      "license_legacy": null,
+      "license_classifiers": [],
+      "home_page": "https://pypi.org/project/packaging/"
+    },
+    "packaging@26.4": {
+      "name": "packaging",
+      "version": "26.4",
+      "license_expression": "Apache-2.0 OR BSD-2-Clause",
+      "license_legacy": null,
+      "license_classifiers": [],
+      "home_page": "https://pypi.org/project/packaging/"
+    },
+    "pageindex@0.2.22": {
+      "name": "pageindex",
+      "version": "0.2.22",
+      "license_expression": null,
+      "license_legacy": "MIT",
+      "license_classifiers": [
+        "License :: OSI Approved :: MIT License"
+      ],
+      "home_page": "https://pypi.org/project/pageindex/"
+    },
+    "pdfminer-six@20260107": {
+      "name": "pdfminer-six",
+      "version": "20260107",
+      "license_expression": "MIT",
+      "license_legacy": null,
+      "license_classifiers": [],
+      "home_page": "https://pypi.org/project/pdfminer.six/"
+    },
+    "pdfplumber@0.11.10": {
+      "name": "pdfplumber",
+      "version": "0.11.10",
+      "license_expression": null,
+      "license_legacy": null,
+      "license_classifiers": [
+        "License :: OSI Approved :: MIT License"
+      ],
+      "home_page": "https://github.com/jsvine/pdfplumber"
+    },
+    "perplexityai@0.46.1": {
+      "name": "perplexityai",
+      "version": "0.46.1",
+      "license_expression": null,
+      "license_legacy": "Apache-2.0",
+      "license_classifiers": [
+        "License :: OSI Approved :: Apache Software License"
+      ],
+      "home_page": "https://github.com/perplexityai/perplexity-py"
+    },
+    "perplexityai@0.50.0": {
+      "name": "perplexityai",
+      "version": "0.50.0",
+      "license_expression": null,
+      "license_legacy": "Apache-2.0",
+      "license_classifiers": [
+        "License :: OSI Approved :: Apache Software License"
+      ],
+      "home_page": "https://github.com/perplexityai/perplexity-py"
+    },
+    "pillow@13.0.0": {
+      "name": "pillow",
+      "version": "13.0.0",
+      "license_expression": "MIT-CMU",
+      "license_legacy": null,
+      "license_classifiers": [],
+      "home_page": "https://pypi.org/project/pillow/"
+    },
+    "platformdirs@4.13.7": {
+      "name": "platformdirs",
+      "version": "4.13.7",
+      "license_expression": "MIT",
+      "license_legacy": null,
+      "license_classifiers": [],
+      "home_page": "https://pypi.org/project/platformdirs/"
+    },
+    "platformdirs@4.14.9": {
+      "name": "platformdirs",
+      "version": "4.14.9",
+      "license_expression": "MIT",
+      "license_legacy": null,
+      "license_classifiers": [],
+      "home_page": "https://pypi.org/project/platformdirs/"
+    },
+    "pluggy@1.7.0": {
+      "name": "pluggy",
+      "version": "1.7.0",
+      "license_expression": null,
+      "license_legacy": "MIT",
+      "license_classifiers": [
+        "License :: OSI Approved :: MIT License"
+      ],
+      "home_page": "https://pypi.org/project/pluggy/"
+    },
+    "pocketbase@0.17.3": {
+      "name": "pocketbase",
+      "version": "0.17.3",
+      "license_expression": "MIT",
+      "license_legacy": null,
+      "license_classifiers": [
+        "License :: OSI Approved :: MIT License"
+      ],
+      "home_page": "https://pypi.org/project/pocketbase/"
+    },
+    "primp@2.0.1": {
+      "name": "primp",
+      "version": "2.0.1",
+      "license_expression": null,
+      "license_legacy": "MIT License",
+      "license_classifiers": [],
+      "home_page": "https://pypi.org/project/primp/"
+    },
+    "prompt-toolkit@3.0.53": {
+      "name": "prompt-toolkit",
+      "version": "3.0.53",
+      "license_expression": null,
+      "license_legacy": null,
+      "license_classifiers": [
+        "License :: OSI Approved :: BSD License"
+      ],
+      "home_page": "https://pypi.org/project/prompt_toolkit/"
+    },
+    "propcache@0.5.4": {
+      "name": "propcache",
+      "version": "0.5.4",
+      "license_expression": null,
+      "license_legacy": "Apache-2.0",
+      "license_classifiers": [],
+      "home_page": "https://github.com/aio-libs/propcache"
+    },
+    "psutil@7.2.2": {
+      "name": "psutil",
+      "version": "7.2.2",
+      "license_expression": null,
+      "license_legacy": "BSD-3-Clause",
+      "license_classifiers": [],
+      "home_page": "https://github.com/giampaolo/psutil"
+    },
+    "pyasn1@0.6.5": {
+      "name": "pyasn1",
+      "version": "0.6.5",
+      "license_expression": null,
+      "license_legacy": "BSD-2-Clause",
+      "license_classifiers": [],
+      "home_page": "https://pypi.org/project/pyasn1/"
+    },
+    "pycparser@3.12": {
+      "name": "pycparser",
+      "version": "3.12",
+      "license_expression": "BSD-3-Clause",
+      "license_legacy": null,
+      "license_classifiers": [],
+      "home_page": "https://pypi.org/project/pycparser/"
+    },
+    "pydantic-core@2.50.1": {
+      "name": "pydantic-core",
+      "version": "2.50.1",
+      "license_expression": "MIT",
+      "license_legacy": null,
+      "license_classifiers": [],
+      "home_page": "https://github.com/pydantic/pydantic"
+    },
+    "pydantic-core@2.50.5": {
+      "name": "pydantic-core",
+      "version": "2.50.5",
+      "license_expression": "MIT",
+      "license_legacy": null,
+      "license_classifiers": [],
+      "home_page": "https://github.com/pydantic/pydantic"
+    },
+    "pydantic-settings@2.16.2": {
+      "name": "pydantic-settings",
+      "version": "2.16.2",
+      "license_expression": "MIT",
+      "license_legacy": null,
+      "license_classifiers": [
+        "License :: OSI Approved :: MIT License"
+      ],
+      "home_page": "https://pypi.org/project/pydantic-settings/"
+    },
+    "pydantic-settings@2.16.3": {
+      "name": "pydantic-settings",
+      "version": "2.16.3",
+      "license_expression": "MIT",
+      "license_legacy": null,
+      "license_classifiers": [
+        "License :: OSI Approved :: MIT License"
+      ],
+      "home_page": "https://pypi.org/project/pydantic-settings/"
+    },
+    "pydantic@2.14.1": {
+      "name": "pydantic",
+      "version": "2.14.1",
+      "license_expression": "MIT",
+      "license_legacy": null,
+      "license_classifiers": [],
+      "home_page": "https://pypi.org/project/pydantic/"
+    },
+    "pydantic@2.14.4": {
+      "name": "pydantic",
+      "version": "2.14.4",
+      "license_expression": "MIT",
+      "license_legacy": null,
+      "license_classifiers": [],
+      "home_page": "https://pypi.org/project/pydantic/"
+    },
+    "pygments@2.21.0": {
+      "name": "pygments",
+      "version": "2.21.0",
+      "license_expression": "BSD-2-Clause",
+      "license_legacy": null,
+      "license_classifiers": [],
+      "home_page": "https://pypi.org/project/Pygments/"
+    },
+    "pyjwt@2.15.1": {
+      "name": "pyjwt",
+      "version": "2.15.1",
+      "license_expression": "MIT",
+      "license_legacy": null,
+      "license_classifiers": [],
+      "home_page": "https://pypi.org/project/PyJWT/"
+    },
+    "pymupdf@1.26.7": {
+      "name": "pymupdf",
+      "version": "1.26.7",
+      "license_expression": null,
+      "license_legacy": "Dual Licensed - GNU AFFERO GPL 3.0 or Artifex Commercial License",
+      "license_classifiers": [],
+      "home_page": "https://pypi.org/project/pymupdf/"
+    },
+    "pypdf2@3.0.1": {
+      "name": "pypdf2",
+      "version": "3.0.1",
+      "license_expression": null,
+      "license_legacy": null,
+      "license_classifiers": [
+        "License :: OSI Approved :: BSD License"
+      ],
+      "home_page": "https://pypi.org/project/PyPDF2/"
+    },
+    "pypdf@6.21.4": {
+      "name": "pypdf",
+      "version": "6.21.4",
+      "license_expression": "BSD-3-Clause",
+      "license_legacy": null,
+      "license_classifiers": [],
+      "home_page": "https://pypi.org/project/pypdf/"
+    },
+    "pypdf@7.2.0": {
+      "name": "pypdf",
+      "version": "7.2.0",
+      "license_expression": "BSD-3-Clause",
+      "license_legacy": null,
+      "license_classifiers": [],
+      "home_page": "https://pypi.org/project/pypdf/"
+    },
+    "pypdfium2@5.14.0": {
+      "name": "pypdfium2",
+      "version": "5.14.0",
+      "license_expression": null,
+      "license_legacy": "BSD-3-Clause, Apache-2.0, dependency licenses",
+      "license_classifiers": [],
+      "home_page": "https://github.com/pypdfium2-team/pypdfium2"
+    },
+    "pystemmer@2.2.0.3": {
+      "name": "pystemmer",
+      "version": "2.2.0.3",
+      "license_expression": null,
+      "license_legacy": "MIT, BSD",
+      "license_classifiers": [
+        "License :: OSI Approved :: BSD License",
+        "License :: OSI Approved :: MIT License"
+      ],
+      "home_page": "https://github.com/snowballstem/pystemmer/"
+    },
+    "pyte@0.8.2": {
+      "name": "pyte",
+      "version": "0.8.2",
+      "license_expression": null,
+      "license_legacy": null,
+      "license_classifiers": [
+        "License :: OSI Approved :: GNU Lesser General Public License v3 (LGPLv3)"
+      ],
+      "home_page": "https://github.com/selectel/pyte"
+    },
+    "pytest-asyncio@1.4.1": {
+      "name": "pytest-asyncio",
+      "version": "1.4.1",
+      "license_expression": "Apache-2.0",
+      "license_legacy": null,
+      "license_classifiers": [],
+      "home_page": "https://pypi.org/project/pytest-asyncio/"
+    },
+    "pytest@9.2.0": {
+      "name": "pytest",
+      "version": "9.2.0",
+      "license_expression": "MIT",
+      "license_legacy": null,
+      "license_classifiers": [],
+      "home_page": "https://pypi.org/project/pytest/"
+    },
+    "python-dateutil@2.9.0.post0": {
+      "name": "python-dateutil",
+      "version": "2.9.0.post0",
+      "license_expression": null,
+      "license_legacy": "Dual License",
+      "license_classifiers": [
+        "License :: OSI Approved :: Apache Software License",
+        "License :: OSI Approved :: BSD License"
+      ],
+      "home_page": "https://github.com/dateutil/dateutil"
+    },
+    "python-dateutil@4.0.0": {
+      "name": "python-dateutil",
+      "version": "4.0.0",
+      "license_expression": "BSD-3-Clause",
+      "license_legacy": null,
+      "license_classifiers": [],
+      "home_page": "https://pypi.org/project/python-dateutil/"
+    },
+    "python-docx@1.2.0": {
+      "name": "python-docx",
+      "version": "1.2.0",
+      "license_expression": null,
+      "license_legacy": "MIT",
+      "license_classifiers": [
+        "License :: OSI Approved :: MIT License"
+      ],
+      "home_page": "https://pypi.org/project/python-docx/"
+    },
+    "python-dotenv@1.2.4": {
+      "name": "python-dotenv",
+      "version": "1.2.4",
+      "license_expression": null,
+      "license_legacy": "BSD-3-Clause",
+      "license_classifiers": [],
+      "home_page": "https://pypi.org/project/python-dotenv/"
+    },
+    "python-jose@3.5.0": {
+      "name": "python-jose",
+      "version": "3.5.0",
+      "license_expression": null,
+      "license_legacy": "MIT",
+      "license_classifiers": [
+        "License :: OSI Approved :: MIT License"
+      ],
+      "home_page": "http://github.com/mpdavis/python-jose"
+    },
+    "python-multipart@0.0.32": {
+      "name": "python-multipart",
+      "version": "0.0.32",
+      "license_expression": "Apache-2.0",
+      "license_legacy": null,
+      "license_classifiers": [
+        "License :: OSI Approved :: Apache Software License"
+      ],
+      "home_page": "https://pypi.org/project/python-multipart/"
+    },
+    "python-multipart@0.0.34": {
+      "name": "python-multipart",
+      "version": "0.0.34",
+      "license_expression": "Apache-2.0",
+      "license_legacy": null,
+      "license_classifiers": [
+        "License :: OSI Approved :: Apache Software License"
+      ],
+      "home_page": "https://pypi.org/project/python-multipart/"
+    },
+    "python-pptx@1.0.2": {
+      "name": "python-pptx",
+      "version": "1.0.2",
+      "license_expression": null,
+      "license_legacy": "MIT",
+      "license_classifiers": [
+        "License :: OSI Approved :: MIT License"
+      ],
+      "home_page": "https://pypi.org/project/python-pptx/"
+    },
+    "pyyaml@6.0.3": {
+      "name": "pyyaml",
+      "version": "6.0.3",
+      "license_expression": null,
+      "license_legacy": "MIT",
+      "license_classifiers": [
+        "License :: OSI Approved :: MIT License"
+      ],
+      "home_page": "https://pyyaml.org/"
+    },
+    "pyyaml@6.0.4": {
+      "name": "pyyaml",
+      "version": "6.0.4",
+      "license_expression": null,
+      "license_legacy": "MIT",
+      "license_classifiers": [
+        "License :: OSI Approved :: MIT License"
+      ],
+      "home_page": "https://pyyaml.org/"
+    },
+    "qrcode@8.2": {
+      "name": "qrcode",
+      "version": "8.2",
+      "license_expression": null,
+      "license_legacy": "BSD",
+      "license_classifiers": [
+        "License :: OSI Approved :: BSD License",
+        "License :: Other/Proprietary License"
+      ],
+      "home_page": "https://github.com/lincolnloop/python-qrcode"
+    },
+    "redis@6.4.0": {
+      "name": "redis",
+      "version": "6.4.0",
+      "license_expression": "MIT",
+      "license_legacy": null,
+      "license_classifiers": [
+        "License :: OSI Approved :: MIT License"
+      ],
+      "home_page": "https://pypi.org/project/redis/"
+    },
+    "referencing@0.37.0": {
+      "name": "referencing",
+      "version": "0.37.0",
+      "license_expression": "MIT",
+      "license_legacy": null,
+      "license_classifiers": [],
+      "home_page": "https://pypi.org/project/referencing/"
+    },
+    "regex@2026.11.25": {
+      "name": "regex",
+      "version": "2026.11.25",
+      "license_expression": "Apache-2.0 AND CNRI-Python",
+      "license_legacy": null,
+      "license_classifiers": [],
+      "home_page": "https://pypi.org/project/regex/"
+    },
+    "regex@2026.9.29": {
+      "name": "regex",
+      "version": "2026.9.29",
+      "license_expression": "Apache-2.0 AND CNRI-Python",
+      "license_legacy": null,
+      "license_classifiers": [],
+      "home_page": "https://pypi.org/project/regex/"
+    },
+    "reportlab@5.1.0": {
+      "name": "reportlab",
+      "version": "5.1.0",
+      "license_expression": null,
+      "license_legacy": "BSD license (see license.txt for details), Copyright (c) 2000-2025, ReportLab Inc.",
+      "license_classifiers": [
+        "License :: OSI Approved :: BSD License"
+      ],
+      "home_page": "https://www.reportlab.com/"
+    },
+    "reportlab@5.1.2": {
+      "name": "reportlab",
+      "version": "5.1.2",
+      "license_expression": null,
+      "license_legacy": "BSD license (see license.txt for details), Copyright (c) 2000-2025, ReportLab Inc.",
+      "license_classifiers": [
+        "License :: OSI Approved :: BSD License"
+      ],
+      "home_page": "https://www.reportlab.com/"
+    },
+    "requests@2.34.2": {
+      "name": "requests",
+      "version": "2.34.2",
+      "license_expression": null,
+      "license_legacy": "Apache-2.0",
+      "license_classifiers": [
+        "License :: OSI Approved :: Apache Software License"
+      ],
+      "home_page": "https://pypi.org/project/requests/"
+    },
+    "rich@15.0.0": {
+      "name": "rich",
+      "version": "15.0.0",
+      "license_expression": null,
+      "license_legacy": "MIT",
+      "license_classifiers": [
+        "License :: OSI Approved :: MIT License"
+      ],
+      "home_page": "https://pypi.org/project/rich/"
+    },
+    "rpds-py@2026.9.1": {
+      "name": "rpds-py",
+      "version": "2026.9.1",
+      "license_expression": "MIT",
+      "license_legacy": null,
+      "license_classifiers": [],
+      "home_page": "https://pypi.org/project/rpds-py/"
+    },
+    "rsa@4.9.1": {
+      "name": "rsa",
+      "version": "4.9.1",
+      "license_expression": null,
+      "license_legacy": "Apache-2.0",
+      "license_classifiers": [
+        "License :: OSI Approved :: Apache Software License"
+      ],
+      "home_page": "https://pypi.org/project/rsa/"
+    },
+    "s3transfer@0.19.3": {
+      "name": "s3transfer",
+      "version": "0.19.3",
+      "license_expression": null,
+      "license_legacy": "Apache License 2.0",
+      "license_classifiers": [
+        "License :: OSI Approved :: Apache Software License"
+      ],
+      "home_page": "https://github.com/boto/s3transfer"
+    },
+    "setuptools@84.2.1": {
+      "name": "setuptools",
+      "version": "84.2.1",
+      "license_expression": "MIT",
+      "license_legacy": null,
+      "license_classifiers": [],
+      "home_page": "https://pypi.org/project/setuptools/"
+    },
+    "shellingham@1.5.4": {
+      "name": "shellingham",
+      "version": "1.5.4",
+      "license_expression": null,
+      "license_legacy": "ISC License",
+      "license_classifiers": [
+        "License :: OSI Approved :: ISC License (ISCL)"
+      ],
+      "home_page": "https://github.com/sarugaku/shellingham"
+    },
+    "six@1.17.0": {
+      "name": "six",
+      "version": "1.17.0",
+      "license_expression": null,
+      "license_legacy": "MIT",
+      "license_classifiers": [
+        "License :: OSI Approved :: MIT License"
+      ],
+      "home_page": "https://github.com/benjaminp/six"
+    },
+    "sniffio@1.3.1": {
+      "name": "sniffio",
+      "version": "1.3.1",
+      "license_expression": null,
+      "license_legacy": "MIT OR Apache-2.0",
+      "license_classifiers": [
+        "License :: OSI Approved :: Apache Software License",
+        "License :: OSI Approved :: MIT License"
+      ],
+      "home_page": "https://pypi.org/project/sniffio/"
+    },
+    "sortedcontainers@2.4.0": {
+      "name": "sortedcontainers",
+      "version": "2.4.0",
+      "license_expression": null,
+      "license_legacy": "Apache 2.0",
+      "license_classifiers": [
+        "License :: OSI Approved :: Apache Software License"
+      ],
+      "home_page": "http://www.grantjenks.com/docs/sortedcontainers/"
+    },
+    "sqlalchemy@2.1.6": {
+      "name": "sqlalchemy",
+      "version": "2.1.6",
+      "license_expression": "MIT",
+      "license_legacy": null,
+      "license_classifiers": [],
+      "home_page": "https://pypi.org/project/SQLAlchemy/"
+    },
+    "sse-starlette@3.6.0": {
+      "name": "sse-starlette",
+      "version": "3.6.0",
+      "license_expression": "BSD-3-Clause",
+      "license_legacy": null,
+      "license_classifiers": [],
+      "home_page": "https://pypi.org/project/sse-starlette/"
+    },
+    "sse-starlette@3.7.1": {
+      "name": "sse-starlette",
+      "version": "3.7.1",
+      "license_expression": "BSD-3-Clause",
+      "license_legacy": null,
+      "license_classifiers": [],
+      "home_page": "https://pypi.org/project/sse-starlette/"
+    },
+    "starlette@1.10.0": {
+      "name": "starlette",
+      "version": "1.10.0",
+      "license_expression": "BSD-3-Clause",
+      "license_legacy": null,
+      "license_classifiers": [],
+      "home_page": "https://pypi.org/project/starlette/"
+    },
+    "sympy@1.14.0": {
+      "name": "sympy",
+      "version": "1.14.0",
+      "license_expression": null,
+      "license_legacy": "BSD",
+      "license_classifiers": [
+        "License :: OSI Approved :: BSD License"
+      ],
+      "home_page": "https://sympy.org"
+    },
+    "tenacity@9.2.1": {
+      "name": "tenacity",
+      "version": "9.2.1",
+      "license_expression": "Apache-2.0",
+      "license_legacy": null,
+      "license_classifiers": [],
+      "home_page": "https://pypi.org/project/tenacity/"
+    },
+    "tiktoken@0.14.0": {
+      "name": "tiktoken",
+      "version": "0.14.0",
+      "license_expression": null,
+      "license_legacy": "MIT License\n        \n        Copyright (c) 2022 OpenAI, Shantanu Jain\n        \n        Permission is hereby granted, free of charge, to any person obtaining a copy\n        of this software and associated documentation files (the \"Software\"), to deal\n        in the Software without restriction, including without limitation the rights\n        to use, copy, modify, merge, publish, distribute, sublicense, and/or sell\n        copies of the Software, and to permit persons to whom the Software is\n        furnished to do so, subject to the following conditions:\n        \n        The above copyright notice and this permission notice shall be included in all\n        copies or substantial portions of the Software.\n        \n        THE SOFTWARE IS PROVIDED \"AS IS\", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR\n        IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,\n        FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE\n        AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER\n        LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,\n        OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE\n        SOFTWARE.",
+      "license_classifiers": [],
+      "home_page": "https://pypi.org/project/tiktoken/"
+    },
+    "tinytag@2.3.2": {
+      "name": "tinytag",
+      "version": "2.3.2",
+      "license_expression": null,
+      "license_legacy": null,
+      "license_classifiers": [
+        "License :: OSI Approved :: MIT License"
+      ],
+      "home_page": "https://pypi.org/project/tinytag/"
+    },
+    "tokenizers@0.23.3": {
+      "name": "tokenizers",
+      "version": "0.23.3",
+      "license_expression": null,
+      "license_legacy": null,
+      "license_classifiers": [
+        "License :: OSI Approved :: Apache Software License"
+      ],
+      "home_page": "https://pypi.org/project/tokenizers/"
+    },
+    "tqdm@4.70.1": {
+      "name": "tqdm",
+      "version": "4.70.1",
+      "license_expression": null,
+      "license_legacy": "MPL-2.0 AND MIT",
+      "license_classifiers": [],
+      "home_page": "https://pypi.org/project/tqdm/"
+    },
+    "truststore@0.10.5": {
+      "name": "truststore",
+      "version": "0.10.5",
+      "license_expression": "MIT",
+      "license_legacy": null,
+      "license_classifiers": [],
+      "home_page": "https://pypi.org/project/truststore/"
+    },
+    "typer@0.27.3": {
+      "name": "typer",
+      "version": "0.27.3",
+      "license_expression": "MIT",
+      "license_legacy": null,
+      "license_classifiers": [],
+      "home_page": "https://pypi.org/project/typer/"
+    },
+    "typer@0.29.3": {
+      "name": "typer",
+      "version": "0.29.3",
+      "license_expression": "MIT",
+      "license_legacy": null,
+      "license_classifiers": [],
+      "home_page": "https://pypi.org/project/typer/"
+    },
+    "typing-extensions@4.16.0": {
+      "name": "typing-extensions",
+      "version": "4.16.0",
+      "license_expression": "PSF-2.0",
+      "license_legacy": null,
+      "license_classifiers": [],
+      "home_page": "https://pypi.org/project/typing-extensions/"
+    },
+    "typing-inspect@0.9.0": {
+      "name": "typing-inspect",
+      "version": "0.9.0",
+      "license_expression": null,
+      "license_legacy": "MIT",
+      "license_classifiers": [
+        "License :: OSI Approved :: MIT License"
+      ],
+      "home_page": "https://github.com/ilevkivskyi/typing_inspect"
+    },
+    "typing-inspection@0.4.4": {
+      "name": "typing-inspection",
+      "version": "0.4.4",
+      "license_expression": "MIT",
+      "license_legacy": null,
+      "license_classifiers": [],
+      "home_page": "https://pypi.org/project/typing-inspection/"
+    },
+    "typing-inspection@0.4.5": {
+      "name": "typing-inspection",
+      "version": "0.4.5",
+      "license_expression": "MIT",
+      "license_legacy": null,
+      "license_classifiers": [],
+      "home_page": "https://pypi.org/project/typing-inspection/"
+    },
+    "tzdata@2026.6": {
+      "name": "tzdata",
+      "version": "2026.6",
+      "license_expression": null,
+      "license_legacy": "Apache-2.0",
+      "license_classifiers": [],
+      "home_page": "https://github.com/python/tzdata"
+    },
+    "urllib3@2.8.0": {
+      "name": "urllib3",
+      "version": "2.8.0",
+      "license_expression": "MIT",
+      "license_legacy": null,
+      "license_classifiers": [],
+      "home_page": "https://pypi.org/project/urllib3/"
+    },
+    "uvicorn@0.54.0": {
+      "name": "uvicorn",
+      "version": "0.54.0",
+      "license_expression": "BSD-3-Clause",
+      "license_legacy": null,
+      "license_classifiers": [],
+      "home_page": "https://pypi.org/project/uvicorn/"
+    },
+    "uvicorn@0.55.0": {
+      "name": "uvicorn",
+      "version": "0.55.0",
+      "license_expression": "BSD-3-Clause",
+      "license_legacy": null,
+      "license_classifiers": [],
+      "home_page": "https://pypi.org/project/uvicorn/"
+    },
+    "uvloop@0.23.0": {
+      "name": "uvloop",
+      "version": "0.23.0",
+      "license_expression": null,
+      "license_legacy": "MIT License",
+      "license_classifiers": [
+        "License :: OSI Approved :: Apache Software License",
+        "License :: OSI Approved :: MIT License"
+      ],
+      "home_page": "https://pypi.org/project/uvloop/"
+    },
+    "watchfiles@1.3.0": {
+      "name": "watchfiles",
+      "version": "1.3.0",
+      "license_expression": null,
+      "license_legacy": "MIT",
+      "license_classifiers": [
+        "License :: OSI Approved :: MIT License"
+      ],
+      "home_page": "https://github.com/samuelcolvin/watchfiles"
+    },
+    "wcwidth@0.9.4": {
+      "name": "wcwidth",
+      "version": "0.9.4",
+      "license_expression": null,
+      "license_legacy": null,
+      "license_classifiers": [
+        "License :: OSI Approved :: MIT License"
+      ],
+      "home_page": "https://pypi.org/project/wcwidth/"
+    },
+    "wcwidth@0.9.5": {
+      "name": "wcwidth",
+      "version": "0.9.5",
+      "license_expression": null,
+      "license_legacy": null,
+      "license_classifiers": [
+        "License :: OSI Approved :: MIT License"
+      ],
+      "home_page": "https://pypi.org/project/wcwidth/"
+    },
+    "websocket-client@1.9.2": {
+      "name": "websocket-client",
+      "version": "1.9.2",
+      "license_expression": null,
+      "license_legacy": "Apache-2.0",
+      "license_classifiers": [],
+      "home_page": "https://github.com/websocket-client/websocket-client"
+    },
+    "websockets@16.1.1": {
+      "name": "websockets",
+      "version": "16.1.1",
+      "license_expression": "BSD-3-Clause",
+      "license_legacy": null,
+      "license_classifiers": [],
+      "home_page": "https://pypi.org/project/websockets/"
+    },
+    "websockets@17.4": {
+      "name": "websockets",
+      "version": "17.4",
+      "license_expression": "BSD-3-Clause",
+      "license_legacy": null,
+      "license_classifiers": [],
+      "home_page": "https://pypi.org/project/websockets/"
+    },
+    "wrapt@2.5.1": {
+      "name": "wrapt",
+      "version": "2.5.1",
+      "license_expression": "BSD-2-Clause",
+      "license_legacy": null,
+      "license_classifiers": [],
+      "home_page": "https://pypi.org/project/wrapt/"
+    },
+    "xlsxwriter@3.3.0": {
+      "name": "xlsxwriter",
+      "version": "3.3.0",
+      "license_expression": "BSD-2-Clause",
+      "license_legacy": null,
+      "license_classifiers": [],
+      "home_page": "https://pypi.org/project/xlsxwriter/"
+    },
+    "xlsxwriter@3.3.4": {
+      "name": "xlsxwriter",
+      "version": "3.3.4",
+      "license_expression": "BSD-2-Clause",
+      "license_legacy": null,
+      "license_classifiers": [],
+      "home_page": "https://pypi.org/project/xlsxwriter/"
+    },
+    "yarl@1.25.1": {
+      "name": "yarl",
+      "version": "1.25.1",
+      "license_expression": null,
+      "license_legacy": "Apache-2.0",
+      "license_classifiers": [],
+      "home_page": "https://github.com/aio-libs/yarl"
+    },
+    "youtube-transcript-api@1.2.4": {
+      "name": "youtube-transcript-api",
+      "version": "1.2.4",
+      "license_expression": null,
+      "license_legacy": "MIT",
+      "license_classifiers": [
+        "License :: OSI Approved :: MIT License"
+      ],
+      "home_page": "https://github.com/jdepoix/youtube-transcript-api"
+    },
+    "zipp@4.1.2": {
+      "name": "zipp",
+      "version": "4.1.2",
+      "license_expression": "MIT",
+      "license_legacy": null,
+      "license_classifiers": [],
+      "home_page": "https://pypi.org/project/zipp/"
+    }
+  }
+}

@@ -1,0 +1,13 @@
+# ============================================
+# DeepTutor Claude Model Sync — Addon
+# ============================================
+# Mirrors pyproject.toml `[project.optional-dependencies].claude-model-sync`.
+# Keep in sync with pyproject.toml when adding/updating dependencies.
+#
+# Preferred install (from a source clone): pip install -e ".[claude-model-sync]"
+# Use this file for Docker/CI when pyproject.toml/source code aren't yet available.
+
+# In-memory terminal emulator used to scrape Claude Code's interactive
+# `/model` picker when the settings "sync" action runs. Without it the model
+# catalog stays on the curated fallback and the sync reports the missing extra.
+pyte>=0.8.1

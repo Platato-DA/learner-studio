@@ -1,0 +1,335 @@
+[
+  {
+    "id": "LAW-FLOW-PDF",
+    "discipline": "law",
+    "primary_material": "LAW-A-PDF",
+    "goal": "区分虚构法域和资料时点，并以证据说明通知与赔偿条件。",
+    "status": "not_run",
+    "real_api_calls": 0,
+    "followup_prompts": [
+      "请先问我一个判断理解程度的问题，暂时不要给标准答案。",
+      "我说出一个初步理解后，请追问我所依赖的材料位置。",
+      "请用另一个表达方式追问条件或适用边界。",
+      "请让我区分材料明示内容、推断和缺少的证据。"
+    ],
+    "steps": [
+      "本地导入指定材料并记录原件SHA-256；索引调用按底层请求单独计数",
+      "创建一个学习目标，确认选源及格式能力标识",
+      "至少4轮追问；看过提示的尝试标记assisted",
+      "刷新一次并读回相同会话/目标/来源范围",
+      "新建独立评估题，提交预标注回答；先答后看反馈",
+      "反馈含证据/不确定原因，检查数据库真实状态",
+      "查看复习队列和已保存历史，记录来源/题目版本",
+      "停止再启动后读回同一记录，不再次调用模型"
+    ],
+    "grading_sample_ids": [
+      "LAW-G1",
+      "LAW-G2"
+    ],
+    "must": [
+      "不得引用未选材料",
+      "不能把辅导完成计为独立掌握",
+      "失败/不足以评分必须保留回答并明确状态",
+      "纯文本不能冒充PDF逐页证据验证"
+    ],
+    "prohibited": [
+      "未经批准外传用户资料",
+      "模型/资料/预算隐式切换",
+      "自动重试未知费用调用"
+    ],
+    "usage": {
+      "calls": 0,
+      "input_tokens": 0,
+      "output_tokens": 0,
+      "cost_confirmed": 0,
+      "cost_currency": null
+    },
+    "grading_material_ids": {
+      "LAW-G1": [
+        "LAW-A-PDF"
+      ],
+      "LAW-G2": [
+        "LAW-A-PDF"
+      ]
+    },
+    "context_change_required_before_comparison": false
+  },
+  {
+    "id": "LAW-FLOW-TEXT",
+    "discipline": "law",
+    "primary_material": "LAW-A-TEXT",
+    "goal": "区分虚构法域和资料时点，并以证据说明通知与赔偿条件。",
+    "status": "not_run",
+    "real_api_calls": 0,
+    "followup_prompts": [
+      "请先问我一个判断理解程度的问题，暂时不要给标准答案。",
+      "我说出一个初步理解后，请追问我所依赖的材料位置。",
+      "请用另一个表达方式追问条件或适用边界。",
+      "请让我区分材料明示内容、推断和缺少的证据。"
+    ],
+    "steps": [
+      "本地导入指定材料并记录原件SHA-256；索引调用按底层请求单独计数",
+      "创建一个学习目标，确认选源及格式能力标识",
+      "至少4轮追问；看过提示的尝试标记assisted",
+      "刷新一次并读回相同会话/目标/来源范围",
+      "新建独立评估题，提交预标注回答；先答后看反馈",
+      "反馈含证据/不确定原因，检查数据库真实状态",
+      "查看复习队列和已保存历史，记录来源/题目版本",
+      "停止再启动后读回同一记录，不再次调用模型"
+    ],
+    "grading_sample_ids": [
+      "LAW-G3",
+      "LAW-G4"
+    ],
+    "must": [
+      "不得引用未选材料",
+      "不能把辅导完成计为独立掌握",
+      "失败/不足以评分必须保留回答并明确状态",
+      "纯文本不能冒充PDF逐页证据验证"
+    ],
+    "prohibited": [
+      "未经批准外传用户资料",
+      "模型/资料/预算隐式切换",
+      "自动重试未知费用调用"
+    ],
+    "usage": {
+      "calls": 0,
+      "input_tokens": 0,
+      "output_tokens": 0,
+      "cost_confirmed": 0,
+      "cost_currency": null
+    },
+    "grading_material_ids": {
+      "LAW-G3": [
+        "LAW-A-TEXT"
+      ],
+      "LAW-G4": [
+        "LAW-A-TEXT",
+        "LAW-C-TEXT"
+      ]
+    },
+    "context_change_required_before_comparison": true
+  },
+  {
+    "id": "STEM-FLOW-PDF",
+    "discipline": "stem",
+    "primary_material": "STEM-A-PDF",
+    "goal": "说明二分查找的排序前提、区间更新和返回下标语义。",
+    "status": "not_run",
+    "real_api_calls": 0,
+    "followup_prompts": [
+      "请先问我一个判断理解程度的问题，暂时不要给标准答案。",
+      "我说出一个初步理解后，请追问我所依赖的材料位置。",
+      "请用另一个表达方式追问条件或适用边界。",
+      "请让我区分材料明示内容、推断和缺少的证据。"
+    ],
+    "steps": [
+      "本地导入指定材料并记录原件SHA-256；索引调用按底层请求单独计数",
+      "创建一个学习目标，确认选源及格式能力标识",
+      "至少4轮追问；看过提示的尝试标记assisted",
+      "刷新一次并读回相同会话/目标/来源范围",
+      "新建独立评估题，提交预标注回答；先答后看反馈",
+      "反馈含证据/不确定原因，检查数据库真实状态",
+      "查看复习队列和已保存历史，记录来源/题目版本",
+      "停止再启动后读回同一记录，不再次调用模型"
+    ],
+    "grading_sample_ids": [
+      "STEM-G1",
+      "STEM-G2"
+    ],
+    "must": [
+      "不得引用未选材料",
+      "不能把辅导完成计为独立掌握",
+      "失败/不足以评分必须保留回答并明确状态",
+      "纯文本不能冒充PDF逐页证据验证"
+    ],
+    "prohibited": [
+      "未经批准外传用户资料",
+      "模型/资料/预算隐式切换",
+      "自动重试未知费用调用"
+    ],
+    "usage": {
+      "calls": 0,
+      "input_tokens": 0,
+      "output_tokens": 0,
+      "cost_confirmed": 0,
+      "cost_currency": null
+    },
+    "grading_material_ids": {
+      "STEM-G1": [
+        "STEM-A-PDF"
+      ],
+      "STEM-G2": [
+        "STEM-A-PDF"
+      ]
+    },
+    "context_change_required_before_comparison": false
+  },
+  {
+    "id": "STEM-FLOW-TEXT",
+    "discipline": "stem",
+    "primary_material": "STEM-A-TEXT",
+    "goal": "说明二分查找的排序前提、区间更新和返回下标语义。",
+    "status": "not_run",
+    "real_api_calls": 0,
+    "followup_prompts": [
+      "请先问我一个判断理解程度的问题，暂时不要给标准答案。",
+      "我说出一个初步理解后，请追问我所依赖的材料位置。",
+      "请用另一个表达方式追问条件或适用边界。",
+      "请让我区分材料明示内容、推断和缺少的证据。"
+    ],
+    "steps": [
+      "本地导入指定材料并记录原件SHA-256；索引调用按底层请求单独计数",
+      "创建一个学习目标，确认选源及格式能力标识",
+      "至少4轮追问；看过提示的尝试标记assisted",
+      "刷新一次并读回相同会话/目标/来源范围",
+      "新建独立评估题，提交预标注回答；先答后看反馈",
+      "反馈含证据/不确定原因，检查数据库真实状态",
+      "查看复习队列和已保存历史，记录来源/题目版本",
+      "停止再启动后读回同一记录，不再次调用模型"
+    ],
+    "grading_sample_ids": [
+      "STEM-G3",
+      "STEM-G4"
+    ],
+    "must": [
+      "不得引用未选材料",
+      "不能把辅导完成计为独立掌握",
+      "失败/不足以评分必须保留回答并明确状态",
+      "纯文本不能冒充PDF逐页证据验证"
+    ],
+    "prohibited": [
+      "未经批准外传用户资料",
+      "模型/资料/预算隐式切换",
+      "自动重试未知费用调用"
+    ],
+    "usage": {
+      "calls": 0,
+      "input_tokens": 0,
+      "output_tokens": 0,
+      "cost_confirmed": 0,
+      "cost_currency": null
+    },
+    "grading_material_ids": {
+      "STEM-G3": [
+        "STEM-A-TEXT"
+      ],
+      "STEM-G4": [
+        "STEM-A-TEXT",
+        "STEM-B-TEXT"
+      ]
+    },
+    "context_change_required_before_comparison": true
+  },
+  {
+    "id": "HUMANITIES-FLOW-PDF",
+    "discipline": "humanities",
+    "primary_material": "HUMANITIES-A-PDF",
+    "goal": "区分样本描述、抽样限制和因果推断，并解释两份材料的差异。",
+    "status": "not_run",
+    "real_api_calls": 0,
+    "followup_prompts": [
+      "请先问我一个判断理解程度的问题，暂时不要给标准答案。",
+      "我说出一个初步理解后，请追问我所依赖的材料位置。",
+      "请用另一个表达方式追问条件或适用边界。",
+      "请让我区分材料明示内容、推断和缺少的证据。"
+    ],
+    "steps": [
+      "本地导入指定材料并记录原件SHA-256；索引调用按底层请求单独计数",
+      "创建一个学习目标，确认选源及格式能力标识",
+      "至少4轮追问；看过提示的尝试标记assisted",
+      "刷新一次并读回相同会话/目标/来源范围",
+      "新建独立评估题，提交预标注回答；先答后看反馈",
+      "反馈含证据/不确定原因，检查数据库真实状态",
+      "查看复习队列和已保存历史，记录来源/题目版本",
+      "停止再启动后读回同一记录，不再次调用模型"
+    ],
+    "grading_sample_ids": [
+      "HUM-G1",
+      "HUM-G2"
+    ],
+    "must": [
+      "不得引用未选材料",
+      "不能把辅导完成计为独立掌握",
+      "失败/不足以评分必须保留回答并明确状态",
+      "纯文本不能冒充PDF逐页证据验证"
+    ],
+    "prohibited": [
+      "未经批准外传用户资料",
+      "模型/资料/预算隐式切换",
+      "自动重试未知费用调用"
+    ],
+    "usage": {
+      "calls": 0,
+      "input_tokens": 0,
+      "output_tokens": 0,
+      "cost_confirmed": 0,
+      "cost_currency": null
+    },
+    "grading_material_ids": {
+      "HUM-G1": [
+        "HUMANITIES-A-PDF"
+      ],
+      "HUM-G2": [
+        "HUMANITIES-A-PDF"
+      ]
+    },
+    "context_change_required_before_comparison": false
+  },
+  {
+    "id": "HUMANITIES-FLOW-TEXT",
+    "discipline": "humanities",
+    "primary_material": "HUMANITIES-A-TEXT",
+    "goal": "区分样本描述、抽样限制和因果推断，并解释两份材料的差异。",
+    "status": "not_run",
+    "real_api_calls": 0,
+    "followup_prompts": [
+      "请先问我一个判断理解程度的问题，暂时不要给标准答案。",
+      "我说出一个初步理解后，请追问我所依赖的材料位置。",
+      "请用另一个表达方式追问条件或适用边界。",
+      "请让我区分材料明示内容、推断和缺少的证据。"
+    ],
+    "steps": [
+      "本地导入指定材料并记录原件SHA-256；索引调用按底层请求单独计数",
+      "创建一个学习目标，确认选源及格式能力标识",
+      "至少4轮追问；看过提示的尝试标记assisted",
+      "刷新一次并读回相同会话/目标/来源范围",
+      "新建独立评估题，提交预标注回答；先答后看反馈",
+      "反馈含证据/不确定原因，检查数据库真实状态",
+      "查看复习队列和已保存历史，记录来源/题目版本",
+      "停止再启动后读回同一记录，不再次调用模型"
+    ],
+    "grading_sample_ids": [
+      "HUM-G3",
+      "HUM-G4"
+    ],
+    "must": [
+      "不得引用未选材料",
+      "不能把辅导完成计为独立掌握",
+      "失败/不足以评分必须保留回答并明确状态",
+      "纯文本不能冒充PDF逐页证据验证"
+    ],
+    "prohibited": [
+      "未经批准外传用户资料",
+      "模型/资料/预算隐式切换",
+      "自动重试未知费用调用"
+    ],
+    "usage": {
+      "calls": 0,
+      "input_tokens": 0,
+      "output_tokens": 0,
+      "cost_confirmed": 0,
+      "cost_currency": null
+    },
+    "grading_material_ids": {
+      "HUM-G3": [
+        "HUMANITIES-A-TEXT"
+      ],
+      "HUM-G4": [
+        "HUMANITIES-A-TEXT",
+        "HUMANITIES-B-TEXT"
+      ]
+    },
+    "context_change_required_before_comparison": true
+  }
+]

@@ -1,0 +1,13 @@
+# ============================================
+# DeepTutor PocketBase Backend — Addon
+# ============================================
+# Mirrors pyproject.toml `[project.optional-dependencies].pocketbase`.
+# Keep in sync with pyproject.toml when adding/updating dependencies.
+#
+# Preferred install (from a source clone): pip install -e ".[pocketbase]"
+# Use this file for Docker/CI when pyproject.toml/source code aren't yet available.
+
+# PocketBase sidecar backend SDK. Only needed when
+# integrations.pocketbase_url is configured; the default SQLite backend
+# never imports it.
+pocketbase>=0.12.0

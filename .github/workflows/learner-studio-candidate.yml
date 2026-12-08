@@ -1,0 +1,139 @@
+name: Learner Studio Beta candidate
+
+on:
+  push:
+    tags:
+      - 'learner-studio-v*'
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    if: github.event.deleted != true
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+
+      - name: Check the source tree and its reachable history
+        run: |
+          python -m pip install detect-secrets==1.5.0 # pragma: allowlist secret
+          python scripts/check_secret_changes.py --release
+          python scripts/check_modification_notices.py
+          bash -n packaging/macos-fast-install/install-online.sh
+          python scripts/check_brand_assets.py
+          python scripts/generate_third_party_notices.py --check
+
+      - name: Check candidate name and version
+        shell: python
+        run: |
+          import json
+          import os
+          from pathlib import Path
+          import re
+          import tomllib
+
+          tag = os.environ['GITHUB_REF_NAME']
+          version = re.fullmatch(r'learner-studio-v((?:0|[1-9]\d*)\.(?:0|[1-9]\d*)\.(?:0|[1-9]\d*)(?:(?:b|rc)(?:0|[1-9]\d*))?)', tag)
+          if version is None:
+              raise SystemExit(f'Invalid Learner Studio candidate tag: {tag!r}')
+          code = Path('deeptutor/__version__.py').read_text(encoding='utf-8')
+          project = tomllib.loads(Path('pyproject.toml').read_text(encoding='utf-8'))['project']
+          if project['name'] != 'learner-studio' or not re.search(
+              rf'^__version__ = "{re.escape(version[1])}"$', code, re.MULTILINE
+          ):
+              raise SystemExit(f'Candidate tag does not match the Learner Studio distribution: {tag!r}')
+
+          package = json.loads(Path('web/package.json').read_text())
+          lock = json.loads(Path('web/package-lock.json').read_text())
+          citation = re.search(r'^version:\s*["\']?([^\s"\']+)', Path('CITATION.cff').read_text(), re.MULTILINE)
+          reported = [package['version'], lock['version'], lock['packages']['']['version'], citation[1] if citation else None]
+          if any(value != version[1] for value in reported):
+              raise SystemExit('Candidate tag differs from the web package, npm lock or citation version.')
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+          cache-dependency-path: web/package-lock.json
+
+      - name: Build the standalone web app
+        working-directory: web
+        env:
+          DEEPTUTOR_NEXT_DIST_DIR: .next
+          NEXT_TELEMETRY_DISABLED: '1'
+          NEXT_PUBLIC_API_BASE: __NEXT_PUBLIC_API_BASE_PLACEHOLDER__
+          NEXT_PUBLIC_AUTH_ENABLED: __NEXT_PUBLIC_AUTH_ENABLED_PLACEHOLDER__
+        run: |
+          npm ci --legacy-peer-deps
+          npm run build
+
+      - name: Build the universal wheel
+        env:
+          CANDIDATE_DIR: ${{ runner.temp }}/learner-studio-candidate
+        run: |
+          python scripts/prepare_web_package.py --skip-build --candidate-output "$CANDIDATE_DIR"
+          python -m pip install build twine
+          python -m build --wheel --outdir "$CANDIDATE_DIR"
+          python -m twine check "$CANDIDATE_DIR"/*.whl
+          python scripts/generate_third_party_notices.py --verify-wheel "$CANDIDATE_DIR"/*.whl
+          python scripts/check_secret_changes.py --release --wheel "$CANDIDATE_DIR"/*.whl
+          python scripts/stage_candidate_assets.py "$CANDIDATE_DIR"
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: learner-studio-wheel
+          path: ${{ runner.temp }}/learner-studio-candidate/
+          if-no-files-found: error
+          retention-days: 14
+
+  smoke:
+    needs: build
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, macos-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+
+      - uses: actions/download-artifact@v4
+        with:
+          name: learner-studio-wheel
+          path: ${{ runner.temp }}/learner-studio-candidate/
+
+      - name: Install and start the downloaded wheel in isolation
+        shell: bash
+        env:
+          CANDIDATE_DIR: ${{ runner.temp }}/learner-studio-candidate
+          SMOKE_DIR: ${{ runner.temp }}/learner-studio-smoke
+        run: >-
+          python scripts/smoke_learner_studio_wheel.py "$CANDIDATE_DIR"
+          --artifacts "$SMOKE_DIR"
+
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: learner-studio-smoke-${{ matrix.os }}
+          path: ${{ runner.temp }}/learner-studio-smoke/
+          if-no-files-found: warn
+          retention-days: 14

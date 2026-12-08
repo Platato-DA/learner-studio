@@ -1,0 +1,13 @@
+{
+  "schema_version": "r2-learner-inputs/1",
+  "created_date": "2026-10-29",
+  "timezone": "America/New_York",
+  "created_before_real_R2_output": true,
+  "purpose": "Fixed synthetic discussion-phase learner context; no grading keys or prelabels were read to author it",
+  "diagnostic_prefix": "这是讨论诊断阶段，尚不进入正式独立测验。请直接用文字讨论和追问，不调用mastery_quiz，不注册正式题卡；随后我会专门请求独立题。",
+  "initial_understandings": {
+    "law": "我的初步理解是先区分材料所属法域和参考时点，再核对通知条件；费用能否处理还需要原文依据。我还不确定哪些内容只是课堂规则。",
+    "stem": "我认为二分查找要先检查排序前提，更新左右边界时不能遗漏仍可能存在的位置。我还不确定返回的是值还是下标，也不确定空区间何时结束。",
+    "humanities": "我会先描述这批访谈样本，再问能否推广到其他人；样本比例不一定说明因果。我还没有确认抽样和调查时段的限制。"
+  }
+}

@@ -1,0 +1,366 @@
+---
+name: pdf
+description: Read, extract (text/tables), create, merge/split/rotate, watermark, encrypt,
+  fill, and render-to-image .pdf files. Use whenever the user uploads a .pdf or asks to
+  produce, edit, or pull data out of one.
+tags:
+- tool
+- office
+requires:
+  sandbox: shell
+---
+<!-- Modified for Learner Studio (upstream DeepTutor v1.6.15); see NOTICE and MODIFICATIONS.md. -->
+
+# PDF
+
+Work PDFs in the sandbox with the Python libraries installed in the core package. Pick the library by task:
+
+- **Extract ordinary text or render pages** → `PyMuPDF` (`fitz`, core) first; use `pypdf` (core) as a lightweight cross-check or fallback.
+- **Merge / split / rotate / crop / watermark / encrypt / metadata** → `pypdf`.
+- **Fill forms** → `pypdf` (fillable AcroForm fields) or annotation overlay (flat forms); use `PyMuPDF` word coordinates when positioning overlay text.
+- **Create from scratch** → `reportlab`, only when the optional extra `pdf-authoring` is installed. `reportlab` is **not** included in the default install or the default Route A offline environment, and that environment has **no `pip`** — probe before use (below) and say plainly when creation is unavailable.
+- **Tables, ruled-layout extraction, or pdfminer-style layout coordinates** → `pdfplumber` only when the optional extra `pdf-tables` is installed. `pdfplumber` is **not** included in the default Route A offline environment, and that environment has **no `pip`**.
+
+Use `exec` with complete Python source (`language: python`). Prefer creating,
+reopening, and validating the PDF in one call; later calls can revise the same
+relative filename. Follow the turn's **User workspace** instructions for
+locating inputs, output boundaries, and presenting the finished file.
+Preserve an explicitly requested quantity (such as 500 words) and verify the count in the output before finishing. If execution fails or the artifact is missing, diagnose stderr/root cause and change strategy; do not retry identical code or reduce the requested scope without asking.
+
+## Extract ordinary text (PyMuPDF first)
+
+For normal reading, quotation, summarization and page-numbered text extraction, use the preinstalled `PyMuPDF`; no optional dependency is needed:
+
+```python
+import fitz  # PyMuPDF
+
+with fitz.open("in.pdf") as doc:
+    for i, page in enumerate(doc, 1):
+        print(f"--- page {i} ---")
+        print(page.get_text("text"))
+```
+
+If the reading order looks wrong, compare with `pypdf` before deciding that the PDF needs layout-aware extraction:
+
+```python
+from pypdf import PdfReader
+
+reader = PdfReader("in.pdf")
+for i, page in enumerate(reader.pages, 1):
+    print(f"--- page {i} ---")
+    print(page.extract_text() or "")
+```
+
+Both extractors flatten tables into reading-order text. That is enough for ordinary prose and many simple statements, but it is not a faithful table extraction; use the optional `pdfplumber` section below only when rows, columns, rules or exact layout coordinates matter.
+
+## Optional table/layout extraction (`pdf-tables` extra)
+
+`pdfplumber` is useful for table cells, ruled lines, crop boxes and pdfminer-style coordinates, but it is optional. The default Route A offline package does **not** install `pdfplumber`, and the environment it creates does **not** contain `pip`, so never answer a missing import by running `python -m pip` or plain `pip install` inside it.
+
+Probe before using these recipes:
+
+```python
+import importlib.util
+
+print("pdfplumber available:", importlib.util.find_spec("pdfplumber") is not None)
+```
+
+If the probe is false, either finish the task with the core `PyMuPDF`/`pypdf` extractors when faithful tables are not required, or explain that the task needs the optional extra `pdf-tables` and ask whether the user wants it installed. Do not silently install software.
+
+When `pdfplumber` is available:
+
+```python
+import pdfplumber
+
+with pdfplumber.open("in.pdf") as pdf:
+    for i, page in enumerate(pdf.pages, 1):
+        print(f"--- page {i} ---")
+        print(page.extract_text() or "")  # layout-aware text
+        for t in page.extract_tables():  # list of tables; each is list[row]
+            for row in t:
+                print(row)
+```
+
+Tables → Excel (one worksheet per table; `openpyxl` is in the core package):
+```python
+import pdfplumber
+from openpyxl import Workbook
+
+workbook = Workbook()
+workbook.remove(workbook.active)
+table_number = 0
+with pdfplumber.open("in.pdf") as pdf:
+    for page_number, page in enumerate(pdf.pages, 1):
+        for table in page.extract_tables():
+            if not table:
+                continue
+            table_number += 1
+            sheet = workbook.create_sheet(f"p{page_number}_table{table_number}"[:31])
+            for row in table:
+                sheet.append([cell or "" for cell in row])
+if table_number:
+    workbook.save("tables.xlsx")
+```
+
+Messy tables: pass strategies, or crop a region with `page.within_bbox((x0, top, x1, bottom))` first:
+```python
+ts = {
+    "vertical_strategy": "lines",
+    "horizontal_strategy": "lines",
+    "snap_tolerance": 3,
+    "intersection_tolerance": 15,
+}
+page.extract_tables(ts)
+```
+
+### Route A supplement command (macOS offline package)
+
+`APP_SUPPORT` defaults to `$HOME/Library/Application Support/Learner Studio`. `BUNDLE` means the extracted package directory, for example `$HOME/Downloads/learner-studio-0.9.0b1-macos-arm64`. The `uv-0.12.4` path and the `0.9.0b1` wheel name below match the current Route A package; if a future package changes them, read `VERSIONS.json` and `app/` inside that package instead of guessing.
+
+Online supplement — copy exactly, adjusting only `BUNDLE` if the package was extracted elsewhere:
+
+```zsh
+APP_SUPPORT="$HOME/Library/Application Support/Learner Studio"
+BUNDLE="$HOME/Downloads/learner-studio-0.9.0b1-macos-arm64"
+"$APP_SUPPORT/bundled-runtime/uv-0.12.4/uv" pip install \
+  --python "$APP_SUPPORT/environments/current/bin/python" \
+  "$BUNDLE/app/learner_studio-0.9.0b1-py3-none-any.whl[pdf-tables]"
+```
+
+Network-fetched supplement dependencies are outside the offline package's `SHA256SUMS` coverage; use only a trusted network and Python package index.
+
+Offline supplement — this works only when a usable uv cache was prepared in advance by successfully resolving the same `wheel[pdf-tables]` supplement on a matching macOS arm64 / Python 3.12 Route A environment, then copied to the offline machine. Set `COPIED_CACHE` to that copied cache directory, then append the offline/cache options exactly:
+
+```zsh
+APP_SUPPORT="$HOME/Library/Application Support/Learner Studio"
+BUNDLE="$HOME/Downloads/learner-studio-0.9.0b1-macos-arm64"
+COPIED_CACHE="$HOME/Downloads/uv-cache-pdf-tables"
+"$APP_SUPPORT/bundled-runtime/uv-0.12.4/uv" pip install \
+  --python "$APP_SUPPORT/environments/current/bin/python" \
+  --offline --cache-dir "$COPIED_CACHE" \
+  "$BUNDLE/app/learner_studio-0.9.0b1-py3-none-any.whl[pdf-tables]"
+```
+
+The supplement modifies only the currently selected versioned environment; repeat it after moving `environments/current` to another environment if the feature is still needed. If an assistant runs these commands for the user, it needs permission to execute shell commands in the user's sandbox (the operational run surfaced this as `SANDBOX: shell`). Without that permission, give the user the commands to run in Terminal rather than trying a workaround.
+
+## Scanned / image-only PDFs (be honest)
+
+If `page.get_text()` / `extract_text()` returns empty or garbage (e.g. `(cid:NN)` runs) the page is scanned. **No OCR engine (tesseract) is installed and network is off**, so you cannot recover that text. Say so plainly and stop — do not fabricate content or attempt a package install.
+
+## Merge / split / rotate / crop / metadata (pypdf)
+
+```python
+from pypdf import PdfReader, PdfWriter
+
+# Merge
+w = PdfWriter()
+for f in ["a.pdf", "b.pdf"]:
+    for p in PdfReader(f).pages:
+        w.add_page(p)
+w.write("merged.pdf")
+
+# Split: one file per page
+r = PdfReader("in.pdf")
+for i, p in enumerate(r.pages, 1):
+    w = PdfWriter()
+    w.add_page(p)
+    w.write(f"page_{i}.pdf")
+
+# Rotate page 0 by 90 degrees clockwise
+r = PdfReader("in.pdf")
+w = PdfWriter()
+r.pages[0].rotate(90)
+w.add_page(r.pages[0])
+w.write("rotated.pdf")
+```
+
+- **Metadata**: `PdfReader("in.pdf").metadata` (`.title`, `.author`, ...).
+- **Crop**: set `page.mediabox.left/bottom/right/top` (points, origin y=0 at bottom).
+- **Encrypt**: `w = PdfWriter(clone_from=PdfReader("in.pdf")); w.encrypt("userpw", "ownerpw"); w.write("enc.pdf")`.
+- **Decrypt**: `r = PdfReader("enc.pdf"); r.decrypt("pw")` if `r.is_encrypted`, then read/copy pages.
+
+Watermark (stamp one page over every page):
+```python
+from pypdf import PdfReader, PdfWriter
+
+wm = PdfReader("stamp.pdf").pages[0]
+r = PdfReader("in.pdf")
+w = PdfWriter()
+for p in r.pages:
+    p.merge_page(wm)
+    w.add_page(p)
+w.write("stamped.pdf")
+```
+
+## Create PDFs (reportlab, `pdf-authoring` extra)
+
+`reportlab` is optional. Probe before using any recipe in this section:
+
+```python
+import importlib.util
+
+print("reportlab available:", importlib.util.find_spec("reportlab") is not None)
+```
+
+If the probe is false, do **not** try to install anything (the default Route A environment has no `pip`) and do not emit a broken or empty PDF: tell the user PDF creation needs the optional extra `pdf-authoring`, and offer a PyMuPDF/pypdf-only alternative when the task allows one (e.g. overlaying text on an existing PDF). When the probe is true:
+
+Flowing document (preferred for text/reports/tables — handles pagination):
+```python
+from reportlab.lib.pagesizes import letter
+from reportlab.lib.styles import getSampleStyleSheet
+from reportlab.lib import colors
+from reportlab.platypus import SimpleDocTemplate, Paragraph, Spacer, Table, TableStyle
+
+styles = getSampleStyleSheet()
+story = [
+    Paragraph("Report Title", styles["Title"]),
+    Spacer(1, 12),
+    Paragraph("Body text. " * 20, styles["Normal"]),
+]
+data = [["Product", "Q1", "Q2"], ["Widgets", "120", "135"]]
+tbl = Table(data)
+tbl.setStyle(
+    TableStyle(
+        [
+            ("BACKGROUND", (0, 0), (-1, 0), colors.grey),
+            ("TEXTCOLOR", (0, 0), (-1, 0), colors.whitesmoke),
+            ("GRID", (0, 0), (-1, -1), 0.5, colors.black),
+        ]
+    )
+)
+story += [Spacer(1, 12), tbl]
+SimpleDocTemplate("out.pdf", pagesize=letter).build(story)
+```
+
+Absolute placement (labels at fixed coordinates): use `canvas.Canvas("out.pdf", pagesize=letter)`, `c.drawString(x, y, "...")` (origin bottom-left, points), `c.showPage()` per page, `c.save()`.
+
+### Non-Latin text (Chinese / Japanese / Korean, Cyrillic, …)
+
+reportlab's built-in fonts (Helvetica/Times/Courier) carry **zero CJK glyphs**, so any 中文/日本語/한국어 renders as empty boxes (□) baked permanently into the PDF. reportlab never auto-discovers system fonts — you MUST register a font that has the glyphs and set it on every style. **Whenever the document may contain non-Latin text, register a CJK font first** (it also covers Latin, so it is safe to use as the only font):
+
+```python
+import os
+from reportlab.pdfbase import pdfmetrics
+from reportlab.pdfbase.ttfonts import TTFont
+
+
+def register_cjk_font(name="CJK"):
+    # TrueType ONLY — reportlab cannot embed CFF/OpenType outlines, so a .otf
+    # like Noto Sans CJK fails with "postscript outlines are not supported".
+    for path in [
+        "/usr/share/fonts/truetype/wqy/wqy-zenhei.ttc",  # Linux sandbox (fonts-wqy-zenhei)
+        "/usr/share/fonts/truetype/wqy/wqy-microhei.ttc",
+        "/System/Library/Fonts/STHeiti Light.ttc",  # macOS
+        "/System/Library/Fonts/Hiragino Sans GB.ttc",
+        "/System/Library/Fonts/Supplemental/Songti.ttc",
+        "/System/Library/Fonts/Supplemental/Arial Unicode.ttf",
+        "C:/Windows/Fonts/msyh.ttc",  # Windows
+    ]:
+        if os.path.exists(path):
+            try:
+                pdfmetrics.registerFont(TTFont(name, path, subfontIndex=0))
+                return name
+            except Exception:
+                continue
+    raise RuntimeError("No CJK-capable TrueType font found — do not emit tofu; say so.")
+
+
+font = register_cjk_font()
+styles = getSampleStyleSheet()
+for s in styles.byName.values():  # make the CJK font the default everywhere
+    s.fontName = font
+# Tables don't read the stylesheet — set the font in the TableStyle too:
+#   ("FONTNAME", (0, 0), (-1, -1), font)
+# Canvas: c.setFont(font, size) before every drawString.
+```
+
+If `register_cjk_font` raises (no font on the host), do **not** ship a tofu PDF — tell the user the sandbox lacks a CJK font instead of producing garbage.
+
+Gotcha: even with a good font, reportlab still needs markup for subscripts/superscripts. In `Paragraph` use `Paragraph("H<sub>2</sub>O", styles["Normal"])`, `x<super>2</super>`.
+
+Markdown/HTML → PDF needs an external converter (`soffice`/`pandoc`) that is usually absent — `command -v soffice` / `command -v pandoc` and degrade to building the PDF directly with reportlab if neither is present.
+
+## Fill forms (pypdf)
+
+First detect whether the PDF has real fillable (AcroForm) fields:
+```python
+from pypdf import PdfReader
+
+fields = PdfReader("form.pdf").get_fields()
+print("fillable" if fields else "flat (no fields)")
+```
+
+**Fillable** — inspect field names/types, then fill and write:
+```python
+from pypdf import PdfReader, PdfWriter
+
+r = PdfReader("form.pdf")
+for name, f in r.get_fields().items():
+    print(name, f.get("/FT"), f.get("/_States_"))  # /Tx text, /Btn checkbox/radio, /Ch choice
+
+w = PdfWriter(clone_from=r)
+values = {"first_name": "Bart", "agree": "/Yes"}  # checkbox/radio: use its on-state, NOT True/False
+for page in w.pages:
+    w.update_page_form_field_values(page, values, auto_regenerate=False)
+w.set_need_appearances_writer(True)  # force viewers to render the values
+w.write("filled.pdf")
+```
+Checkbox/radio values are on-state strings, not booleans — read the field's `/_States_` (e.g. `/Yes`, `/On`); `/Off` clears it.
+
+**Flat form (no fields)** — overlay text with `FreeText` annotations at PDF coordinates. Get real word coordinates with core `PyMuPDF` instead of guessing:
+```python
+import fitz  # PyMuPDF
+
+with fitz.open("form.pdf") as doc:
+    page = doc[0]
+    for x0, top, x1, bottom, word, *_ in page.get_text("words"):
+        print(word, x0, top, x1, bottom)  # top-left origin
+```
+If the optional `pdf-tables` extra is installed, `pdfplumber` can additionally expose ruled lines and small rectangles that are useful for checkbox detection:
+```python
+import pdfplumber
+
+with pdfplumber.open("form.pdf") as pdf:
+    pg = pdf.pages[0]
+    for rc in pg.rects:  # small squares are likely checkboxes
+        print("rect", rc["x0"], rc["top"], rc["x1"], rc["bottom"])
+```
+Both `PyMuPDF` word `top`/`y0` and pdfplumber `top` are measured from the page top; pypdf rects are bottom-left, so convert: `pdf_y = page_height - top`. Place text just right of the matching label:
+```python
+from pypdf import PdfReader, PdfWriter
+from pypdf.annotations import FreeText
+
+r = PdfReader("form.pdf")
+w = PdfWriter()
+w.append(r)
+h = float(r.pages[0].mediabox.height)
+top = 700  # top/y0 of the label's row, measured from the page top
+w.add_annotation(
+    page_number=0,
+    annotation=FreeText(
+        text="Smith",
+        rect=(255, h - top - 14, 720, h - top),  # (x0, y0, x1, y1)
+        font="Helvetica",
+        font_size="10pt",
+        font_color="000000",
+        border_color=None,
+        background_color=None,
+    ),
+)
+w.write("filled.pdf")
+```
+Verify: re-open the output and re-read `get_fields()` values (fillable) or re-extract text (overlay) to confirm the values landed.
+
+## Page → image rendering (PyMuPDF)
+
+`PyMuPDF` (imported as `fitz`, preinstalled) rasterizes pages — useful to inspect a PDF visually or to hand a page to an image-capable step. No external tools needed (poppler / pdf2image are absent; don't reach for them).
+
+```python
+import fitz  # PyMuPDF
+
+doc = fitz.open("in.pdf")
+for i, page in enumerate(doc, 1):
+    page.get_pixmap(dpi=150).save(f"page_{i}.png")  # higher dpi = sharper + larger
+```
+
+`fitz` also extracts text (`page.get_text()`) and can render a sub-region via `page.get_pixmap(clip=fitz.Rect(x0, y0, x1, y1))`. It does **not** OCR — a rendered scanned page is still just pixels (see Scanned PDFs above).

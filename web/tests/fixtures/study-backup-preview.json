@@ -1,0 +1,35 @@
+{
+  "preview_token": "offline-fixture-0000000000000000000000000000000000000",
+  "package_sha256": "e5c0494ef338f9a5ff7ac73dbc83850977abd831a656efd47f57673cd8b91513",
+  "schema_version": "deeptutor-study-package/1",
+  "source": {
+    "display_name": "General workspace",
+    "exported_at": "2026-10-31T02:49:08.371730+00:00",
+    "workspace_id": ""
+  },
+  "counts": {
+    "attempts": 36,
+    "exercises": 36,
+    "manual_notes": 3,
+    "notebooks": 2,
+    "records": 4,
+    "relations": 5,
+    "request_intents": 3
+  },
+  "warnings": [
+    "Source original files are not included; saved references preserve their original identity and may need relinking in the restored workspace.",
+    "Browser drafts are not included; export and import drafts separately for the verified account and workspace.",
+    "Credentials and settings are excluded. Restore creates a new registered workspace and keeps the source workspace."
+  ],
+  "coverage": {
+    "manual_practice": "included",
+    "native_notebooks": "included",
+    "request_intents": "included",
+    "relations": "included_as_saved_references",
+    "source_originals": "reference_only",
+    "browser_drafts": "separate_export",
+    "credentials": "excluded",
+    "settings": "excluded"
+  },
+  "expires_at": 1893456000
+}

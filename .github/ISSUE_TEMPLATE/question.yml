@@ -1,0 +1,12 @@
+# Modified for Learner Studio (upstream DeepTutor v1.6.15); see NOTICE and MODIFICATIONS.md.
+name: Using learner studio / 使用问题
+description: Ask a question about an existing feature or guide.
+title: "[Question] "
+body:
+  - type: textarea
+    id: question
+    attributes:
+      label: Your question / 你的问题
+      description: Include your version, the screen or guide you are using and what you have tried. Keep private material and API keys out of the issue.
+    validations:
+      required: true

@@ -1,0 +1,23 @@
+# Modified for Learner Studio (upstream DeepTutor v1.6.15); see NOTICE and MODIFICATIONS.md.
+cff-version: 1.2.0
+message: "If you use this software, please cite it as below."
+title: "Learner Studio"
+type: software
+abstract: "A local-first learning workspace for reading course materials, checking cited answers and planning practice."
+keywords:
+  - education
+  - course materials
+  - local-first
+authors:
+  - name: "Learner Studio contributors"
+license: AGPL-3.0-only
+version: "0.9.0b1"
+references:
+  - type: software
+    title: "DeepTutor"
+    abstract: "Upstream project Learner Studio is built on, at release v1.6.15 (Apache-2.0)."
+    authors:
+      - name: "Data Intelligence Lab, The University of Hong Kong"
+    url: "https://github.com/HKUDS/DeepTutor/tree/v1.6.15"
+    license: Apache-2.0
+    version: "1.6.15"

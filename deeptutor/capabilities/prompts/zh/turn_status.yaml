@@ -1,0 +1,4 @@
+# Modified for Learner Studio (upstream DeepTutor v1.6.15); see NOTICE and MODIFICATIONS.md.
+notices:
+  capability_incomplete: "请求的操作未完成，请重试。之前保存的内容已保留。"
+  empty_visible_answer: "模型这次没有产生可见回答。请重试。"
