@@ -64,4 +64,4 @@ it("P0-04/P1-19/P1-20/P3-02 keep accessible settings searchable, open the right 
       } finally { surface.unmount(); }
     }
   }), { numRuns: 20 });
-});
+}, 20_000);

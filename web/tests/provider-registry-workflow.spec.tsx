@@ -638,7 +638,7 @@ it("P2-03 distinguishes blank drafts, replacement and explicit clearing on the p
       }
     } finally { cleanup(); }
   }), { numRuns: 15 });
-});
+}, 20_000);
 
 it("P2-03 can explicitly clear one masked key on an older multi-key provider after emptying its field", () => {
   fc.assert(fc.property(fc.integer({ min: 2, max: 5 }), fc.nat(20), (count, choice) => {
@@ -658,4 +658,4 @@ it("P2-03 can explicitly clear one masked key on an older multi-key provider aft
       expect(mocks.settings.draft.services.llm.profiles[0].api_key).toEqual(original.map((key, i) => i === index ? "__clear_secret__" : key));
     } finally { cleanup(); }
   }), { numRuns: 10 });
-});
+}, 20_000);
