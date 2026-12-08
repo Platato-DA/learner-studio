@@ -48,7 +48,7 @@ attrs==26.1.0
 banks==2.5.1
     # via
     #   llama-index-core
-bcrypt==5.0.0
+bcrypt==5.1.0
     # via
     #   learner-studio (pyproject.toml)
 bm25s==0.3.15
