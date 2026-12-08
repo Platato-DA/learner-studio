@@ -116,7 +116,7 @@ jobs:
         with:
           node-version: '22'
 
-      - uses: actions/download-artifact@v4
+      - uses: actions/download-artifact@v8
         with:
           name: learner-studio-wheel
           path: ${{ runner.temp }}/learner-studio-candidate/

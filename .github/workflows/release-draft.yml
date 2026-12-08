@@ -68,20 +68,20 @@ jobs:
       contents: write
     steps:
       - name: Download macOS desktop package
-        uses: actions/download-artifact@v4
+        uses: actions/download-artifact@v8
         with:
           name: learner-studio-desktop-macos-arm64
           path: dist/release-artifacts/macos-arm64
 
       - name: Download Windows desktop package
-        uses: actions/download-artifact@v4
+        uses: actions/download-artifact@v8
         with:
           name: learner-studio-desktop-windows-x64
           path: dist/release-artifacts/windows-x64
 
       - name: Download updater signatures and merged manifest
         if: vars.TAURI_UPDATER_ENABLED == 'true'
-        uses: actions/download-artifact@v4
+        uses: actions/download-artifact@v8
         with:
           pattern: learner-studio-desktop-updater-*
           path: dist/release-artifacts/updater

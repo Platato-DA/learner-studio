@@ -440,13 +440,13 @@ jobs:
           python-version: "3.12"
 
       - name: Download macOS updater fragment
-        uses: actions/download-artifact@v4
+        uses: actions/download-artifact@v8
         with:
           name: learner-studio-desktop-updater-macos-arm64
           path: dist/updater-fragments/macos-arm64
 
       - name: Download Windows updater fragment
-        uses: actions/download-artifact@v4
+        uses: actions/download-artifact@v8
         with:
           name: learner-studio-desktop-updater-windows-x64
           path: dist/updater-fragments/windows-x64
