@@ -113,9 +113,11 @@ ts = {
 page.extract_tables(ts)
 ```
 
-### Route A supplement command (macOS offline package)
+### 历史 Route A macOS 离线 wheel 包补充命令（Historical / legacy Route A offline wheel package）
 
-`APP_SUPPORT` defaults to `$HOME/Library/Application Support/Learner Studio`. `BUNDLE` means the extracted package directory, for example `$HOME/Downloads/learner-studio-0.9.0b2-macos-arm64`. The `uv-0.12.4` path and the `0.9.0b2` wheel name below match the current Route A package; if a future package changes them, read `VERSIONS.json` and `app/` inside that package instead of guessing.
+These commands are retained only for a historical Route A macOS offline wheel package. Current public GitHub Releases distribute offline desktop applications, not standalone wheel packages, so do not look for these files in a current desktop Release.
+
+`APP_SUPPORT` defaults to `$HOME/Library/Application Support/Learner Studio`. `BUNDLE` means the extracted package directory, for example `$HOME/Downloads/learner-studio-0.9.0b2-macos-arm64`. The `uv-0.12.4` path and the `0.9.0b2` wheel name below match the historical Route A package; if a future package changes them, read `VERSIONS.json` and `app/` inside that package instead of guessing.
 
 Online supplement — copy exactly, adjusting only `BUNDLE` if the package was extracted elsewhere:
 

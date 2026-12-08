@@ -2,7 +2,7 @@
 
 ## Versions
 
-Security fixes target the current 0.9.0b2 candidate. Include the version from `learner-studio --version` in your report.
+Security fixes target the current 0.9.0b3 candidate. Include the version from `learner-studio --version` in your report.
 
 ## Report a security problem privately
 
@@ -14,7 +14,7 @@ Report ordinary installation, UI and learning-quality issues using the public te
 
 ## 安全问题报告
 
-当前维护的候选版本为 0.9.0b2。请在报告中附上 `learner-studio --version` 输出的版本号。
+当前维护的候选版本为 0.9.0b3。请在报告中附上 `learner-studio --version` 输出的版本号。
 
 如已开启私密报告，请在本仓库的 **Security → Report a vulnerability** 提交。参加私下测试时，可使用向你提供候选包的私下联系方式。如果这两个方式都没有，可以发 Issue 索要联系方法，只写联系请求即可。
 

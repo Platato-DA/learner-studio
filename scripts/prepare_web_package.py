@@ -215,6 +215,12 @@ def _clear_build_preview_keys(bundle: Path) -> None:
     for field in ("previewModeId", "previewModeSigningKey", "previewModeEncryptionKey"):
         preview_manifest["preview"][field] = f"__LEARNER_STUDIO_NEXT_{field.upper()}__"
     prerender.write_text(json.dumps(preview_manifest), encoding="utf-8")
+    preview_props = bundle / ".next" / "server" / "preview-props.json"
+    if preview_props.is_file():
+        props = json.loads(preview_props.read_bytes())
+        for field in ("previewModeId", "previewModeSigningKey", "previewModeEncryptionKey"):
+            props[field] = f"__LEARNER_STUDIO_NEXT_{field.upper()}__"
+        preview_props.write_text(json.dumps(props), encoding="utf-8")
     reference_manifest = json.loads(references.read_bytes())
     if reference_manifest["node"] or reference_manifest["edge"]:
         raise SystemExit(

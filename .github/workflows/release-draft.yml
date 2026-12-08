@@ -29,7 +29,7 @@ jobs:
             refs/tags/v*) ;;
             *)
               echo "Desktop draft releases publish only from tags matching v*; got ${GITHUB_REF}." >&2
-              echo "Push a tag such as v0.9.0-beta.2 or dispatch this workflow on that tag ref." >&2
+              echo "Push a tag such as v0.9.0-beta.3 or dispatch this workflow on that tag ref." >&2
               exit 1
               ;;
           esac
@@ -94,7 +94,7 @@ jobs:
           set -Eeuo pipefail
           staging="$RUNNER_TEMP/release-assets"
           mkdir -p "$staging"
-          version_label="0.9.0b2"
+          version_label="0.9.0b3"
           mac_prefix="Learner-Studio-${version_label}-macos-arm64"
           windows_prefix="Learner-Studio-${version_label}-windows-x64"
 
@@ -160,12 +160,12 @@ jobs:
 
           Choose the offline package for your computer:
 
-          - **Apple Silicon macOS:** download `Learner-Studio-0.9.0b2-macos-arm64.dmg` for drag-and-drop installation, or `Learner-Studio-0.9.0b2-macos-arm64.app.tar.gz` together with `install-desktop-macos.sh` for a verified terminal installation.
-          - **Windows x64:** download `Learner-Studio-0.9.0b2-windows-x64-setup.exe` for the installer, or `Learner-Studio-0.9.0b2-windows-x64-portable.zip` for the portable package.
+          - **Apple Silicon macOS:** download `Learner-Studio-0.9.0b3-macos-arm64.dmg` for drag-and-drop installation, or `Learner-Studio-0.9.0b3-macos-arm64.app.tar.gz` together with `install-desktop-macos.sh` for a verified terminal installation.
+          - **Windows x64:** download `Learner-Studio-0.9.0b3-windows-x64-setup.exe` for the installer, or `Learner-Studio-0.9.0b3-windows-x64-portable.zip` for the portable package.
 
           Before installing, compare each file with its `.sha256` sidecar. On macOS: `shasum -a 256 -c <file>.sha256`. On Windows PowerShell: `(Get-FileHash .\<file>).Hash`.
 
-          Signature status in this beta: the macOS app is ad-hoc signed and is not Apple-notarized yet; the Windows artifacts do not currently carry an Authenticode publisher signature; the project plans to apply for free SignPath Foundation open-source signing. After checking the digest, use the normal macOS Gatekeeper / Privacy & Security flow or Windows SmartScreen **More info → Run anyway** flow. Do not remove macOS quarantine attributes manually.
+          Signature status in this beta: the macOS app is ad-hoc signed and is not Apple-notarized yet; the Windows artifacts do not currently carry an Authenticode publisher signature; the project plans to apply for free SignPath Foundation open-source signing. After checking the digest, use the normal operating-system trust flow. On macOS, if Gatekeeper blocks the first launch, open **System Settings → Privacy & Security → Open Anyway** for Learner Studio, then launch it again and confirm. On Windows SmartScreen, choose **More info → Run anyway**. Do not remove macOS quarantine attributes manually.
 
           Beta boundary: Apple Silicon macOS and Windows x64 are the supported desktop targets; Linux is not a supported desktop target. Please report problems through the repository issue tracker.
 
@@ -173,12 +173,12 @@ jobs:
 
           请按电脑平台选择离线安装包：
 
-          - **Apple Silicon macOS：**拖放安装下载 `Learner-Studio-0.9.0b2-macos-arm64.dmg`；终端校验安装下载 `Learner-Studio-0.9.0b2-macos-arm64.app.tar.gz` 并搭配 `install-desktop-macos.sh`。
-          - **Windows x64：**安装器下载 `Learner-Studio-0.9.0b2-windows-x64-setup.exe`；免安装便携包下载 `Learner-Studio-0.9.0b2-windows-x64-portable.zip`。
+          - **Apple Silicon macOS：**拖放安装下载 `Learner-Studio-0.9.0b3-macos-arm64.dmg`；终端校验安装下载 `Learner-Studio-0.9.0b3-macos-arm64.app.tar.gz` 并搭配 `install-desktop-macos.sh`。
+          - **Windows x64：**安装器下载 `Learner-Studio-0.9.0b3-windows-x64-setup.exe`；免安装便携包下载 `Learner-Studio-0.9.0b3-windows-x64-portable.zip`。
 
           安装前请将每个文件与对应 `.sha256` 校验文件核对。macOS 执行 `shasum -a 256 -c <file>.sha256`；Windows PowerShell 执行 `(Get-FileHash .\<file>).Hash`。
 
-          当前 Beta 签名状态：macOS 应用为 ad-hoc 签名，尚未进行 Apple 公证；Windows 制品当前未附加 Authenticode 发布者签名；项目计划申请免费的 SignPath Foundation 开源签名。核对摘要后，请通过 macOS Gatekeeper /「隐私与安全性」或 Windows SmartScreen「更多信息 → 仍要运行」的系统流程放行，不要手动删除 macOS 隔离属性。
+          当前 Beta 签名状态：macOS 应用为 ad-hoc 签名，尚未进行 Apple 公证；Windows 制品当前未附加 Authenticode 发布者签名；项目计划申请免费的 SignPath Foundation 开源签名。核对摘要后，请走系统正常信任流程。macOS 首次打开若被 Gatekeeper 拦截，请打开「系统设置 → 隐私与安全性」，在安全性提示中为 Learner Studio 选择「仍要打开」（System Settings → Privacy & Security → Open Anyway），随后再次启动并确认；Windows SmartScreen 请选择「更多信息 → 仍要运行」。不要手动删除 macOS 隔离属性。
 
           Beta 边界：桌面端支持 Apple Silicon macOS 与 Windows x64；Linux 不是受支持的桌面目标。请通过仓库 Issue 跟踪器反馈问题。
           NOTES

@@ -37,7 +37,7 @@ def _assert_updater_environment(env):
 def test_tauri_desktop_release_version_and_webview2_bootstrapper():
     config = json.loads((ROOT / "apps/desktop/src-tauri/tauri.conf.json").read_text())
 
-    assert config["version"] == "0.9.0-beta.2"
+    assert config["version"] == "0.9.0-beta.3"
     assert config["bundle"]["windows"]["webviewInstallMode"] == {
         "type": "embedBootstrapper",
         "silent": True,
@@ -241,8 +241,70 @@ def test_windows_boundary_tests_install_measured_python_dependencies():
 
     assert install_lines == [
         "python -m pip install --upgrade pip",
-        "python -m pip install pytest pytest-asyncio psutil PyYAML cryptography httpx aiohttp pydantic pydantic-settings loguru 'pywin32; sys_platform == \"win32\"'",
+        "python -m pip install pytest pytest-asyncio psutil PyYAML cryptography httpx aiohttp pydantic pydantic-settings loguru rich packaging 'pywin32; sys_platform == \"win32\"'",
     ]
+
+
+def test_windows_boundary_tests_cover_launcher_desktop_contract():
+    workflow = _desktop_workflow()
+    boundary = _named_step(workflow, "windows-x64", "Python Windows boundary tests")
+
+    assert (
+        "python -m pytest -q tests/test_desktop_runtime_builder.py "
+        "tests/services/parsing/test_mineru_process_lifecycle.py "
+        "tests/runtime/test_launcher.py tests/runtime/test_desktop_handshake.py"
+    ) in boundary["run"]
+
+
+def test_windows_packaged_first_start_smoke_is_desktop_shell_equivalent():
+    workflow = _desktop_workflow()
+    steps = workflow["jobs"]["windows-x64"]["steps"]
+    package_smoke = _named_step(workflow, "windows-x64", "Package smoke checks")
+    first_start = _named_step(workflow, "windows-x64", "Packaged first-start smoke")
+    diagnostics = _named_step(workflow, "windows-x64", "Upload packaged first-start diagnostics")
+    script = (ROOT / "scripts/smoke_windows_desktop_first_start.ps1").read_text(encoding="utf-8")
+
+    assert steps.index(package_smoke) < steps.index(first_start) < steps.index(diagnostics)
+    assert first_start["shell"] == "pwsh"
+    assert "scripts/smoke_windows_desktop_first_start.ps1 -PortableZip $zip" in first_start["run"]
+    assert diagnostics["if"] == "failure()"
+    assert diagnostics["with"]["name"] == "learner-studio-desktop-first-start-logs-windows-x64"
+    assert diagnostics["with"]["path"] == "${{ runner.temp }}/desktop-first-start/logs/"
+    for expected in (
+        "RedirectStandardInput = $true",
+        "RedirectStandardOutput = $true",
+        "RedirectStandardError = $true",
+        "'--desktop'",
+        "'--no-browser'",
+        "'--ready-file'",
+        "$psi.Environment['PYTHONIOENCODING'] = 'utf-8:replace'",
+        "@('PYTHONUTF8'",
+        "$proc.StandardInput.Close()",
+        "/health",
+        "Get-NetTCPConnection -State Listen",
+        "LEARNER_STUDIO_DESKTOP_READY <redacted; see transient ready file>",
+        "UnicodeDecodeError",
+        "BrokenPipeError",
+        "desktop-shell.log",
+        "desktop-sidecar.stdout.log",
+        "desktop-sidecar.stderr.log",
+        "[System.IO.FileShare]::ReadWrite",
+        "public string LogError",
+        'RecordLogError("open", error)',
+        'RecordLogError("write", error)',
+        "output = null",
+        "RegexOptions.IgnoreCase",
+        'TokenPattern.Replace(text, "${1}<redacted>")',
+        "(token=)(?:\\'",
+        "(?i)(token=)(?:''",
+        '\\"[^\\"\\\\r\\\\n]*\\"?',
+        '"[^"\\r\\n]*"?',
+        "$stdoutDrain.LogError",
+        "$stderrDrain.LogError",
+        "Get-PathBoundaryPrefix -Root $Root",
+        "Get-PathBoundaryPrefix -Root $extract",
+    ):
+        assert expected in script
 
 
 def test_macos_leak_scan_skips_third_party_dylibs_but_scans_owned_and_runtime_files(tmp_path):
@@ -357,7 +419,7 @@ def test_macos_package_smoke_checks_reject_appledouble_and_foreign_roots():
     smoke = _named_step(workflow, "macos-arm64", "Package smoke checks")["run"]
 
     assert (
-        'archive_members=$(tar -tzf "$artifact_dir/Learner-Studio-0.9.0b2-macos-arm64.app.tar.gz")'
+        'archive_members=$(tar -tzf "$artifact_dir/Learner-Studio-0.9.0b3-macos-arm64.app.tar.gz")'
         in smoke
     )
     assert "'(^|/)[.]_'" in smoke
@@ -390,7 +452,7 @@ def test_stock_bash_empty_updater_endpoints_reach_cargo_without_unbound_array(tm
         target.parent.mkdir(parents=True, exist_ok=True)
         target.write_text("", encoding="utf-8")
     (runtime / "runtime.json").write_text(
-        json.dumps({"platform": "macos-arm64", "app_version": "0.9.0b2"}),
+        json.dumps({"platform": "macos-arm64", "app_version": "0.9.0b3"}),
         encoding="utf-8",
     )
 
@@ -687,6 +749,21 @@ def test_release_draft_stages_packages_signatures_digests_and_merged_manifest():
 
     verify = next(step for step in publish["steps"] if step.get("name") == "Verify asset digests")
     assert "sha256sum --strict --check" in verify["run"]
+
+
+def test_release_draft_notes_include_bilingual_macos_open_anyway_steps():
+    workflow = _release_draft_workflow()
+    publish = workflow["jobs"]["publish-draft-release"]
+    create = next(
+        step for step in publish["steps"] if step.get("name") == "Create draft GitHub Release"
+    )
+    notes = create["run"]
+
+    assert "System Settings → Privacy & Security → Open Anyway" in notes
+    assert "系统设置 → 隐私与安全性" in notes
+    assert "仍要打开" in notes
+    assert "Do not remove macOS quarantine attributes manually" in notes
+    assert "不要手动删除 macOS 隔离属性" in notes
 
 
 def test_release_draft_creates_draft_release_with_gh_cli():

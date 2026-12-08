@@ -49,7 +49,7 @@ def test_npm_production_closure_size_and_key_entries() -> None:
         assert expected in names, f"{expected} missing from production closure"
 
     versions = {name: version for name, version in items}
-    assert versions["postcss"] == "8.4.31", "postcss@8.4.31 must stay attributed"
+    assert versions["postcss"] == "8.5.23", "postcss@8.5.23 must stay attributed"
 
     # dev-only packages must not enter the closure
     for dev_only in ["vitest", "playwright", "eslint", "typescript", "@playwright/test"]:
@@ -149,7 +149,7 @@ def test_generated_notices_cover_required_topics() -> None:
         "PyMuPDF",
         "AGPL",
         "Artifex",  # PyMuPDF AGPL/commercial
-        "postcss` | 8.4.31",  # postcss row
+        "postcss` | 8.5.23",  # postcss row
         "jszip",
         "dompurify",
         "elects",  # elections
@@ -217,6 +217,29 @@ def test_verify_wheel_rejects_sharp(tmp_path: Path) -> None:
     assert any("sharp" in violation for violation in violations)
 
 
+def test_forbidden_sharp_matching_distinguishes_next_adapter_from_packages_and_native_files() -> (
+    None
+):
+    assert gen.is_forbidden_package_part("sharp")
+    assert gen.is_forbidden_package_part("sharp-darwin-arm64")
+    assert gen.is_forbidden_package_part("libvips.dylib")
+    assert gen.is_forbidden_package_part("libvips.wasm")
+    assert gen.is_forbidden_package_part("sharp.wasm")
+    assert gen.is_forbidden_package_part("sharp.js")
+    assert not gen.is_forbidden_wheel_path(gen.NEXT_SHARP_ADAPTER)
+    assert gen.is_forbidden_wheel_path(Path("deeptutor_web/node_modules/other/sharp.js"))
+
+
+def test_verify_wheel_rejects_standalone_sharp_and_libvips_wasm(tmp_path: Path) -> None:
+    for name in ("sharp.wasm", "libvips.wasm"):
+        target = tmp_path / "deeptutor_web" / "node_modules" / name
+        target.parent.mkdir(parents=True, exist_ok=True)
+        target.write_bytes(b"wasm")
+        violations = gen.verify_wheel(tmp_path)
+        assert any(name in violation and "sharp/libvips" in violation for violation in violations)
+        target.unlink()
+
+
 def test_verify_wheel_rejects_native_binaries(tmp_path: Path) -> None:
     wheel_web = tmp_path / "deeptutor_web"
     nm = wheel_web / "node_modules" / "fakepkg"
@@ -242,13 +265,13 @@ def test_verify_wheel_clean_tree_passes(tmp_path: Path, monkeypatch: pytest.Monk
             payload["license"] = entry["license"]
         (pkg_dir / "package.json").write_text(json.dumps(payload))
 
-    dist = tmp_path / "learner_studio-0.9.0b2.dist-info"
+    dist = tmp_path / "learner_studio-0.9.0b3.dist-info"
     licenses = dist / "licenses"
     licenses.mkdir(parents=True)
     project = tomllib.loads((REPOSITORY_ROOT / "pyproject.toml").read_text())["project"]
     metadata = EmailMessage()
     metadata["Name"] = project["name"]
-    metadata["Version"] = "0.9.0b2"
+    metadata["Version"] = "0.9.0b3"
     metadata["License-Expression"] = project["license"]
     metadata["Requires-Python"] = project["requires-python"]
     for name in gen.LICENSE_FILES:
@@ -296,7 +319,8 @@ def test_uninstalled_optional_npm_notice_must_match_the_locked_tarball_and_local
         gen._reviewed_optional_notice(key, {**entry, "optional": False}, rules)
 
     monkeypatch.setattr(gen, "LICENSES_DIR", tmp_path)
-    altered = tmp_path / rules["npm_notice_files"]["@emnapi/runtime@1.8.1"]["file"]
+    label = f"@emnapi/runtime@{entry['version']}"
+    altered = tmp_path / rules["npm_notice_files"][label]["file"]
     altered.parent.mkdir(parents=True)
     altered.write_text("wrong notice")
     with pytest.raises(ValueError, match="has changed"):

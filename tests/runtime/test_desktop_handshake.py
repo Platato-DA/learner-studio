@@ -178,6 +178,58 @@ def test_desktop_ready_payload_file_and_stdin_shutdown(
     assert all(call.get("interactive") is False for call in start_harness["port_conflict_calls"])
 
 
+def test_desktop_start_tolerates_banner_stdout_failure(
+    monkeypatch: pytest.MonkeyPatch,
+    tmp_path: Path,
+    start_harness: dict[str, object],
+) -> None:
+    def fail_banner(**_kwargs: object) -> None:
+        raise OSError(22, "Invalid argument")
+
+    monkeypatch.setattr(launcher, "print_banner", fail_banner)
+    monkeypatch.setattr(launcher, "_handoff_pending_update", lambda *_args, **_kwargs: True)
+    ready_file = tmp_path / "desktop-ready.json"
+
+    launcher.start(
+        tmp_path,
+        dev=True,
+        open_browser=False,
+        desktop=True,
+        ready_file=ready_file,
+    )
+
+    assert ready_file.is_file()
+    assert start_harness["spawned"]["backend"]
+    assert start_harness["terminated"] == ["backend", "frontend"]
+
+
+def test_desktop_start_tolerates_real_closed_text_stdout(
+    monkeypatch: pytest.MonkeyPatch,
+    tmp_path: Path,
+    start_harness: dict[str, object],
+) -> None:
+    from deeptutor.runtime.banner import print_banner as real_print_banner
+
+    closed_stdout = (tmp_path / "closed-stdout.txt").open("w", encoding="utf-8")
+    closed_stdout.close()
+    monkeypatch.setattr(launcher.sys, "stdout", closed_stdout)
+    monkeypatch.setattr(launcher, "print_banner", real_print_banner)
+    monkeypatch.setattr(launcher, "_handoff_pending_update", lambda *_args, **_kwargs: True)
+    ready_file = tmp_path / "desktop-ready.json"
+
+    launcher.start(
+        tmp_path,
+        dev=True,
+        open_browser=False,
+        desktop=True,
+        ready_file=ready_file,
+    )
+
+    assert ready_file.is_file()
+    assert start_harness["spawned"]["backend"]
+    assert start_harness["terminated"] == ["backend", "frontend"]
+
+
 def test_non_desktop_no_browser_start_keeps_existing_contract(
     monkeypatch: pytest.MonkeyPatch,
     tmp_path: Path,

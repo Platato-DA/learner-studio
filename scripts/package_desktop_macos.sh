@@ -3,8 +3,8 @@
 set -Eeuo pipefail
 
 ROOT=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")/.." && pwd)
-VERSION_LABEL="0.9.0b2"
-TAURI_VERSION="0.9.0-beta.2"
+VERSION_LABEL="0.9.0b3"
+TAURI_VERSION="0.9.0-beta.3"
 UPDATER_PUBKEY=""
 RELEASES_URL=""
 UPDATER_ENDPOINTS=()
@@ -19,8 +19,8 @@ Usage: scripts/package_desktop_macos.sh [options]
 Options:
   --runtime-dir PATH       Offline runtime tree (default: dist/runtime/macos-arm64)
   --output-dir PATH        Artifact output directory (default: dist/desktop/macos-arm64)
-  --version-label LABEL    Artifact version label (default: 0.9.0b2)
-  --tauri-version VERSION  Tauri semver version (default: 0.9.0-beta.2)
+  --version-label LABEL    Artifact version label (default: 0.9.0b3)
+  --tauri-version VERSION  Tauri semver version (default: 0.9.0-beta.3)
   --updater-pubkey KEY     Updater Ed25519 public key (requires --updater-endpoint)
   --updater-endpoint URL   Updater manifest endpoint; repeat for fallback order
   --releases-url URL       Manual releases page URL written into the merged updater config

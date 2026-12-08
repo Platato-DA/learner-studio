@@ -116,6 +116,36 @@ def test_build_must_disable_image_native_worker_and_use_runtime_placeholders(sta
     assert not (package / "server.js").exists()
 
 
+def test_clear_build_preview_keys_includes_preview_props(tmp_path):
+    bundle = tmp_path / "bundle"
+    server = bundle / ".next" / "server"
+    server.mkdir(parents=True)
+    fields = ("previewModeId", "previewModeSigningKey", "previewModeEncryptionKey")
+    (bundle / ".next" / "prerender-manifest.json").write_text(
+        json.dumps({"preview": {field: "build-secret" for field in fields}}),
+        encoding="utf-8",
+    )
+    (server / "preview-props.json").write_text(
+        json.dumps({field: "build-secret" for field in fields}),
+        encoding="utf-8",
+    )
+    (server / "server-reference-manifest.json").write_text(
+        json.dumps({"node": {}, "edge": {}, "encryptionKey": "build-secret"}),
+        encoding="utf-8",
+    )
+
+    packaging._clear_build_preview_keys(bundle)
+
+    for path, values in (
+        (
+            bundle / ".next" / "prerender-manifest.json",
+            json.loads((bundle / ".next" / "prerender-manifest.json").read_text())["preview"],
+        ),
+        (server / "preview-props.json", json.loads((server / "preview-props.json").read_text())),
+    ):
+        assert values == {field: f"__LEARNER_STUDIO_NEXT_{field.upper()}__" for field in fields}
+
+
 def test_packaging_strips_local_absolute_paths_without_rewriting_examples(
     standalone, monkeypatch, tmp_path
 ):

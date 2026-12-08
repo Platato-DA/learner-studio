@@ -29,20 +29,22 @@ Two engine behaviours worth knowing, as of fastapi-guard 8.1.1 / guard-core 4.4.
 
 1. Install the optional `guard` extra for the `learner-studio` distribution. It adds `fastapi-guard`.
 
-   For the Apple Silicon macOS Beta, open the directory containing the verified wheel from the same release as your installation. Use `uv` on your `PATH` to add the extra to the environment created by the macOS installer:
+   Public desktop Releases distribute the offline desktop applications; they do **not** distribute a standalone `learner_studio-*.whl`. Do not look for a release wheel for the desktop installation.
 
-   ```bash
-   uv pip install --python "${LEARNER_STUDIO_INSTALL_DIR:-$HOME/.learner-studio-install}/current/bin/python" \
-     "./learner_studio-0.9.0b2-py3-none-any.whl[guard]"
-   ```
-
-   For source development, use Python 3.12 and Node.js 22 LTS. Run this from the checkout root in the development environment. [Contributing](../CONTRIBUTING.md)
+   For a source checkout, use Python 3.12 and Node.js 22 LTS. Run this from the checkout root in the development environment. [Contributing](../CONTRIBUTING.md)
 
    ```bash
    uv pip install -e ".[dev,guard]"
    ```
 
    For an existing Docker deployment that supports `DEEPTUTOR_EXTRAS`, set `DEEPTUTOR_EXTRAS=guard` on the service.
+
+   A local wheel path is only for a wheel you built yourself or for a historical offline wheel package whose checksums you have verified; it is not a public desktop Release asset:
+
+   ```bash
+   uv pip install --python "/path/to/python" \
+     "./learner_studio-<version>-py3-none-any.whl[guard]"
+   ```
 
 2. Enable it in `data/user/settings/system.json`:
 

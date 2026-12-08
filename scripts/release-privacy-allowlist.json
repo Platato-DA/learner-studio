@@ -790,6 +790,10 @@
       [
         "email address",
         "a0d4602853a0c952b5c5f2f8d66f0820a73a3774841aa4ba1a78c99ecb160348"
+      ],
+      [
+        "email address",
+        "17264dae03f4cc2f111a68461d69c7f3f75dddcf270260e40614fa85a62ecb93"
       ]
     ],
     "deeptutor_web/node_modules/once/package.json": [
@@ -1091,6 +1095,24 @@
         "personal home path",
         "25f4e6fe5bb18db2f41e17b6878294cdecbc46fd5fd0a11e497296652ed6fc4c"
       ]
+    ],
+    "deeptutor_web/.next/server/chunks/static/media/pdf.worker.min.a5c3c707.mjs": [
+      [
+        "email address",
+        "defd0935554d1c0013e4ef88864c9cbf72f703c42a96549abd683f91b1fe9c38"
+      ]
+    ],
+    "deeptutor_web/.next/static/media/pdf.worker.min.c4ae93ab.mjs": [
+      [
+        "email address",
+        "defd0935554d1c0013e4ef88864c9cbf72f703c42a96549abd683f91b1fe9c38"
+      ]
+    ],
+    "deeptutor_web/node_modules/next/dist/compiled/hash.js/sha256/package.json": [
+      [
+        "email address",
+        "41bdb9a15c1ff55374e8af8ef433882779105f437d21f143e0c9b5939544d860"
+      ]
     ]
   },
   "opaque_fixtures": {
@@ -1101,6 +1123,6 @@
     "tests/fixtures/lightrag_bridge/mineru-v2-current/a5d0461c-c073-4d71-944c-e79759a67637_origin.pdf": "bf173e5d24d268a8a5a25766d190d2b01a124394c5e0e33094c08c6a9d8bbbc4",
     "tests/fixtures/lightrag_bridge/original.pdf": "e2abd3404f3a03d90c36feec19786689892434e730841cbdbd2a1a28875f3a80",
     "tests/fixtures/study_library/deck.pptx": "7b73a6acc6a3eb918fc92bffffcd9f7c2481ec21739185d699a4bff83e499d7c",
-    "tests/fixtures/study_library/统计学-示例课件.pdf": "6033529f04c4449f8a3bb388be08693460130392eae49ac8107478cb0931cfba"
+    "tests/fixtures/study_library/\u7edf\u8ba1\u5b66-\u793a\u4f8b\u8bfe\u4ef6.pdf": "6033529f04c4449f8a3bb388be08693460130392eae49ac8107478cb0931cfba"
   }
 }

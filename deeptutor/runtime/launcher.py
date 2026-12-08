@@ -161,7 +161,10 @@ class DetachedLauncherPaths:
 
 
 def _log(message: str) -> None:
-    print(message, flush=True)
+    try:
+        print(message, flush=True)
+    except (OSError, ValueError):
+        pass
 
 
 def _reset_runtime_singletons() -> None:
@@ -375,14 +378,21 @@ def _relax_console_encoding(streams: tuple[object, ...] | None = None) -> None:
 
 def _stream_output(prefix: str, process: subprocess.Popen[str]) -> None:
     assert process.stdout is not None
+    relaying = True
     for line in process.stdout:
-        print(f"  {prefix:<8} {line.rstrip()}", flush=True)
+        if not relaying:
+            continue
+        try:
+            print(f"  {prefix:<8} {line.rstrip()}", flush=True)
+        except (OSError, ValueError):
+            relaying = False
 
 
 def _spawn(command: list[str], *, cwd: Path, env: dict[str, str], name: str) -> ManagedProcess:
     kwargs: dict[str, object] = {
         "cwd": str(cwd),
         "env": env,
+        "stdin": subprocess.DEVNULL,
         "stdout": subprocess.PIPE,
         "stderr": subprocess.STDOUT,
         "text": True,
@@ -1434,12 +1444,18 @@ def _publish_desktop_ready(
         sort_keys=True,
         separators=(",", ":"),
     )
+    ready_file_written = False
     if ready_file is not None:
         atomic_write_text(ready_file.expanduser(), serialized + "\n")
+        ready_file_written = True
     # Keep the handshake as one stdout write so concurrent child-process output
     # cannot split the machine-readable line before its newline.
-    sys.stdout.write(f"LEARNER_STUDIO_DESKTOP_READY {serialized}\n")
-    sys.stdout.flush()
+    try:
+        sys.stdout.write(f"LEARNER_STUDIO_DESKTOP_READY {serialized}\n")
+        sys.stdout.flush()
+    except (OSError, ValueError):
+        if not ready_file_written:
+            raise
 
 
 def _launch_detached(
@@ -1882,7 +1898,10 @@ def start(
         bootstrap_url = _local_bootstrap_url(frontend_url, readable_next=desktop)
         browser_url = bootstrap_url
 
-    print_banner(language=language, mode_key="start.mode")
+    try:
+        print_banner(language=language, mode_key="start.mode")
+    except (OSError, ValueError):
+        pass
     _log(f"{_t('start.backend'):<10} {backend_url}")
     if api_base != backend_url:
         _log(f"{_t('start.browser_api'):<10} {api_base}")

@@ -35,6 +35,7 @@ describe('published version and runtime contracts', () => {
         try {
           mkdirSync(path.join(fixture, 'web'))
           mkdirSync(path.join(fixture, 'deeptutor'))
+          writeFileSync(path.join(fixture, 'package.json'), '{"type":"commonjs"}\n')
           const config = path.join(fixture, 'web', 'next.config.js')
           copyFileSync(path.join(root, 'web', 'next.config.js'), config)
           writeFileSync(path.join(fixture, 'deeptutor', '__version__.py'), `__version__ = "${version}"\n`)
@@ -68,10 +69,10 @@ describe('published version and runtime contracts', () => {
     ]
     for (const [index, { readme, computer }] of locales.entries()) {
       const markdown = text(readme)
-      expect(markdown).toContain('Learner-Studio-0.9.0b2-macos-arm64')
+      expect(markdown).toContain('Learner-Studio-0.9.0b3-macos-arm64')
       expect(markdown).not.toContain('download the Release `install-online.sh`')
       expect(markdown).not.toContain('下载 Release 的 `install-online.sh`')
-      expect(guide[index]).toContain('Learner-Studio-0.9.0b2-macos-arm64.dmg')
+      expect(guide[index]).toContain('Learner-Studio-0.9.0b3-macos-arm64.dmg')
       expect(guide[index]).toContain('INSTALL-DESKTOP.md')
       expect(new Set(nodeVersions(contributing[index])), `CONTRIBUTING.md / ${computer}`).toEqual(new Set([major]))
     }

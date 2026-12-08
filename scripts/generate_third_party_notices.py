@@ -389,6 +389,19 @@ NATIVE_RE = re.compile(
     r"\.(?:node|dylib|dll|exe|pyd|so(?:\.\d+)*|a|o|obj|lib|bundle)$", re.IGNORECASE
 )
 FORBIDDEN_PACKAGE = re.compile(r"(?:^|[-_.])(?:sharp|libvips)(?:$|[-_.])", re.IGNORECASE)
+NEXT_SHARP_ADAPTER = Path("deeptutor_web/node_modules/next/dist/server/image-optimizer/sharp.js")
+
+
+def is_forbidden_package_part(part: str) -> bool:
+    return bool(FORBIDDEN_PACKAGE.search(part))
+
+
+def is_forbidden_wheel_path(relative: Path) -> bool:
+    if relative == NEXT_SHARP_ADAPTER:
+        return False
+    return any(is_forbidden_package_part(part) for part in relative.parts)
+
+
 NATIVE_MAGIC = {
     bytes.fromhex(value)
     for value in (
@@ -614,7 +627,7 @@ def inspect_wheel(root: Path) -> list[str]:
         relative = path.relative_to(root)
         if path.is_symlink():
             violations.append(f"Symlink must not ship: {relative}")
-        elif any(FORBIDDEN_PACKAGE.search(part) for part in relative.parts):
+        elif is_forbidden_wheel_path(relative):
             violations.append(f"sharp/libvips must not ship: {relative}")
         elif path.is_file() and is_native(path):
             violations.append(f"Native binary must not ship: {relative}")
@@ -922,8 +935,10 @@ def build_document() -> str:
 
     lock = json.loads(NPM_LOCK.read_text(encoding="utf-8"))
     packages = lock["packages"]
+    next_version = packages["node_modules/next"]["version"]
     closure = npm_production_closure(packages)
     items = closure_unique_items(closure)
+    postcss_version = next(version for name, version in items if name == "postcss")
 
     # --- npm closure resolution -------------------------------------------
     sharp_family = re.compile(r"^@img/sharp|^sharp$")
@@ -1123,7 +1138,7 @@ def build_document() -> str:
         f"`next` itself is MIT-licensed and embeds **{len(compiled_rows)} vendored "
         "compiled dependencies** inside `next/dist/compiled/` as part of its own "
         "published distribution (webpack-bundled single files, mostly without "
-        "version metadata — they are components of the Next.js 16.2.3 release):"
+        f"version metadata — they are components of the Next.js {next_version} release):"
     )
     lines.append("")
     lines.extend(render_table(compiled_rows))
@@ -1139,7 +1154,7 @@ def build_document() -> str:
         "eligible dependencies and can include modules that were not selected "
         "by the bundler. See the bundled npm license file for supplied upstream "
         "texts, including the exact copyright and permission notice of "
-        "`postcss@8.4.31`."
+        f"`postcss@{postcss_version}`."
     )
     lines.append("")
     lines.extend(render_table(npm_rows))

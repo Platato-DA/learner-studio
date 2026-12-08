@@ -10,11 +10,11 @@
 # npm registry. Reviewed 2026-11-30 by inspecting the distributed tarballs.
 # ---------------------------------------------------------------------------
 
-# macOS omits this platform-optional package from node_modules. Its original
+# Some platforms omit this optional package from node_modules. Its original
 # LICENSE comes from the registry tarball named in web/package-lock.json.
-[npm_notice_files."@emnapi/runtime@1.8.1"]
-file = "npm/emnapi-runtime-1.8.1/LICENSE"
-integrity = "sha512-mehfKSMWjjNol8659Z8KxEMrdSJDDot5SXMq00dM8BN4o+CLNXQ0xH2V7EchNHV4RmbZLmmPdEaXZc5H2FXmDg=="
+[npm_notice_files."@emnapi/runtime@1.11.3"]
+file = "npm/emnapi-runtime-1.11.3/LICENSE"
+integrity = "sha512-Xz4Tpyki7XyrpbUK1jR1AhdAdaXyhhY4lZ3neLodmhpuWfy2PAQN5B46sAiU4liOXGLkHypn/qU+jvfWSCYYLA=="
 sha256 = "2088f55c6731498410b20c95ebd345ed4a4a800bf74c0fba4d282fd2a021daaa"
 
 [npm."khroma@2.1.0"]

@@ -1,5 +1,25 @@
 # Changelog / 更新日志
 
+## 0.9.0-beta.3 / 0.9.0b3 · Windows desktop first-start hotfix / Windows 桌面首启热修复
+
+### Windows desktop startup
+
+- Keep the desktop shell draining sidecar stdout and stderr when localized Windows output is not valid UTF-8 or a log file cannot be opened; decode output lossily and continue redacting the one-time desktop handshake token.
+- Force the managed sidecar process tree to `PYTHONIOENCODING=utf-8:replace` without changing a user's direct terminal code page, and make launcher console output fail open while continuing to drain child pipes.
+- Detach backend and frontend children from the launcher's stdin control pipe so the desktop stdin EOF watcher cannot deadlock a Windows Python child during interpreter startup.
+- Add Windows packaged-state first-start CI coverage: extract the portable build, repair the packaged virtual environment exactly as the shell does, complete the desktop readiness handshake and `/health` check, close stdin gracefully, verify listener/process cleanup and retain redacted diagnostics on failure.
+- Upgrade the bundled web frontend to the Next.js `16.3.3` security floor (`16.4.6` in the regenerated lock), fixing the Windows-hosted unauthenticated remote-code-execution advisory `CVE-2026-75604` / `GHSA-p293-qw3h-jr36`.
+
+### 中文摘要
+
+- 桌面壳持续排空 sidecar 输出：本地化 Windows 输出即使不是合法 UTF-8，或日志文件暂时不可写，也不再提前关闭管道；一次性桌面握手 token 仍保持脱敏。
+- 被桌面壳托管的 sidecar 进程树使用 `PYTHONIOENCODING=utf-8:replace`；用户直接在终端运行 CLI 的编码不被强制改写。Launcher 的非关键控制台输出失败时继续启动并持续排空子进程管道。
+- 后端与前端子进程不再继承 Launcher 的 stdin 控制管道，避免 Windows Python 子进程在解释器启动阶段与 stdin EOF 监听形成死锁。
+- Windows CI 新增打包态首启验证：解包便携版、按桌面壳逻辑修复虚拟环境、完成桌面就绪握手与 `/health` 检查、通过 stdin 优雅关闭，并检查端口与进程清理；失败时保留脱敏诊断日志。
+- 内置 Web 前端升级至 Next.js `16.3.3` 安全基线（再生成锁文件中的实际版本为 `16.4.6`），修复 Windows 托管场景下的未认证远程代码执行公告 `CVE-2026-75604` / `GHSA-p293-qw3h-jr36`。
+
+---
+
 ## 0.9.0-beta.2 / 0.9.0b2 · Beta security and installation remediation / Beta 安全与安装整改
 
 ### Security, privacy and installation transparency

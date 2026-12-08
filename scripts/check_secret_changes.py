@@ -554,6 +554,12 @@ if __name__ == "__main__":
     args = parser.parse_args()
     if args.release is not None and args.base is None:
         raise SystemExit(audit_release(args.release, args.wheel))
-    if args.base is None or args.release is not None or args.wheel is not None:
+    if args.release is not None or args.wheel is not None:
         parser.error("Choose a base commit or --release [REV] [--wheel PATH].")
-    raise SystemExit(main(args.base))
+    base = args.base
+    if base is None:
+        try:
+            base = git("merge-base", "HEAD", "main").decode("ascii").strip()
+        except subprocess.CalledProcessError:
+            parser.error("Choose a base commit or --release [REV] [--wheel PATH].")
+    raise SystemExit(main(base))

@@ -697,6 +697,133 @@ def test_relax_console_encoding_tolerates_odd_streams() -> None:
     launcher._relax_console_encoding((object(), _RecordingStream(raises=ValueError("detached"))))
 
 
+def _raise_stdout_oserror(*_args: object, **_kwargs: object) -> None:
+    raise OSError(22, "Invalid argument")
+
+
+def test_log_tolerates_closed_stdout(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(builtins, "print", _raise_stdout_oserror)
+
+    launcher._log("non-critical startup output")
+
+
+def test_log_tolerates_real_closed_text_stdout(
+    monkeypatch: pytest.MonkeyPatch,
+    tmp_path: Path,
+) -> None:
+    closed_stdout = (tmp_path / "closed-stdout.txt").open("w", encoding="utf-8")
+    closed_stdout.close()
+    monkeypatch.setattr(launcher.sys, "stdout", closed_stdout)
+
+    launcher._log("non-critical startup output")
+
+
+def test_stream_output_tolerates_closed_stdout_and_drains_child_pipe(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    script = "import sys\nfor _ in range(5000): sys.stdout.write('x' * 40 + '\\n')"
+    process = subprocess.Popen(
+        [sys.executable, "-c", script],
+        stdout=subprocess.PIPE,
+        stderr=subprocess.STDOUT,
+        text=True,
+        encoding="utf-8",
+        errors="replace",
+        bufsize=1,
+    )
+    monkeypatch.setattr(builtins, "print", _raise_stdout_oserror)
+    try:
+        launcher._stream_output("backend", process)
+        assert process.wait(timeout=10) == 0
+    finally:
+        if process.poll() is None:
+            process.kill()
+            process.wait(timeout=5)
+
+
+def test_stream_output_tolerates_real_closed_text_stdout_and_drains_child_pipe(
+    monkeypatch: pytest.MonkeyPatch,
+    tmp_path: Path,
+) -> None:
+    script = "import sys\nfor _ in range(10000): sys.stdout.write('x' * 40 + '\\n')"
+    process = subprocess.Popen(
+        [sys.executable, "-c", script],
+        stdout=subprocess.PIPE,
+        stderr=subprocess.STDOUT,
+        text=True,
+        encoding="utf-8",
+        errors="replace",
+        bufsize=1,
+    )
+    closed_stdout = (tmp_path / "closed-stdout.txt").open("w", encoding="utf-8")
+    closed_stdout.close()
+    monkeypatch.setattr(launcher.sys, "stdout", closed_stdout)
+    try:
+        launcher._stream_output("backend", process)
+        assert process.wait(timeout=10) == 0
+    finally:
+        if process.poll() is None:
+            process.kill()
+            process.wait(timeout=5)
+
+
+class _BrokenStdout:
+    def write(self, _text: str) -> int:
+        raise OSError(22, "Invalid argument")
+
+    def flush(self) -> None:
+        raise OSError(22, "Invalid argument")
+
+
+def test_publish_desktop_ready_tolerates_closed_stdout_after_file_write(
+    monkeypatch: pytest.MonkeyPatch,
+    tmp_path: Path,
+) -> None:
+    ready_file = tmp_path / "ready.json"
+    payload = {"url": "http://127.0.0.1:3782", "launcher_pid": 1234}
+    monkeypatch.setattr(launcher.sys, "stdout", _BrokenStdout())
+
+    launcher._publish_desktop_ready(payload, ready_file=ready_file)
+
+    assert json.loads(ready_file.read_text(encoding="utf-8")) == payload
+
+
+def test_publish_desktop_ready_tolerates_real_closed_text_stdout_after_file_write(
+    monkeypatch: pytest.MonkeyPatch,
+    tmp_path: Path,
+) -> None:
+    ready_file = tmp_path / "ready.json"
+    payload = {"url": "http://127.0.0.1:3782", "launcher_pid": 1234}
+    closed_stdout = (tmp_path / "closed-stdout.txt").open("w", encoding="utf-8")
+    closed_stdout.close()
+    monkeypatch.setattr(launcher.sys, "stdout", closed_stdout)
+
+    launcher._publish_desktop_ready(payload, ready_file=ready_file)
+
+    assert json.loads(ready_file.read_text(encoding="utf-8")) == payload
+
+
+def test_publish_desktop_ready_without_file_preserves_real_closed_stream_error(
+    monkeypatch: pytest.MonkeyPatch,
+    tmp_path: Path,
+) -> None:
+    closed_stdout = (tmp_path / "closed-stdout.txt").open("w", encoding="utf-8")
+    closed_stdout.close()
+    monkeypatch.setattr(launcher.sys, "stdout", closed_stdout)
+
+    with pytest.raises(ValueError, match="I/O operation on closed file"):
+        launcher._publish_desktop_ready({"url": "http://127.0.0.1:3782"}, ready_file=None)
+
+
+def test_publish_desktop_ready_without_file_does_not_hide_stdout_failure(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setattr(launcher.sys, "stdout", _BrokenStdout())
+
+    with pytest.raises(OSError):
+        launcher._publish_desktop_ready({"url": "http://127.0.0.1:3782"}, ready_file=None)
+
+
 class _CompletedProcess:
     def __init__(self, returncode: int) -> None:
         self.returncode = returncode
@@ -1247,6 +1374,29 @@ def test_windows_children_and_console_tools_allocate_no_console(
 class _NoopThread:
     def start(self) -> None:
         return None
+
+
+def test_spawn_detaches_child_stdin_from_launcher_control_pipe(
+    monkeypatch: pytest.MonkeyPatch,
+    tmp_path: Path,
+) -> None:
+    captured: dict[str, object] = {}
+
+    class _Process:
+        pid = 4242
+        stdout = None
+
+    def fake_popen(command, **kwargs):
+        captured["command"] = command
+        captured["kwargs"] = kwargs
+        return _Process()
+
+    monkeypatch.setattr(launcher.subprocess, "Popen", fake_popen)
+    monkeypatch.setattr(launcher.threading, "Thread", lambda **_kwargs: _NoopThread())
+
+    launcher._spawn(["python", "-m", "uvicorn"], cwd=tmp_path, env={}, name="backend")
+
+    assert captured["kwargs"]["stdin"] == launcher.subprocess.DEVNULL
 
 
 @pytest.mark.parametrize("probe", ["netstat", "tasklist", "lsof", "ps"])

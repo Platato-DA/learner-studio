@@ -45,13 +45,13 @@ Do not bypass push protection for updater key material.
 ## 4. Tag and inspect the draft release
 
 1. Confirm the release commit and required checks are green, with updater signing enabled.
-2. Tag and push the release commit as `v0.9.0-beta.2`. The desktop draft-release workflow for that tag builds both platform packages, assembles the merged updater manifest, and creates a **draft** release; a manual dispatch must also run on that tag ref.
+2. Tag and push the release commit as `v0.9.0-beta.3`. The desktop draft-release workflow for that tag builds both platform packages, assembles the merged updater manifest, and creates a **draft** release; a manual dispatch must also run on that tag ref.
 3. Inspect the draft before publishing. It must contain the final assets for both desktop platforms:
-   - macOS Apple Silicon: `Learner-Studio-0.9.0b2-macos-arm64.app.tar.gz`, `Learner-Studio-0.9.0b2-macos-arm64.dmg`, `install-desktop-macos.sh`, their `.sha256` sidecars, and `Learner-Studio-0.9.0b2-macos-arm64.app.tar.gz.sig`;
-   - Windows x64: `Learner-Studio-0.9.0b2-windows-x64-setup.exe`, `Learner-Studio-0.9.0b2-windows-x64-portable.zip`, their `.sha256` sidecars, and `Learner-Studio-0.9.0b2-windows-x64-setup.exe.sig`;
+   - macOS Apple Silicon: `Learner-Studio-0.9.0b3-macos-arm64.app.tar.gz`, `Learner-Studio-0.9.0b3-macos-arm64.dmg`, `install-desktop-macos.sh`, their `.sha256` sidecars, and `Learner-Studio-0.9.0b3-macos-arm64.app.tar.gz.sig`;
+   - Windows x64: `Learner-Studio-0.9.0b3-windows-x64-setup.exe`, `Learner-Studio-0.9.0b3-windows-x64-portable.zip`, their `.sha256` sidecars, and `Learner-Studio-0.9.0b3-windows-x64-setup.exe.sig`;
    - the merged updater manifest `latest.json`.
 4. Inspect the attached `latest.json` before publication:
-   - `version` is `0.9.0-beta.2`;
+   - `version` is `0.9.0-beta.3`;
    - `platforms` contains exactly the intended `darwin-aarch64` and `windows-x86_64` entries;
    - each download URL is the HTTPS release URL under `https://github.com/Platato-DA/learner-studio/releases/latest/download/` and names the final asset exactly;
    - each signature is present and belongs to the signed artifact/version;

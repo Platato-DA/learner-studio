@@ -40,6 +40,7 @@ pub fn build_command(plan: &SpawnPlan) -> Command {
     command.stderr(Stdio::piped());
     command.env("PYTHONUNBUFFERED", "1");
     command.env("PYTHONDONTWRITEBYTECODE", "1");
+    command.env("PYTHONIOENCODING", "utf-8:replace");
     command.env("DEEPTUTOR_HOME", &plan.home);
 
     #[cfg(unix)]
@@ -236,6 +237,9 @@ mod tests {
         }));
         assert!(command.get_envs().any(|(key, value)| {
             key == OsStr::new("DEEPTUTOR_HOME") && value == Some(plan.home.as_os_str())
+        }));
+        assert!(command.get_envs().any(|(key, value)| {
+            key == OsStr::new("PYTHONIOENCODING") && value == Some(OsStr::new("utf-8:replace"))
         }));
     }
 
