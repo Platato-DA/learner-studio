@@ -516,7 +516,7 @@ python-multipart==0.0.32
 python-pptx==1.0.2
     # via
     #   learner-studio (pyproject.toml)
-pyyaml==6.0.3
+pyyaml==6.0.4
     # via
     #   learner-studio (pyproject.toml)
     #   dashscope
