@@ -78,7 +78,7 @@
     "@types/react-dom": "^19",
     "@types/react-syntax-highlighter": "^15.5.13",
     "autoprefixer": "^10.4.20",
-    "dependency-cruiser": "^17.4.3",
+    "dependency-cruiser": "^18.9.0",
     "eslint": "^9",
     "eslint-config-next": "16.2.3",
     "fast-check": "^4.10.2",
