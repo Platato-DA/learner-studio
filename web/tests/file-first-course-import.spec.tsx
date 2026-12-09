@@ -162,6 +162,19 @@ it("BUG-4 blocks a batch with no valid files and says nothing was imported", () 
   expect(fixture.navigate).not.toHaveBeenCalled();
 });
 
+it("BUG-4 says nothing was imported when every valid-looking file fails parsing", async () => {
+  fixture.importCourseWithMaterial.mockResolvedValue({ course: null, material: { status: "failed", reason: "corrupt" } });
+  render(<Harness />);
+  const files = [new File(["bad"], "broken-a.pdf"), new File(["bad"], "broken-b.pdf")];
+  fireEvent.change(screen.getByLabelText("Choose courseware file"), { target: { files } });
+  const alert = await screen.findByRole("alert");
+  expect(alert.textContent).toMatch(/^No files were imported\./);
+  expect(alert).toHaveTextContent("broken-a.pdf");
+  expect(alert).toHaveTextContent("broken-b.pdf");
+  expect(screen.queryByRole("link", { name: "Open imported materials" })).toBeNull();
+  expect(fixture.navigate).not.toHaveBeenCalled();
+});
+
 it("P1-07 sends every valid file of a batch to import and lists the invalid one as skipped", async () => {
   await fc.assert(fc.asyncProperty(fc.integer({ min: 1, max: 7 }), fc.nat(6),
     fc.constantFrom("oversize", "unsupported", "empty"), async (count, position, kind) => {

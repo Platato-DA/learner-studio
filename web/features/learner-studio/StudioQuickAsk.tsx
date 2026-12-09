@@ -132,7 +132,10 @@ export function useFileFirstCourseImport({
       if (failed.length) {
         const retryFiles = failed.filter(item => item.retryable).map(item => item.file)
         setFailure({ files: retryFiles, courseId: course?.id, retryable: retryFiles.length > 0,
-          message: failed.map(item => `${item.file.name} · ${item.message}`).join(' · ') })
+          message: [
+            ...(firstMaterial ? [] : [ux('没有导入任何文件。', 'No files were imported.')]),
+            ...failed.map(item => `${item.file.name} · ${item.message}`),
+          ].join(' ') })
         if (firstMaterial) setPartialHref(href)
       } else if (href) {
         navigate(href)
