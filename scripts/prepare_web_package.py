@@ -87,19 +87,26 @@ _ALLOWED_USER_PATH_PLACEHOLDERS = {
     "web_user",
     "you",
 }
-_PATH_SEPARATORS = (
-    "/",
-    "\\",
-    "\\/",
-    "\\\\",
-    "%2F",
-    "%2f",
-    "%5C",
-    "%5c",
-    "%252F",
-    "%252f",
-    "%255C",
-    "%255c",
+_PATH_SEPARATORS = tuple(
+    sorted(
+        (
+            "/",
+            "\\",
+            "\\/",
+            "\\\\",
+            "\\\\\\\\",
+            "%2F",
+            "%2f",
+            "%5C",
+            "%5c",
+            "%252F",
+            "%252f",
+            "%255C",
+            "%255c",
+        ),
+        key=len,
+        reverse=True,
+    )
 )
 
 
@@ -117,6 +124,7 @@ def _path_spelling_variants(path: Path) -> set[str]:
             variants = {
                 form,
                 form.replace("\\", "\\\\"),
+                form.replace("\\", "\\\\\\\\"),
                 form.replace("/", "\\/"),
             }
             encoded = quote(form, safe="")

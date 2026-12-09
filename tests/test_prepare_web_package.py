@@ -1,5 +1,7 @@
 import json
 from pathlib import Path
+import shutil
+import subprocess
 
 import pytest
 
@@ -189,6 +191,65 @@ def test_encoded_local_absolute_paths_are_scrubbed(standalone, monkeypatch, tmp_
     assert slash_escaped not in packaged
     assert percent_encoded not in packaged
     assert web_root not in packaged
+
+
+def test_windows_escaped_manifest_paths_are_scrubbed_without_breaking_javascript(
+    monkeypatch, tmp_path
+):
+    windows_root = "D:\\a\\learner-studio\\learner-studio\\web"
+    forward_root = windows_root.replace("\\", "/")
+    variants = {
+        windows_root,
+        windows_root.replace("\\", "\\\\"),
+        windows_root.replace("\\", "\\\\\\\\"),
+        forward_root,
+        forward_root.replace("/", "\\/"),
+    }
+    monkeypatch.setattr(
+        packaging,
+        "_local_path_spellings",
+        lambda: sorted(variants, key=len, reverse=True),
+    )
+    root_key = windows_root + "\\"
+    payload = {
+        "clientModules": {windows_root + "\\app\\page.tsx": {"id": "page"}},
+        "entryCSSFiles": {
+            root_key: [],
+            windows_root + "\\app\\not-found": [],
+        },
+        "nestedJson": json.dumps({"entryCSSFiles": {root_key: []}}),
+    }
+    manifest = tmp_path / "page_client-reference-manifest.js"
+    prefix = "globalThis.__RSC_MANIFEST="
+    manifest.write_text(
+        prefix + json.dumps(payload, separators=(",", ":")) + ";\n",
+        encoding="utf-8",
+    )
+
+    scrubbed = packaging._scrub_local_absolute_paths(manifest.read_text(encoding="utf-8"))
+    manifest.write_text(scrubbed, encoding="utf-8")
+
+    node = shutil.which("node")
+    assert node is not None
+    syntax = subprocess.run(
+        [
+            node,
+            "-e",
+            'const fs=require("fs"),vm=require("vm");new vm.Script(fs.readFileSync(process.argv[1],"utf8"));',
+            str(manifest),
+        ],
+        capture_output=True,
+        text=True,
+    )
+    assert syntax.returncode == 0, syntax.stderr
+    parsed = json.loads(scrubbed.removeprefix(prefix).rstrip().removesuffix(";"))
+    assert parsed["entryCSSFiles"]["/"] == []
+    assert parsed["entryCSSFiles"]["/app\\not-found"] == []
+    assert parsed["clientModules"]["/app\\page.tsx"] == {"id": "page"}
+    assert json.loads(parsed["nestedJson"])["entryCSSFiles"]["/"] == []
+    assert "D:\\a\\learner-studio" not in scrubbed
+    assert "D:\\\\a\\\\learner-studio" not in scrubbed
+    assert "D:\\\\\\\\a\\\\\\\\learner-studio" not in scrubbed
 
 
 def test_foreign_user_build_paths_fail_before_packaging(standalone):

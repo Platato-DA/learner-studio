@@ -403,6 +403,10 @@ def test_macos_packager_disables_appledouble_and_validates_archive_members():
     assert "'^Learner Studio[.]app(/|$)'" in script
     assert "application archive contains AppleDouble metadata entries" in script
     assert "application archive entries must stay inside Learner Studio.app" in script
+    assert "while ((DMG_ATTEMPT <= 3)); do" in script
+    assert 'rm -f -- "$DMG"' in script
+    assert "retrying in 5 seconds" in script
+    assert 'fail "hdiutil create failed after 3 attempts"' in script
 
 
 def test_macos_packager_expands_empty_updater_endpoint_array_for_stock_bash():

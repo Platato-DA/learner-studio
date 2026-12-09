@@ -265,7 +265,19 @@ DMG_STAGE="$TMPDIR_PACKAGE/dmg-stage"
 mkdir -p -- "$DMG_STAGE"
 cp -R -- "$WORK_APP" "$DMG_STAGE/Learner Studio.app"
 ln -s /Applications "$DMG_STAGE/Applications"
-hdiutil create -volname "Learner Studio" -srcfolder "$DMG_STAGE" -ov -format UDZO "$DMG" >/dev/null
+DMG_ATTEMPT=1
+while ((DMG_ATTEMPT <= 3)); do
+  if hdiutil create -volname "Learner Studio" -srcfolder "$DMG_STAGE" -ov -format UDZO "$DMG" >/dev/null; then
+    break
+  fi
+  rm -f -- "$DMG"
+  if ((DMG_ATTEMPT == 3)); then
+    fail "hdiutil create failed after 3 attempts"
+  fi
+  echo "hdiutil create failed (attempt ${DMG_ATTEMPT}/3); retrying in 5 seconds" >&2
+  sleep 5
+  DMG_ATTEMPT=$((DMG_ATTEMPT + 1))
+done
 
 cat > "$INSTALLER" <<INSTALLER_EOF
 #!/usr/bin/env bash
