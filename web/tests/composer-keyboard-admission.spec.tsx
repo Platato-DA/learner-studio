@@ -138,3 +138,24 @@ it("commits a Chinese IME candidate before allowing plain Enter to submit the fu
   fireEvent.keyDown(input, { key: "Enter" });
   await waitFor(() => expect(onSend).toHaveBeenCalledExactlyOnceWith("为什么两次事件独立？"));
 });
+
+it("UX-1 answers Enter and Send while sending is blocked, without sending or clearing the draft", () => {
+  const onSendBlocked = vi.fn();
+  const { input, onSend } = composer({ sendDisabled: true, onSendBlocked, sendBlockedHint: "Set up a model before sending." });
+  fireEvent.keyDown(input, { key: "Enter" });
+  expect(onSendBlocked).toHaveBeenCalledOnce();
+  const send = screen.getByRole("button", { name: "Send" });
+  expect(send).toBeEnabled();
+  fireEvent.click(send);
+  expect(onSendBlocked).toHaveBeenCalledTimes(2);
+  expect(onSend).not.toHaveBeenCalled();
+  expect(input).toHaveValue("Explain limits");
+});
+
+it("keeps a blocked composer silent and disabled when the page offers no explanation", () => {
+  const { input, onSend } = composer({ sendDisabled: true });
+  fireEvent.keyDown(input, { key: "Enter" });
+  expect(onSend).not.toHaveBeenCalled();
+  expect(screen.getByRole("button", { name: "Send" })).toBeDisabled();
+  expect(input).toHaveValue("Explain limits");
+});

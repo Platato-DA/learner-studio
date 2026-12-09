@@ -37,6 +37,7 @@ import Modal from '@/components/common/Modal'
 import { ConfirmDialog } from '@/components/ui/ConfirmDialog'
 import { useSpaceCopy } from './space-copy'
 import { courseFileRejectionCopy, describeCourseFileError } from './upload-error-copy'
+import { pickFirstCitation } from './first-citation'
 import { ApiError } from '@/shared/api/errors'
 import { fieldClass, primaryClass, useAccountEpoch, secondaryClass } from './shared'
 import { useStudioCopy, type StudioCopy } from './copy'
@@ -429,23 +430,7 @@ function CourseMaterialsView({
     .map(option => option.point.id)), [practiceOptions, selected?.id])
   const knowledgePointCount = practiceOptions.length
   const readingMaterial = readable.find(material => material.id === selected?.id) ?? readable[0]
-  const firstCitation = useMemo(() => {
-    for (const material of readable) {
-      let first: { material: CourseMaterial; point: KnowledgePoint; quote: string; evidence: KnowledgePoint['evidence'][number] } | undefined
-      for (const point of material.knowledge_points) {
-        if (point.status === 'stale' || point.page < 1 || point.page > material.page_count) continue
-        const evidence = point.evidence.find(item => item.quote.trim())
-        const quote = evidence?.quote.trim()
-        if (!evidence || !quote) continue
-        const citation = { material, point, quote, evidence }
-        first ??= citation
-        const hasHan = /\p{Script=Han}/u.test(quote)
-        if (locale.startsWith('zh') ? hasHan : !hasHan && /[A-Za-z]/.test(quote)) return citation
-      }
-      if (first) return first
-    }
-    return null
-  }, [readable, locale])
+  const firstCitation = useMemo(() => pickFirstCitation(readable, locale), [readable, locale])
   const readableWithoutPoints = !loading && !firstCitation && knowledgePointCount === 0
     && readable.length > 0
   const glossaryRevision = materials.filter(material => !inFlight(material))
@@ -562,7 +547,7 @@ function CourseMaterialsView({
     if (!file || filePending.current) return
     const rejection = precheckCourseMaterialFile(file, capability?.max_bytes)
     if (rejection) {
-      setFileProblem({ text: courseFileRejectionCopy(rejection, ux) })
+      setFileProblem({ text: `${file.name} · ${courseFileRejectionCopy(rejection, ux)}` })
       return
     }
     filePending.current = true
@@ -581,8 +566,8 @@ function CourseMaterialsView({
       }
       const rejectionCopy = describeCourseFileError(uploadError, ux)
       setFileProblem(rejectionCopy
-        ? { text: rejectionCopy }
-        : { text: copy.courseware.uploadFailure, retry: { kind: 'upload', file } })
+        ? { text: `${file.name} · ${rejectionCopy}` }
+        : { text: `${file.name} · ${copy.courseware.uploadFailure}`, retry: { kind: 'upload', file } })
     } finally {
       filePending.current = false
       setUploading(false)
@@ -630,7 +615,7 @@ function CourseMaterialsView({
     } catch (replacementError) {
       const rejectionCopy = describeCourseFileError(replacementError, ux)
       if (rejectionCopy) {
-        setFileProblem({ text: rejectionCopy })
+        setFileProblem({ text: `${target.file.name} · ${rejectionCopy}` })
         return
       }
       const detail = replacementError instanceof ApiError && replacementError.status === 409
@@ -873,7 +858,7 @@ function CourseMaterialsView({
           if (!target || !file || filePending.current) return
           const rejection = precheckCourseMaterialFile(file, capability?.max_bytes, { requireFilename: false })
           if (rejection) {
-            setFileProblem({ text: courseFileRejectionCopy(rejection, ux) })
+            setFileProblem({ text: `${file.name} · ${courseFileRejectionCopy(rejection, ux)}` })
             return
           }
           setFileProblem(null)

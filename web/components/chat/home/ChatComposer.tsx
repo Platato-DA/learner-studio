@@ -240,6 +240,8 @@ export default memo(function ChatComposer({
   selectedKnowledgeBases,
   isStreaming,
   sendDisabled = false,
+  onSendBlocked,
+  sendBlockedHint,
   awaitingUserReply = false,
   isVisualizeMode,
   capabilityNeedsConfig,
@@ -372,6 +374,8 @@ export default memo(function ChatComposer({
   agendaOnly?: boolean;
   /** The requested launch scope is unresolved. Keep the draft intact. */
   sendDisabled?: boolean;
+  onSendBlocked?: () => void;
+  sendBlockedHint?: string;
   /** The live turn is paused on an ask_user card and needs an answer. */
   awaitingUserReply?: boolean;
   isVisualizeMode: boolean;
@@ -697,7 +701,11 @@ export default memo(function ChatComposer({
 
   const doSend = useCallback(
     (content: string) => {
-      if (!active || sendFrameLocked.current || sendDisabled || (isStreaming && !awaitingUserReply)) return;
+      if (!active || sendFrameLocked.current || (isStreaming && !awaitingUserReply)) return;
+      if (sendDisabled) {
+        onSendBlocked?.();
+        return;
+      }
       if (awaitingUserReply && !content) return;
       if (!awaitingUserReply && capabilityNeedsConfig && !capabilityConfigConfirmed) {
         onRequestConfigConfirm();
@@ -741,7 +749,7 @@ export default memo(function ChatComposer({
       }
     },
     [active, awaitingUserReply, capabilityConfigConfirmed, capabilityNeedsConfig,
-      isStreaming, onRequestConfigConfirm, onSend, putDraft, sendDisabled, t],
+      isStreaming, onRequestConfigConfirm, onSend, onSendBlocked, putDraft, sendDisabled, t],
   );
 
   const { board: taskBoard } = useTaskBoard();
@@ -783,8 +791,8 @@ export default memo(function ChatComposer({
   const sendState: SendState = streamingBlocksSend
     ? !onCancelStreaming ? "generating" : stopping ? "stopping" : "streaming"
     : submitting ? "submitting"
-      : sendDisabled || !hasIntent ? "idle"
-        : isConfigBlocked ? "blocked" : "ready";
+      : !hasIntent || sendDisabled && !onSendBlocked ? "idle"
+        : sendDisabled || isConfigBlocked ? "blocked" : "ready";
 
   const handleStreamingSubmitAttempt = useCallback(() => {
     if (!streamingBlocksSend) return;
@@ -925,9 +933,9 @@ export default memo(function ChatComposer({
       : sendState === "submitting" ? t(awaitingUserReply ? "Sending your answers…" : "Preparing")
         : awaitingUserReply ? t("Send answer") : t("Send");
   const sendTitle =
-    sendState === "blocked"
-      ? t("Confirm settings on the right to send.")
-      : sendLabel;
+    sendState !== "blocked" ? sendLabel
+      : sendDisabled ? sendBlockedHint ?? sendLabel
+        : t("Confirm settings on the right to send.");
   const recorderLabel = recorder.state === "requesting" ? t("Cancel")
     : recorder.state === "recording" ? t("Stop recording")
       : recorder.state === "transcribing" ? t("Processing…") : t("Record voice");

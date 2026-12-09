@@ -19,6 +19,8 @@ import { questionDraftSlot } from "@/lib/learner-composer";
 import { saveWorkspaceDraft } from "@/lib/workspace-drafts";
 import { openSampleSpace } from "@/lib/sample-spaces-api";
 import { listCourseMaterials } from "@/lib/course-materials-api";
+import { pickFirstCitation } from "@/features/learner-studio/first-citation";
+import { CHAT_SCROLL_FADE, settledAnswerScrollTop } from "@/features/chat/components/settled-answer-anchor";
 import { StudioChatControls } from "./StudioChatControls";
 
 import { ResourceReuseContext, useResourceReusePolicy } from "@/components/chat/home/ResourceReuse";
@@ -511,6 +513,8 @@ export default function ChatWorkspace({ embedded = false, onClose }: { embedded?
   const studioModelMissing = studioChat && !agendaChat &&
     !llmOptionsLoading && !llmOptionsError && !activeLLMDefault && !state.llmSelection;
   const [sampleCitationOpening, setSampleCitationOpening] = useState(false);
+  const [modelNoticeNudge, setModelNoticeNudge] = useState(0);
+  const nudgeModelNotice = useCallback(() => setModelNoticeNudge(count => count + 1), []);
   const sampleCitationOpeningRef = useRef(false);
   const studioOpening = studioChat && (sessionIdParam
     ? sessionIdParam !== state.sessionId
@@ -1139,6 +1143,32 @@ export default function ChatWorkspace({ embedded = false, onClose }: { embedded?
     lastMessageContent: lastMessage?.content,
     lastEventCount: lastMessage?.events?.length,
   });
+  const lastTurnFailedRef = useRef(state.lastTurnFailed);
+  lastTurnFailedRef.current = state.lastTurnFailed;
+  const anchorSettledAnswer = useCallback(() => {
+    const container = messagesContainerRef.current;
+    if (!container || !shouldAutoScrollRef.current) return;
+    const rows = container.querySelectorAll<HTMLElement>("[data-chat-message-role]");
+    const answer = rows[rows.length - 1];
+    if (!answer) return;
+    const rect = answer.getBoundingClientRect();
+    const top = settledAnswerScrollTop({
+      answerTop: rect.top - container.getBoundingClientRect().top + container.scrollTop,
+      answerHeight: rect.height,
+      scrollHeight: container.scrollHeight,
+      clientHeight: container.clientHeight,
+      failed: lastTurnFailedRef.current || Boolean(answer.querySelector('[role="alert"]')),
+    });
+    if (top === null) return;
+    shouldAutoScrollRef.current = false;
+    container.scrollTop = top;
+  }, [messagesContainerRef, shouldAutoScrollRef]);
+  const wasStreamingRef = useRef(state.isStreaming);
+  useLayoutEffect(() => {
+    const settled = wasStreamingRef.current && !state.isStreaming;
+    wasStreamingRef.current = state.isStreaming;
+    if (settled) anchorSettledAnswer();
+  }, [state.isStreaming, anchorSettledAnswer]);
 
   const restoredAnswer = useRef("");
   useLayoutEffect(() => {
@@ -1280,7 +1310,9 @@ export default function ChatWorkspace({ embedded = false, onClose }: { embedded?
                 requestAnimationFrame(() => {
                   // A newer session may have superseded this one while the
                   // two frames elapsed; that load owns the viewport now.
-                  if (!ctrl.signal.aborted && shouldAutoScrollRef.current) scrollToBottom("instant");
+                  if (ctrl.signal.aborted || !shouldAutoScrollRef.current) return;
+                  scrollToBottom("instant");
+                  anchorSettledAnswer();
                 });
               });
             }
@@ -1301,7 +1333,7 @@ export default function ChatWorkspace({ embedded = false, onClose }: { embedded?
           setSessionLoadFailed(true);
         });
     },
-    [loadSession, showCachedSession, scrollToBottom, shouldAutoScrollRef],
+    [loadSession, showCachedSession, scrollToBottom, shouldAutoScrollRef, anchorSettledAnswer],
   );
 
   const retrySessionLoad = useCallback(() => {
@@ -2600,16 +2632,7 @@ export default function ChatWorkspace({ embedded = false, onClose }: { embedded?
         // deep-link the first real knowledge point so the course page opens
         // its original passage immediately when it is available.
         const payload = await listCourseMaterials(courseId);
-        for (const material of payload.materials) {
-          const point = material.knowledge_points.find(item =>
-            item.status !== "stale" && item.page > 0 && item.page <= material.page_count &&
-            item.evidence.some(evidence => evidence.quote.trim()),
-          );
-          if (point) {
-            citation = point.id;
-            break;
-          }
-        }
+        citation = pickFirstCitation(payload.materials, appLanguage)?.point.id ?? "";
       } catch {
         // A materials read can lag sample creation. The course still opens at
         // its materials section, where the first-citation card is the fallback.
@@ -2925,7 +2948,7 @@ export default function ChatWorkspace({ embedded = false, onClose }: { embedded?
                             // can still see only a faded sliver of text. paddingBottom
                             // is sized so the fade falls over empty space.
                             const maskImage =
-                              "linear-gradient(to bottom, transparent 0px, #000 32px, #000 calc(100% - 40px), transparent 100%)";
+                              `linear-gradient(to bottom, transparent 0px, #000 ${CHAT_SCROLL_FADE.top}px, #000 calc(100% - ${CHAT_SCROLL_FADE.bottom}px), transparent 100%)`;
                             return {
                               paddingBottom: "48px",
                               WebkitMaskImage: maskImage,
@@ -3102,6 +3125,8 @@ export default function ChatWorkspace({ embedded = false, onClose }: { embedded?
                 courses={courses}
                 courseId={waitingForSessionBinding ? requestedCourseId ?? "" : courseId}
                 sendDisabled={Boolean(waitingForSessionBinding || sessionLoading || sessionLoadFailed || offline || courseLaunchMessage || courseUnavailable || taskLaunchMessage || studioOpening || studioModelMissing || cardUnavailable)}
+                onSendBlocked={studioModelMissing ? nudgeModelNotice : undefined}
+                sendBlockedHint={studioModelMissing ? studioLabel("先配置模型才能发送。", "Set up a model before sending.") : undefined}
                 // Immersive modes own their own material; a course binding
                 // there would compete with it, so they get no pill — same
                 // rule as the workspace pill below.
@@ -3127,8 +3152,19 @@ export default function ChatWorkspace({ embedded = false, onClose }: { embedded?
                 // chips that prefill and never send.
                 inputHeader={
                   waitingForSessionBinding ? null : studioModelMissing ? (
-                    <div role="status" className="mx-3 mt-2 rounded-xl border border-[var(--studio-border)] bg-[var(--studio-canvas)] px-3 py-2.5 text-xs leading-5 text-[var(--studio-muted)]">
+                    <div
+                      key={modelNoticeNudge}
+                      role="status"
+                      data-model-setup-notice=""
+                      data-attention={modelNoticeNudge ? "true" : undefined}
+                      className={`mx-3 mt-2 rounded-xl border border-[var(--studio-border)] bg-[var(--studio-canvas)] px-3 py-2.5 text-xs leading-5 text-[var(--studio-muted)]${modelNoticeNudge ? " turn-flash" : ""}`}
+                    >
                       <p>{studioLabel("还没有可用模型。可以先看引文如何落到原页；输入会保存在本机。", "No model is set up yet. You can see how a citation opens its original page first; your draft stays on this device.")}</p>
+                      {modelNoticeNudge ? (
+                        <p className="mt-1 font-medium text-[var(--studio-ink)]">
+                          {studioLabel("先配置模型才能发送，草稿已保留。", "Set up a model before sending. Your draft is kept.")}
+                        </p>
+                      ) : null}
                       <div className="mt-2 flex flex-wrap items-center gap-x-4 gap-y-1.5">
                         <button
                           type="button"
@@ -3144,7 +3180,7 @@ export default function ChatWorkspace({ embedded = false, onClose }: { embedded?
                         <span className="inline-flex min-h-8 flex-wrap items-center gap-x-1 font-medium text-[var(--studio-ink)]">
                           <Link
                             className="underline underline-offset-4"
-                            href={scopedUrl("/studio/setup", scopedChatWorkspace)}
+                            href={scopedUrl("/settings/llm", scopedChatWorkspace)}
                           >
                             {studioLabel("去配置模型", "Set up a model")}
                           </Link>

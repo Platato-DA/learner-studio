@@ -14,6 +14,7 @@ import { updateRecoveryPrincipal } from '@/lib/recovery-principal'
 import type { StudyCourse } from '@/lib/courses-api'
 import type { TaskBoard } from '@/lib/task-board-api'
 import type { SelectedRecord } from '@/lib/notebook-selection-types'
+import type { CourseMaterial, KnowledgePoint } from '@/lib/course-materials-api'
 
 initI18n('en')
 
@@ -74,6 +75,10 @@ const fixture = vi.hoisted(() => ({
   courseCatalog: null as Promise<StudyCourse[]> | null,
   diagramAvailable: false,
   notebookPicks: [] as SelectedRecord[],
+  routerPush: vi.fn(),
+  appLanguage: 'en',
+  openSampleSpace: vi.fn(async () => 'sample-course'),
+  listCourseMaterials: vi.fn(async () => ({ materials: [] as CourseMaterial[] })),
 }))
 
 const course: StudyCourse = {
@@ -100,7 +105,7 @@ vi.mock('@/features/chat/ChatStateAdapter', () => ({
 vi.mock('@/features/chat/controllers/useChatRouteSession', () => ({
   useChatRouteSession: () => ({
     sessionId: fixture.routeSessionId,
-    router: { push: vi.fn(), replace: vi.fn() },
+    router: { push: fixture.routerPush, replace: vi.fn() },
   }),
 }))
 
@@ -143,7 +148,7 @@ vi.mock('@/features/capabilities/useCapabilityCatalog', () => ({
 vi.mock('@/context/AppShellContext', () => ({
   useAppShell: () => ({
     setActiveSessionId: fixture.setActiveSessionId,
-    language: 'en',
+    language: fixture.appLanguage,
   }),
 }))
 
@@ -203,6 +208,14 @@ vi.mock('@/lib/tools-settings', () => ({
   invalidateEnabledOptionalToolsCache: vi.fn(),
 }))
 
+vi.mock('@/lib/sample-spaces-api', () => ({
+  openSampleSpace: fixture.openSampleSpace,
+}))
+
+vi.mock('@/lib/course-materials-api', () => ({
+  listCourseMaterials: fixture.listCourseMaterials,
+}))
+
 vi.mock('@/lib/notifications', () => ({
   notify: vi.fn(),
 }))
@@ -260,7 +273,7 @@ vi.mock('@/features/chat/messages', () => ({
     return (
       <div data-testid="message-list" data-streaming={props.isStreaming ? 'true' : 'false'}>
         {props.messages.map((message, index) => (
-          <div key={message.id ?? index} data-role={message.role}>
+          <div key={message.id ?? index} data-role={message.role} data-chat-message-role={message.role}>
             {message.content}
           </div>
         ))}
@@ -363,6 +376,9 @@ describe('ChatWorkspace smoke', () => {
     fixture.courseCatalog = null
     fixture.diagramAvailable = false
     fixture.notebookPicks = []
+    fixture.appLanguage = 'en'
+    fixture.openSampleSpace.mockResolvedValue('sample-course')
+    fixture.listCourseMaterials.mockResolvedValue({ materials: [] })
     history.replaceState(null, '', '/chat')
     updateRecoveryPrincipal({ enabled: true, authenticated: true, user_id: 'learner-a' })
   })
@@ -434,7 +450,7 @@ describe('ChatWorkspace smoke', () => {
     applyState({ workspaceId: 'seminar' })
     const view = renderWorkspace()
     const setup = await screen.findByRole('link', { name: 'Set up a model' })
-    expect(setup).toHaveAttribute('href', '/studio/setup?dt_workspace=seminar')
+    expect(setup).toHaveAttribute('href', '/settings/llm?dt_workspace=seminar')
     expect(fixture.composerProps?.sendDisabled).toBe(true)
 
     applyState({ llmSelection: { model_id: 'fixture-model', profile_id: 'fixture-profile' } })
@@ -456,13 +472,82 @@ describe('ChatWorkspace smoke', () => {
         const setup = within(surface.container)
         const link = await setup.findByRole('link', { name: 'Set up a model' })
         const href = new URL((link as HTMLAnchorElement).href)
-        expect([href.pathname, href.searchParams.get('dt_workspace')]).toEqual(['/studio/setup', workspace])
+        expect([href.pathname, href.searchParams.get('dt_workspace')]).toEqual(['/settings/llm', workspace])
         expect(fixture.composerProps?.sendDisabled).toBe(true)
         applyState({ llmSelection: { model_id: 'fixture-model', profile_id: 'fixture-profile' } })
         surface.rerender(<ChatWorkspace />)
         expect(setup.queryByRole('link', { name: 'Set up a model' })).toBeNull()
       } finally { surface.unmount() }
     }), { numRuns: 12 })
+  })
+
+  it('UX-1 answers a blocked no-model send by pointing at the model notice and keeping the draft', async () => {
+    fixture.search = 'from=studio&scope=general&dt_workspace=seminar'
+    applyState({ workspaceId: 'seminar' })
+    renderWorkspace()
+    await screen.findByRole('link', { name: 'Set up a model' })
+    const input = screen.getByRole('textbox', { name: 'Learning message' })
+    fireEvent.change(input, { target: { value: 'Why does Bayes work?' } })
+    expect(screen.queryByText('Set up a model before sending. Your draft is kept.')).toBeNull()
+
+    const blocked = fixture.composerProps?.onSendBlocked as (() => void) | undefined
+    expect(blocked).toBeTypeOf('function')
+    expect(fixture.composerProps?.sendBlockedHint).toBe('Set up a model before sending.')
+    act(() => blocked?.())
+    const feedback = screen.getByText('Set up a model before sending. Your draft is kept.')
+    expect(feedback).toBeVisible()
+    const notice = feedback.closest('[data-model-setup-notice]')
+    expect(notice).toHaveAttribute('data-attention', 'true')
+    expect(notice).toHaveClass('turn-flash')
+    expect(input).toHaveValue('Why does Bayes work?')
+    expect(fixture.adapter.sendMessage).not.toHaveBeenCalled()
+
+    // A second attempt replays the attention cue instead of staying silent.
+    act(() => blocked?.())
+    const replayed = screen.getByText('Set up a model before sending. Your draft is kept.').closest('[data-model-setup-notice]')
+    expect(replayed).not.toBe(notice)
+    expect(replayed).toHaveClass('turn-flash')
+    expect(fixture.adapter.sendMessage).not.toHaveBeenCalled()
+  })
+
+  it('does not offer the no-model send cue once a model is configured', async () => {
+    fixture.search = 'from=studio&scope=general&dt_workspace=seminar'
+    applyState({ workspaceId: 'seminar', llmSelection: { model_id: 'fixture-model', profile_id: 'fixture-profile' } })
+    renderWorkspace()
+    await waitFor(() => expect(fixture.composerProps?.sendDisabled).toBe(false))
+    expect(fixture.composerProps?.onSendBlocked).toBeUndefined()
+  })
+
+  it.each([
+    { language: 'en', expected: 'kp-en' },
+    { language: 'zh-CN', expected: 'kp-zh' },
+  ])('BUG-3 deep-links the same language-aware first citation as the course page: $language', async ({ language, expected }) => {
+    fixture.appLanguage = language
+    fixture.search = 'from=studio&scope=general&dt_workspace=seminar'
+    applyState({ workspaceId: 'seminar' })
+    const knowledgePoint = (id: string, page: number, quote: string) => ({
+      id, chapter_id: 'chapter-1', title: id, summary: '', page, status: 'confirmed', confirmed_at: 0,
+      terms: [], syllabus_matches: [],
+      evidence: [{ page, start: 0, end: quote.length, quote, quote_hash: 'hash-' + id, ocr: false }],
+    }) as unknown as KnowledgePoint
+    fixture.listCourseMaterials.mockResolvedValue({ materials: [{
+      id: 'material-1', course_id: 'sample-course', page_count: 4,
+      knowledge_points: [
+        knowledgePoint('kp-zh', 1, '条件概率是在已知一个事件发生后重新度量不确定性。'),
+        knowledgePoint('kp-en', 2, 'Conditional probability means updating uncertainty.'),
+      ],
+    } as unknown as CourseMaterial] })
+    renderWorkspace()
+    const sample = await screen.findByRole('button', { name: language === 'en' ? 'See one sample citation →' : '先看一条示例引文 →' })
+    fireEvent.click(sample)
+    await waitFor(() => expect(fixture.routerPush).toHaveBeenCalledOnce())
+    expect(fixture.openSampleSpace).toHaveBeenCalledWith('probability', 'seminar')
+    expect(fixture.listCourseMaterials).toHaveBeenCalledWith('sample-course')
+    const target = new URL(fixture.routerPush.mock.calls[0][0] as string, 'http://localhost')
+    expect(target.pathname).toBe('/courses/sample-course')
+    expect(target.searchParams.get('citation')).toBe(expected)
+    expect(target.searchParams.get('dt_workspace')).toBe('seminar')
+    expect(target.hash).toBe('#materials')
   })
 
   it('keeps notebook choices added while a language change delays the send', async () => {
@@ -704,6 +789,98 @@ describe('ChatWorkspace smoke', () => {
     expect(screen.getByRole('button', { name: 'Save to Notebook' })).toBeEnabled()
     // No error banner while the turn is healthy.
     expect(screen.queryByRole('alert')).toBeNull()
+    view.unmount()
+  })
+
+  /**
+   * BUG-2 / CAND-04 through the real workspace wiring. jsdom cannot lay out,
+   * so the scrollport and the answer row report the geometry measured on a
+   * 720 px tall window; the assertion is where the answer's first line lands.
+   */
+  function mockTranscriptGeometry(geometry: { clientHeight: number, answerTop: number, answerHeight: number }) {
+    const scrollHeight = geometry.answerTop + geometry.answerHeight + 48
+    let scrollTop = 0
+    const isRoot = (element: Element) => element.hasAttribute('data-chat-scroll-root')
+    vi.spyOn(Element.prototype, 'clientHeight', 'get').mockImplementation(function (this: Element) {
+      return isRoot(this) ? geometry.clientHeight : 0
+    })
+    vi.spyOn(Element.prototype, 'scrollHeight', 'get').mockImplementation(function (this: Element) {
+      return isRoot(this) ? scrollHeight : 0
+    })
+    vi.spyOn(Element.prototype, 'scrollTop', 'get').mockImplementation(function (this: Element) {
+      return isRoot(this) ? scrollTop : 0
+    })
+    vi.spyOn(Element.prototype, 'scrollTop', 'set').mockImplementation(function (this: Element, value: number) {
+      if (isRoot(this)) scrollTop = Math.max(0, Math.min(value, scrollHeight - geometry.clientHeight))
+    })
+    const original = Element.prototype.getBoundingClientRect
+    vi.spyOn(Element.prototype, 'getBoundingClientRect').mockImplementation(function (this: Element) {
+      if (isRoot(this)) return new DOMRect(0, 0, 900, geometry.clientHeight)
+      const rows = this.parentElement?.querySelectorAll('[data-chat-message-role]')
+      if (this.hasAttribute('data-chat-message-role') && rows?.[rows.length - 1] === this) {
+        return new DOMRect(0, geometry.answerTop - scrollTop, 900, geometry.answerHeight)
+      }
+      return original.call(this)
+    })
+    return {
+      answerTopInViewport: () => geometry.answerTop - scrollTop,
+      bottom: scrollHeight - geometry.clientHeight,
+      scrollTop: () => scrollTop,
+    }
+  }
+
+  it.each([
+    { screen: '900x720', clientHeight: 404 },
+    { screen: '720x720', clientHeight: 352 },
+  ])('BUG-2 settles a failed answer with its explanation readable on $screen', async ({ clientHeight }) => {
+    const layout = mockTranscriptGeometry({ clientHeight, answerTop: 124, answerHeight: clientHeight + 40 })
+    const view = renderWorkspace()
+    await waitFor(() => expect(fixture.adapter.newSession).toHaveBeenCalled())
+    applyState({
+      sessionId: 's-1',
+      isStreaming: true,
+      messages: [
+        { id: 1, role: 'user', content: 'Explain conditional probability' },
+        { id: 2, role: 'assistant', content: '', events: [] },
+      ],
+    })
+    view.rerender(<ChatWorkspace />)
+    // While the turn streams the transcript follows its live end.
+    expect(layout.scrollTop()).toBe(layout.bottom)
+
+    applyState({
+      isStreaming: false,
+      lastTurnFailed: true,
+      messages: [
+        { id: 1, role: 'user', content: 'Explain conditional probability' },
+        { id: 2, role: 'assistant', content: '', events: [streamEvent('error', 'The answer could not be generated.')] },
+      ],
+    })
+    view.rerender(<ChatWorkspace />)
+    expect(layout.answerTopInViewport()).toBe(56)
+    expect(layout.scrollTop()).toBeLessThan(layout.bottom)
+    view.unmount()
+  })
+
+  it('BUG-2 keeps a long successful reply in a long conversation at the live end', async () => {
+    const layout = mockTranscriptGeometry({ clientHeight: 404, answerTop: 6400, answerHeight: 1800 })
+    const view = renderWorkspace()
+    await waitFor(() => expect(fixture.adapter.newSession).toHaveBeenCalled())
+    const earlier = Array.from({ length: 12 }, (_, index) => ({
+      id: index + 1, role: index % 2 ? 'assistant' : 'user', content: 'Earlier turn ' + index,
+    }) as MessageItem)
+    applyState({
+      sessionId: 's-1',
+      isStreaming: true,
+      messages: [...earlier, { id: 13, role: 'user', content: 'Prove it' }, { id: 14, role: 'assistant', content: 'Step one', events: [] }],
+    })
+    view.rerender(<ChatWorkspace />)
+    applyState({
+      isStreaming: false,
+      messages: [...earlier, { id: 13, role: 'user', content: 'Prove it' }, { id: 14, role: 'assistant', content: 'Step one, step two.', events: [] }],
+    })
+    view.rerender(<ChatWorkspace />)
+    expect(layout.scrollTop()).toBe(layout.bottom)
     view.unmount()
   })
 

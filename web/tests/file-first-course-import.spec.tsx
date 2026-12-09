@@ -116,20 +116,70 @@ it("preserves partial receipts and retries only the failed file in the existing 
   expect(fixture.uploadCourseMaterial.mock.calls.map(([id, file]) => [id, file])).toEqual([["one", files[1]], ["one", files[1]]]);
 });
 
-it("P1-07 rejects an invalid file anywhere in a batch before invoking any import", async () => {
+it("BUG-4 imports the valid files of a mixed new-course batch and names each skipped file", async () => {
+  fixture.importCourseWithMaterial.mockResolvedValue({ course: { id: "one" }, material: { id: "first" } });
+  fixture.uploadCourseMaterial.mockImplementation(async (_id, file: File) => ({ material: { id: file.name } }));
+  render(<Harness />);
+  const valid = [new File(["a"], "chapter-1.txt"), new File(["c"], "chapter-3.txt")];
+  const empty = new File([""], "blank.pdf");
+  const unsupported = new File(["x"], "setup.exe");
+  fireEvent.change(screen.getByLabelText("Choose courseware file"), { target: { files: [valid[0], empty, valid[1], unsupported] } });
+  expect(await screen.findByRole("link", { name: "Open imported materials" })).toHaveAttribute("href", "/courses/one?material=first");
+  expect(fixture.importCourseWithMaterial).toHaveBeenCalledExactlyOnceWith(valid[0], expect.anything(), expect.any(String));
+  expect(fixture.uploadCourseMaterial.mock.calls.map(([id, file]) => [id, file])).toEqual([["one", valid[1]]]);
+  const alert = screen.getByRole("alert");
+  expect(alert).toHaveTextContent("blank.pdf · Skipped: An empty file cannot be read.");
+  expect(alert).toHaveTextContent("setup.exe · Skipped: .exe cannot be read yet.");
+  expect(alert).not.toHaveTextContent("chapter-1.txt");
+  expect(screen.queryByRole("button", { name: "Retry upload" })).toBeNull();
+  expect(fixture.navigate).not.toHaveBeenCalled();
+});
+
+it("BUG-4 adds only the valid files of a mixed batch to an existing course", async () => {
+  fixture.uploadCourseMaterial.mockImplementation(async (_id, file: File) => ({ material: { id: file.name } }));
+  render(<Harness existing />);
+  const valid = new File(["a"], "notes.md");
+  const oversize = new File(["x"], "scan.pdf");
+  Object.defineProperty(oversize, "size", { value: 26_214_401 });
+  fireEvent.change(screen.getByLabelText("Choose courseware file"), { target: { files: [oversize, valid] } });
+  expect(await screen.findByRole("link", { name: "Open imported materials" })).toHaveAttribute("href", "/courses/existing?material=notes.md");
+  expect(fixture.uploadCourseMaterial.mock.calls.map(([id, file]) => [id, file])).toEqual([["existing", valid]]);
+  expect(fixture.importCourseWithMaterial).not.toHaveBeenCalled();
+  expect(screen.getByRole("alert")).toHaveTextContent(/scan\.pdf · Skipped: .*25 MiB/);
+});
+
+it("BUG-4 blocks a batch with no valid files and says nothing was imported", () => {
+  render(<Harness />);
+  const empty = new File([""], "blank.pdf");
+  const legacy = new File(["x"], "slides.ppt");
+  fireEvent.change(screen.getByLabelText("Choose courseware file"), { target: { files: [empty, legacy] } });
+  const alert = screen.getByRole("alert");
+  expect(alert.textContent).toMatch(/^No files were imported\./);
+  expect(alert).toHaveTextContent("blank.pdf · Skipped: An empty file cannot be read.");
+  expect(alert).toHaveTextContent("slides.ppt · Skipped: Old .ppt files cannot be read directly.");
+  expect(fixture.importCourseWithMaterial).not.toHaveBeenCalled();
+  expect(fixture.uploadCourseMaterial).not.toHaveBeenCalled();
+  expect(fixture.navigate).not.toHaveBeenCalled();
+});
+
+it("P1-07 sends every valid file of a batch to import and lists the invalid one as skipped", async () => {
   await fc.assert(fc.asyncProperty(fc.integer({ min: 1, max: 7 }), fc.nat(6),
     fc.constantFrom("oversize", "unsupported", "empty"), async (count, position, kind) => {
       vi.clearAllMocks();
+      fixture.importCourseWithMaterial.mockResolvedValue({ course: { id: "one" }, material: { id: "first" } });
+      fixture.uploadCourseMaterial.mockImplementation(async (_id, file: File) => ({ material: { id: file.name } }));
       const surface = render(<Harness />);
       try {
-        const files = Array.from({ length: count }, (_, i) => new File(["text"], `讲义-${i}.txt`));
+        const valid = Array.from({ length: count }, (_, i) => new File(["text"], `讲义-${i}.txt`));
         const invalid = new File([kind === "empty" ? "" : "x"], kind === "unsupported" ? "example.exe" : "example.pdf");
         if (kind === "oversize") Object.defineProperty(invalid, "size", { value: 25 * 1024 * 1024 + 1 });
+        const files = [...valid];
         files.splice(position % (files.length + 1), 0, invalid);
         fireEvent.change(screen.getByLabelText("Choose courseware file"), { target: { files } });
-        expect(await screen.findByRole("alert")).toBeVisible();
-        expect(fixture.importCourseWithMaterial).not.toHaveBeenCalled();
-        expect(fixture.uploadCourseMaterial).not.toHaveBeenCalled();
+        expect(await screen.findByRole("alert")).toHaveTextContent(`${invalid.name} · Skipped: `);
+        await waitFor(() => expect(fixture.uploadCourseMaterial).toHaveBeenCalledTimes(count - 1));
+        expect(fixture.importCourseWithMaterial).toHaveBeenCalledExactlyOnceWith(valid[0], expect.anything(), expect.any(String));
+        expect(fixture.uploadCourseMaterial.mock.calls.map(([, file]) => file)).toEqual(valid.slice(1));
         expect(fixture.createCourse).not.toHaveBeenCalled();
         expect(fixture.navigate).not.toHaveBeenCalled();
       } finally { surface.unmount(); }

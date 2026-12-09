@@ -19,7 +19,7 @@ from __future__ import annotations
 from dataclasses import dataclass, field
 import math
 import re
-from typing import Callable, Iterable, Sequence
+from typing import Callable, Collection, Iterable, Sequence
 
 from .analyze import token_set
 from .answer_headings import (
@@ -649,9 +649,24 @@ def _is_independent_assertion(text: str) -> bool:
     return bool(_EN_PREDICATE.search(body) or _CN_PREDICATE.search(body))
 
 
+_MARKER_STOPS = "。！？；，、.!?;,"
+_STOP_AROUND_MARKERS = re.compile(
+    rf"([{_MARKER_STOPS}])(?:\s*{CITATION_PATTERN.pattern})+\s*[{_MARKER_STOPS}]"
+)
+
+
 def _paragraph_body(block: str) -> str:
-    """A paragraph with its citation markers and stray marker spacing removed."""
-    text = CITATION_PATTERN.sub("", block)
+    """A paragraph with its citation markers and stray marker spacing removed.
+
+    ``说完。[[kp:a]]。`` closes one sentence: the stop repeated after the marker
+    must not survive as a second, empty sentence once the marker is gone.
+    """
+    text = CITATION_PATTERN.sub(
+        "",
+        _STOP_AROUND_MARKERS.sub(
+            lambda doubled: doubled[0][-1] if doubled[1] in "，、," else doubled[1], block
+        ),
+    )
     text = re.sub(r"[ \t]{2,}", " ", text)
     text = re.sub(r"\s+([，。、；：！？,.;:!?])", r"\1", text)
     return text.strip()
@@ -1150,6 +1165,62 @@ def _withhold_anchored(text: str, reason: str, quotes: Sequence[str]) -> list[tu
     return [(text, "", reason)]
 
 
+_CONTENT_CHAR = re.compile(r"[0-9A-Za-z\u3400-\u9fff]")
+# A sentence that leans on the one before it: an opening connective, a
+# contrastive 则/却 right after its topic, or a demonstrative (这种“已知”)
+# whose noun is only found in the sentence that was withheld.
+_CONTINUATION = re.compile(
+    r"^(?:而|但|然而|不过|则|却|因此|所以|于是|因而|从而|反之|相反|否则|并且|而且|"
+    r"它|前者|后者|上述)"
+    r"|^[^，,：:。！？；;]{1,12}?(?<![规原法准细否])(?:则|却|反而)"
+    r"|^(?:however|but|therefore|thus|whereas)\b",
+    re.I,
+)
+_DEMONSTRATIVE_NOUN = re.compile(
+    r"(?:这种|这类|这样的|这个|这一|那种|此种)[“\"「『]?([\u3400-\u9fffA-Za-z]{2,4})"
+)
+
+
+def _continues(sentence: str, antecedent: str) -> bool:
+    """Whether ``sentence`` only makes sense after ``antecedent``."""
+    body = _display_text(sentence)
+    if _CONTINUATION.search(body):
+        return True
+    first_clause = re.split(r"[，,：:。！？；;]", body, maxsplit=1)[0]
+    return any(
+        any(noun[:size] in antecedent for size in range(len(noun), 1, -1))
+        for noun in _DEMONSTRATIVE_NOUN.findall(first_clause)
+    )
+
+
+def _sentence_parts(text: str) -> list[str]:
+    """Sentences of a cited span; a stop with no words of its own joins the one before."""
+    parts: list[str] = []
+    for part in re.split(r"(?<=[。！？；;])", text):
+        part = part.strip()
+        if not part:
+            continue
+        if parts and not _CONTENT_CHAR.search(part):
+            parts[-1] += part
+        elif _CONTENT_CHAR.search(part):
+            parts.append(part)
+    return parts
+
+
+def _without_detached_continuations(
+    parts: list[tuple[str, str, str]],
+) -> list[tuple[str, str, str]]:
+    """Withhold a kept sentence with its withheld antecedent rather than show half a thought."""
+    result: list[tuple[str, str, str]] = []
+    for proposed, selected, basis in parts:
+        if result and not result[-1][1] and selected and _continues(proposed, result[-1][0]):
+            hidden, _, reason = result[-1]
+            result[-1] = (hidden + proposed, "", reason)
+            continue
+        result.append((proposed, selected, basis))
+    return result
+
+
 def _anchored_parts(
     text: str, quotes: Sequence[str], other_pages: Sequence[str], question_terms: set[str]
 ) -> list[tuple[str, str, str]]:
@@ -1164,7 +1235,7 @@ def _anchored_parts(
         r"[\u3400-\u9fff]{2}", " ".join(quotes)
     ):
         return [(text, approved, basis)]
-    sentences = [part.strip() for part in re.split(r"(?<=[。！？；;])", text) if part.strip()]
+    sentences = _sentence_parts(text)
     cited_terms = token_set(" ".join(quotes)) - _GENERIC_SOURCE_WORDS
     foreign_terms = [
         token_set(source) - cited_terms - _GENERIC_SOURCE_WORDS for source in other_pages
@@ -1229,12 +1300,35 @@ def _anchored_parts(
         default=-1,
     )
     if boundary < 0:
-        return judged
+        return _without_detached_continuations(judged)
     hidden = "".join(part for part, _, _ in judged[: boundary + 1])
-    return [(hidden, "", judged[boundary][2]), *judged[boundary + 1 :]]
+    return _without_detached_continuations(
+        [(hidden, "", judged[boundary][2]), *judged[boundary + 1 :]]
+    )
 
 
-def numeric_claims_supported(text: str, quotes: Iterable[str]) -> bool:
+_PAGE_LOCATOR = re.compile(
+    r"第\s*\d+(?:\s*(?:[-–—~至到、,，和及])\s*第?\s*\d+)*\s*[页頁]"
+    r"|\b(?:pages?|pp?\.|slides?)\s*\d+(?:\s*(?:[-–—,]|and|to)\s*\d+)*",
+    re.I,
+)
+
+
+def numeric_claims_supported(
+    text: str, quotes: Iterable[str], *, pages: Collection[int] | None = None
+) -> bool:
+    """Whether every number the text asserts is carried by the cited evidence.
+
+    With ``pages`` (the cited passages' own pages), a page locator such as
+    「第 6 页」 is a citation of that page rather than a quantity the quote must
+    repeat: it passes only when it names a cited page, and fails otherwise
+    even if the quote happens to contain the same digit.
+    """
+    if pages is not None:
+        for locator in _PAGE_LOCATOR.finditer(text):
+            if any(int(number) not in pages for number in re.findall(r"\d+", locator[0])):
+                return False
+        text = _PAGE_LOCATOR.sub(" ", text)
     claims = _numeric_items(text)
     if not claims:
         return True
@@ -1320,7 +1414,11 @@ def review_answer(
                 if "uncited_claim" not in gaps:
                     gaps.append("uncited_claim")
                 continue
-            if not numeric_claims_supported(text, (passages[point_id].quote for point_id in ids)):
+            if not numeric_claims_supported(
+                text,
+                (passages[point_id].quote for point_id in ids),
+                pages={passages[point_id].page for point_id in ids},
+            ):
                 checks.append(ParagraphCheck("unsupported", text, tuple(ids), "numeric_mismatch"))
                 if "numeric_mismatch" not in gaps:
                     gaps.append("numeric_mismatch")

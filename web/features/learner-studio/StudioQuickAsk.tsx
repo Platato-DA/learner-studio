@@ -72,7 +72,7 @@ export function useFileFirstCourseImport({
   const [progress, setProgress] = useState({ imported: 0, total: 0 })
   const [partialHref, setPartialHref] = useState('')
 
-  async function importFiles(files: File[], destination: FileFirstTarget, requestId = randomUuid()) {
+  async function importFiles(files: File[], destination: FileFirstTarget, requestId = randomUuid(), skipped: { file: File; message: string }[] = []) {
     if (inFlight.current || !files.length) return
     inFlight.current = true
     setBusy(true)
@@ -83,7 +83,7 @@ export function useFileFirstCourseImport({
     const epoch = recoveryPrincipalEpoch()
     const current = () => scope === activeWorkspaceId() && epoch === recoveryPrincipalEpoch()
     const remaining = [...files]
-    const failed: { file: File; message: string; retryable: boolean }[] = []
+    const failed = skipped.map(item => ({ ...item, retryable: false }))
     let course = destination
     let firstMaterial = ''
     const received = (receipt: { material: { id: string } }) => {
@@ -151,18 +151,21 @@ export function useFileFirstCourseImport({
 
   function chooseFiles(selection: FileList | readonly File[], chosenTarget: FileFirstTarget = target) {
     if (inFlight.current || !selection.length) return
-    const files = Array.from(selection)
-    const problems = files.flatMap(file => {
+    const valid: File[] = []
+    const skipped: { file: File; message: string }[] = []
+    for (const file of Array.from(selection)) {
       const rejection = precheckCourseMaterialFile(file)
-      return rejection ? [`${file.name} · ${courseFileRejectionCopy(rejection, ux)}`] : []
-    })
-    if (problems.length) {
+      if (rejection) skipped.push({ file, message: ux('已跳过：', 'Skipped: ') + courseFileRejectionCopy(rejection, ux) })
+      else valid.push(file)
+    }
+    if (!valid.length) {
       setPartialHref('')
       setProgress({ imported: 0, total: 0 })
-      setFailure({ message: problems.join(' · '), retryable: false })
+      setFailure({ retryable: false, message: [ux('没有导入任何文件。', 'No files were imported.'),
+        ...skipped.map(item => `${item.file.name} · ${item.message}`)].join(' ') })
       return
     }
-    void importFiles(files, chosenTarget)
+    void importFiles(valid, chosenTarget, undefined, skipped)
   }
 
   function retry() {
