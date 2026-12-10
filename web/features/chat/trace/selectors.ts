@@ -35,6 +35,15 @@ export function getTraceGroup(events: StreamEvent[]): string {
   return "";
 }
 
+/** Whether the turn ended because the user or runtime stopped it. */
+export function isCancelledTurn(events: StreamEvent[]): boolean {
+  return events.some((event) => {
+    const metadata = (event.metadata ?? {}) as Record<string, unknown>;
+    return event.type === "cancelled" ||
+      ((event.type === "done" || event.type === "error") && metadata.status === "cancelled");
+  });
+}
+
 /**
  * The engine a retrieval or search call ran on, if it reported one.
  *

@@ -46,6 +46,7 @@ import {
   groupTraceEvents,
   hasRenderableCallTrace as selectHasRenderableCallTrace,
   hasSettledFinalRound,
+  isCancelledTurn,
   isChatLoopAnswerContent,
   isRetractedRound,
   isTracePending,
@@ -1600,7 +1601,8 @@ export function StreamingStatus({
   else if (mode === "responded") modeLabel = t("DeepTutor responded.");
 
   const outcome = !isStreaming && studyOutcome(events);
-  const label = outcome ? t("Question needs attention") :
+  const cancelled = isCancelledTurn(events);
+  const label = cancelled ? t("Stopped") : outcome ? t("Question needs attention") :
     getExploreContextStatusLabel(events, t, Boolean(isStreaming)) ??
     getDeepResearchStatusLabel(events, t, Boolean(isStreaming)) ??
     getReasoningProgressStatusLabel(events, t, Boolean(isStreaming)) ??

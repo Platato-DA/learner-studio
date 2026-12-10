@@ -113,7 +113,7 @@ import {
   NestedTraceFlow,
   TraceFlow,
 } from "@/features/chat/trace/TracePresentation";
-import { hasSettledFinalRound } from "@/features/chat/trace/selectors";
+import { hasSettledFinalRound, isCancelledTurn } from "@/features/chat/trace/selectors";
 import type { MessageTraceMetadata } from "@/features/chat/trace/memory";
 import { supportsSubmissionReplacement, type OrphanedFailedTurn } from "@/lib/session-api";
 import { agentGlyph } from "@/components/agents/agent-icons";
@@ -2423,8 +2423,7 @@ export const ChatMessageList = memo(function ChatMessageList({
         ) ?? (!hasVisibleMarkdownContent(msg.content)
           ? [...events].reverse().find((event) => event.type === "error")
           : undefined);
-        const stopped = terminalError?.metadata?.status === "cancelled" ||
-          events.some((event) => event.type === "done" && event.metadata?.status === "cancelled");
+        const stopped = isCancelledTurn(events);
         const emptyResponse = !hasVisibleMarkdownContent(msg.content) &&
           !msg.attachments?.length &&
           !events.some((event) => ["result", "tool_call", "tool_result", "wait_for_input"].includes(event.type));
@@ -2439,7 +2438,7 @@ export const ChatMessageList = memo(function ChatMessageList({
           Boolean(pairedUserMessage) &&
           (!pairedUserMessage?.capability ||
             pairedUserMessage?.capability === "chat") &&
-          (showActions || terminalErrorRetryable);
+          (showActions || terminalErrorRetryable || stopped);
         const showResend =
           msg.capability !== "deep_research" && !isStreaming &&
           isLastAssistant &&
@@ -2504,6 +2503,15 @@ export const ChatMessageList = memo(function ChatMessageList({
                 <div role="status" className="mt-3 flex items-center gap-2 text-sm text-[var(--muted-foreground)]">
                   <Square className="h-3.5 w-3.5" aria-hidden="true" />
                   <span>{t("Stopped")}</span>
+                  {showRegenerate ? (
+                    <button
+                      type="button"
+                      onClick={() => onRegenerateMessage()}
+                      className="shrink-0 rounded-md px-2 py-1 text-[11.5px] font-medium text-[var(--foreground)] hover:bg-[var(--muted)]"
+                    >
+                      {t("Regenerate")}
+                    </button>
+                  ) : null}
                 </div>
               );
               if (!terminalError && !emptyResponse) return null;

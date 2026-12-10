@@ -16,6 +16,7 @@ export {
   getTraceRole,
   groupTraceEvents,
   hasRenderableCallTrace,
+  isCancelledTurn,
   isRetractedRound,
   isTracePending,
   selectTraceDisplayItems,
