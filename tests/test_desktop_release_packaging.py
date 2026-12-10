@@ -377,6 +377,110 @@ def test_windows_nsis_install_and_real_shell_smoke_uploads_redacted_diagnostics(
         assert expected in script
 
 
+def test_windows_packaged_edge_e2e_smoke_uploads_five_step_evidence():
+    workflow = _desktop_workflow()
+    steps = workflow["jobs"]["windows-x64"]["steps"]
+    nsis_diagnostics = _named_step(workflow, "windows-x64", "Upload NSIS shell diagnostics")
+    e2e = _named_step(workflow, "windows-x64", "Packaged browser E2E smoke (Edge)")
+    upload = _named_step(workflow, "windows-x64", "Upload Windows E2E evidence")
+    signing = _named_step(workflow, "windows-x64", "Sign Windows updater artifact and manifest")
+    powershell = (ROOT / "scripts/smoke_windows_packaged_e2e.ps1").read_text(encoding="utf-8")
+    browser = (ROOT / "scripts/smoke_windows_packaged_e2e.mjs").read_text(encoding="utf-8")
+
+    assert (
+        steps.index(nsis_diagnostics)
+        < steps.index(e2e)
+        < steps.index(upload)
+        < steps.index(signing)
+    )
+    assert e2e["shell"] == "pwsh"
+    assert e2e["timeout-minutes"] == 20
+    assert "Learner-Studio-*-windows-x64-portable.zip" in e2e["run"]
+    assert "scripts/smoke_windows_packaged_e2e.ps1 -PortableZip $zips[0].FullName" in e2e["run"]
+    assert '-WorkDir "${{ runner.temp }}/desktop-packaged-e2e"' in e2e["run"]
+    assert '-EvidenceDir "${{ runner.temp }}/desktop-packaged-e2e-evidence"' in e2e["run"]
+    assert "bootstrap_url" not in e2e["run"]
+    assert "token=" not in e2e["run"]
+
+    assert upload["if"] == "always()"
+    assert upload["uses"] == "actions/upload-artifact@v4"
+    assert upload["with"]["name"] == "learner-studio-windows-e2e-evidence"
+    assert upload["with"]["path"] == "${{ runner.temp }}/desktop-packaged-e2e-evidence/"
+    assert upload["with"]["if-no-files-found"] == "warn"
+    assert upload["with"]["retention-days"] == 7
+
+    assert powershell.startswith(
+        "# Modified for Learner Studio (upstream DeepTutor v1.6.15); see NOTICE and MODIFICATIONS.md.\n"
+    )
+    assert browser.startswith(
+        "// Modified for Learner Studio (upstream DeepTutor v1.6.15); see NOTICE and MODIFICATIONS.md.\n"
+    )
+    for expected in (
+        "$env:OS -ne 'Windows_NT'",
+        "$codePage -eq '65001'",
+        "Join-Path $WorkDir '学习 测试\\Learner Studio'",
+        "Join-Path $WorkDir '学习 资料'",
+        "现场 读取.pdf",
+        "课程 笔记.md",
+        "pyvenv.cfg",
+        "'--desktop'",
+        "'--no-browser'",
+        "'--ready-file', $readyFile",
+        "$nodeArguments = @($e2eScript, '--ready-file', $readyFile)",
+        "$env:LEARNER_STUDIO_E2E_EVIDENCE_DIR = $EvidenceDir",
+        "$env:LEARNER_STUDIO_E2E_MATERIALS_DIR = $materialsDir",
+        "$env:LEARNER_STUDIO_E2E_CHANNEL = $Channel",
+        "$env:NODE_PATH",
+        "@playwright\\test\\package.json",
+        "$proc.StandardInput.Close()",
+        "Test-EvidenceRedaction",
+        "packaged-e2e-output.log",
+        "01-workspace.png",
+        "02-upload-zh-path.png",
+        "03-original-preview.png",
+        "04-task-date.png",
+        "05-offline-recovery.png",
+        "Remove-Item -LiteralPath $extract",
+    ):
+        assert expected in powershell
+
+    for expected in (
+        "process.platform === 'win32' ? 'msedge' : ''",
+        "createRequire",
+        "@playwright/test",
+        "page.on('console'",
+        "console.error",
+        "page.on('pageerror'",
+        "page.on('response'",
+        "page.on('requestfailed'",
+        "e2e-summary.json",
+        "01-workspace.png",
+        "02-upload-zh-path.png",
+        "03-original-preview.png",
+        "04-task-date.png",
+        "05-offline-recovery.png",
+        "failure-${stepId}.png",
+        "先看示例（不用模型）",
+        "示例学习空间",
+        'input[aria-label="选择课件文件"]',
+        "第一条引文",
+        "查看原页",
+        "dialog.innerText",
+        "Learner Studio smoke PDF page one has readable text.",
+        "MARKDOWN_SMOKE_MARKER",
+        "请选择 2000 至 2100 年之间的有效日期。",
+        "/settings/llm",
+        "先配置模型才能发送。",
+        "当前离线，消息未发送；草稿已保留，联网后即可发送。",
+        "setOffline(true)",
+        "setOffline(false)",
+        "[data-studio-chat]",
+        "bootstrapToken",
+        "<redacted-token>",
+    ):
+        assert expected in browser
+
+
 def test_macos_leak_scan_skips_third_party_dylibs_but_scans_owned_and_runtime_files(tmp_path):
     script = (ROOT / "scripts/package_desktop_macos.sh").read_text(encoding="utf-8")
     start = script.index("<<'PYSCAN'\n") + len("<<'PYSCAN'\n")
@@ -630,6 +734,7 @@ def test_desktop_release_triggers_are_preserved_and_reusable():
         assert ".github/workflows/desktop-release.yml" in paths
         assert "scripts/prepare_web_package.py" in paths
         assert "scripts/smoke_windows_*.ps1" in paths
+        assert "scripts/smoke_windows_*.mjs" in paths
         assert "scripts/generate_updater_manifest.py" in paths
         assert "scripts/merge_updater_manifests.py" in paths
         assert "apps/desktop/**" in paths

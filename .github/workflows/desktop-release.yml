@@ -21,6 +21,7 @@ on:
       - "scripts/package_desktop_windows.ps1"
       - "scripts/prepare_web_package.py"
       - "scripts/smoke_windows_*.ps1"
+      - "scripts/smoke_windows_*.mjs"
       - "scripts/generate_updater_manifest.py"
       - "scripts/merge_updater_manifests.py"
       - "requirements/*-py312-core.lock.txt"
@@ -37,6 +38,7 @@ on:
       - "scripts/package_desktop_windows.ps1"
       - "scripts/prepare_web_package.py"
       - "scripts/smoke_windows_*.ps1"
+      - "scripts/smoke_windows_*.mjs"
       - "scripts/generate_updater_manifest.py"
       - "scripts/merge_updater_manifests.py"
       - "requirements/*-py312-core.lock.txt"
@@ -430,6 +432,24 @@ jobs:
         with:
           name: learner-studio-desktop-nsis-shell-logs-windows-x64
           path: ${{ runner.temp }}/desktop-nsis-shell-smoke/diagnostics/
+          if-no-files-found: warn
+          retention-days: 7
+
+      - name: Packaged browser E2E smoke (Edge)
+        shell: pwsh
+        timeout-minutes: 20
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $zips = @(Get-ChildItem -LiteralPath 'dist/desktop/windows-x64' -Filter 'Learner-Studio-*-windows-x64-portable.zip' -File)
+          if ($zips.Count -ne 1) { throw "expected exactly one portable zip, found $($zips.Count)" }
+          scripts/smoke_windows_packaged_e2e.ps1 -PortableZip $zips[0].FullName -WorkDir "${{ runner.temp }}/desktop-packaged-e2e" -EvidenceDir "${{ runner.temp }}/desktop-packaged-e2e-evidence"
+
+      - name: Upload Windows E2E evidence
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: learner-studio-windows-e2e-evidence
+          path: ${{ runner.temp }}/desktop-packaged-e2e-evidence/
           if-no-files-found: warn
           retention-days: 7
 
