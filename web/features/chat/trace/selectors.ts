@@ -44,6 +44,22 @@ export function isCancelledTurn(events: StreamEvent[]): boolean {
 }
 
 /**
+ * Whether the turn ended in failure rather than with an answer.
+ *
+ * The terminal ``done``/``error`` frame carries ``status: "failed"`` — the
+ * same place cancellation is read from. A turn that failed must never be
+ * summarised as a completed response: after a reload the events are all that
+ * is left, and a reader seeing "已完成" next to "这次回答未能生成" cannot
+ * tell which outcome the turn actually had.
+ */
+export function isFailedTurn(events: StreamEvent[]): boolean {
+  return events.some((event) => {
+    const metadata = (event.metadata ?? {}) as Record<string, unknown>;
+    return (event.type === "done" || event.type === "error") && metadata.status === "failed";
+  });
+}
+
+/**
  * The engine a retrieval or search call ran on, if it reported one.
  *
  * Two places to look, because the backend surfaces it two ways: the

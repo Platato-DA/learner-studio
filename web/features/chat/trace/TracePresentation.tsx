@@ -46,6 +46,7 @@ import {
   groupTraceEvents,
   hasRenderableCallTrace as selectHasRenderableCallTrace,
   isCancelledTurn,
+  isFailedTurn,
   isChatLoopAnswerContent,
   isRetractedRound,
   isTracePending,
@@ -1601,7 +1602,8 @@ export function StreamingStatus({
 
   const outcome = !isStreaming && studyOutcome(events);
   const cancelled = isCancelledTurn(events);
-  const label = cancelled ? t("Stopped") : outcome ? t("Question needs attention") :
+  const failed = isFailedTurn(events);
+  const label = cancelled ? t("Stopped") : failed ? t("Answer incomplete") : outcome ? t("Question needs attention") :
     getExploreContextStatusLabel(events, t, Boolean(isStreaming)) ??
     getDeepResearchStatusLabel(events, t, Boolean(isStreaming)) ??
     getReasoningProgressStatusLabel(events, t, Boolean(isStreaming)) ??
