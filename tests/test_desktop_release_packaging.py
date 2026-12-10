@@ -483,6 +483,29 @@ def test_windows_packaged_edge_e2e_smoke_uploads_five_step_evidence():
         assert expected in browser
 
 
+def test_windows_packaged_edge_pdf_fixture_has_count_guard_and_pymupdf_self_check():
+    powershell = (ROOT / "scripts/smoke_windows_packaged_e2e.ps1").read_text(encoding="utf-8")
+
+    assert "if ($pdfObjects.Count -ne 5)" in powershell
+    assert "throw 'Generated smoke PDF failed PyMuPDF self-check'" in powershell
+    assert "fitz.open" in powershell
+
+
+def test_windows_smoke_powershell_arrays_do_not_mix_plus_with_trailing_comma():
+    mixed_plus_comma = re.compile(r"\+[^\r\n]*,\s*$")
+
+    for relative in (
+        "scripts/smoke_windows_nsis_and_shell.ps1",
+        "scripts/smoke_windows_packaged_e2e.ps1",
+    ):
+        for line_number, line in enumerate(
+            (ROOT / relative).read_text(encoding="utf-8").splitlines(), start=1
+        ):
+            assert not mixed_plus_comma.search(line), (
+                f"{relative}:{line_number} mixes + with a trailing comma"
+            )
+
+
 def test_macos_leak_scan_skips_third_party_dylibs_but_scans_owned_and_runtime_files(tmp_path):
     script = (ROOT / "scripts/package_desktop_macos.sh").read_text(encoding="utf-8")
     start = script.index("<<'PYSCAN'\n") + len("<<'PYSCAN'\n")

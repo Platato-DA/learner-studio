@@ -129,13 +129,17 @@ function Write-TestMaterials {
         $pdfBytes.AddRange([System.Text.Encoding]::ASCII.GetBytes($Text))
     }
     & $addAscii "%PDF-1.4`n"
+    $streamObject = '<< /Length ' + $pdfContent.Length + " >>`nstream`n" + $pdfContent + 'endstream'
     $pdfObjects = @(
-        '<< /Type /Catalog /Pages 2 0 R >>',
-        '<< /Type /Pages /Kids [3 0 R] /Count 1 >>',
-        '<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Resources << /Font << /F1 5 0 R >> >> /Contents 4 0 R >>',
-        '<< /Length ' + $pdfContent.Length + " >>`nstream`n" + $pdfContent + 'endstream',
+        '<< /Type /Catalog /Pages 2 0 R >>'
+        '<< /Type /Pages /Kids [3 0 R] /Count 1 >>'
+        '<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Resources << /Font << /F1 5 0 R >> >> /Contents 4 0 R >>'
+        $streamObject
         '<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>'
     )
+    if ($pdfObjects.Count -ne 5) {
+        throw 'Test PDF object count changed; expected exactly 5 objects.'
+    }
     $pdfOffsets = @()
     for ($index = 0; $index -lt $pdfObjects.Count; $index++) {
         $pdfOffsets += $pdfBytes.Count
@@ -404,6 +408,31 @@ try {
     if ($LASTEXITCODE -ne 0 -or $cliVersion -ne "learner-studio $($manifest.app_version)") {
         throw "Packaged CLI version check failed: exit=$LASTEXITCODE output=$cliVersion"
     }
+
+    $pdfPath = Join-Path $materialsDir '现场 读取.pdf'
+    $pdfSelfCheck = @'
+import sys
+import fitz
+
+path = sys.argv[1]
+doc = fitz.open(path)
+try:
+    if len(doc) != 1:
+        raise RuntimeError(f"expected one page, got {len(doc)}")
+    text = doc[0].get_text()
+    if 'Learner Studio smoke PDF page one has readable text.' not in text:
+        raise RuntimeError('expected smoke text is missing')
+finally:
+    doc.close()
+'@
+    $pdfSelfCheckOutput = $pdfSelfCheck | & $venvPython - $pdfPath 2>&1 | Out-String
+    if ($LASTEXITCODE -ne 0) {
+        if (-not [string]::IsNullOrWhiteSpace($pdfSelfCheckOutput)) {
+            Write-Host $pdfSelfCheckOutput
+        }
+        throw 'Generated smoke PDF failed PyMuPDF self-check'
+    }
+
     $nodeVersion = (& $venvNode --version | Out-String).Trim()
     if ($LASTEXITCODE -ne 0 -or $nodeVersion -ne "v$($manifest.node)") {
         throw "Packaged node version check failed: exit=$LASTEXITCODE output=$nodeVersion expected=v$($manifest.node)"
