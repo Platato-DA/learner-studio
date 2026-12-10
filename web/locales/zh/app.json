@@ -19,6 +19,7 @@
   "Retry loading details": "重新加载详情",
   "No additional details": "没有更多过程记录",
   "You are offline. Your draft stays on this device.": "已离线，草稿保存在这台设备上。",
+  "You are offline. The message was not sent; the draft is kept and you can send it once you are back online.": "当前离线，消息未发送；草稿已保留，联网后即可发送。",
   " · ": " · ",
   " · cleared": " · 已订正",
   " · {{count}} retries": " · 重试 {{count}} 次",

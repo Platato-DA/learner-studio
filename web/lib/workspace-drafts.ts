@@ -12,6 +12,14 @@ async function key(
   pathname = window.location.pathname
 ): Promise<string> {
   const location = `${workspaceId}:${pathname}`
+  // The resolved principal already names the owner — the same mapping
+  // clearWorkspaceDrafts uses — so a draft saves offline as well as online.
+  // Only an unresolved identity (a cold start before the first status answer)
+  // needs the network round-trip at all.
+  const principal = recoveryPrincipal()
+  if (principal) {
+    return `${principal.startsWith('user:') ? principal.slice(5) : 'local-admin'}:${location}`
+  }
   const status = await fetchAuthStatus()
   if (!status || (status.enabled && (!status.authenticated || !status.user_id)))
     throw new Error('Account identity is unavailable for saving drafts.')

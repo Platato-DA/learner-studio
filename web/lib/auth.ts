@@ -99,8 +99,16 @@ export function fetchAuthStatus(): Promise<AuthStatus | null> {
     })()
       .then((status) => {
         if (generation !== authGeneration) return null;
-        if (status !== null) setRuntimeAuthEnabled(Boolean(status.enabled));
-        updateRecoveryPrincipal(status);
+        if (status !== null) {
+          setRuntimeAuthEnabled(Boolean(status.enabled));
+          // Only a real answer may move the principal. A network failure says
+          // nothing about who is signed in, and treating it as the anonymous
+          // answer flipped a resolved principal to null — which the chat
+          // adapter reads as an account switch and wipes every open
+          // conversation for. Going offline used to erase the conversation on
+          // screen exactly this way.
+          updateRecoveryPrincipal(status);
+        }
         cachedAuthStatus = {
           value: status,
           // Retry unavailable backends quickly; stable answers can be shared

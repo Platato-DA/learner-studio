@@ -19,6 +19,7 @@
   "Retry loading details": "Retry loading details",
   "No additional details": "No additional details",
   "You are offline. Your draft stays on this device.": "You are offline. Your draft stays on this device.",
+  "You are offline. The message was not sent; the draft is kept and you can send it once you are back online.": "You are offline. The message was not sent; the draft is kept and you can send it once you are back online.",
   " · ": " · ",
   " · cleared": " · cleared",
   " · {{count}} retries": " · {{count}} retries",

@@ -1425,6 +1425,30 @@ export default function ChatWorkspace({ embedded = false, onClose }: { embedded?
     setActiveSessionId(state.sessionId || sessionIdParam || null);
   }, [state.sessionId, sessionIdParam, setActiveSessionId]);
 
+  // Reconnect recovery. A session read or course list that failed while
+  // offline retries on its own when the browser comes back — the learner
+  // never digs out of a dead "loading" state by hand. The session id stays
+  // in the URL the whole time, so re-running the load is always the right
+  // recovery for a session the route still names but the store does not hold.
+  const wasOfflineRef = useRef(offline);
+  useEffect(() => {
+    const wasOffline = wasOfflineRef.current;
+    wasOfflineRef.current = offline;
+    if (!wasOffline || offline) return;
+    if (sessionLoadFailed) retrySessionLoad();
+    else if (sessionIdParam && state.sessionId !== sessionIdParam && !sessionLoading) {
+      startSessionLoad(sessionIdParam);
+    }
+    if (coursesError) retryCourses();
+  }, [offline, sessionLoadFailed, retrySessionLoad, sessionIdParam, state.sessionId, sessionLoading, startSessionLoad, coursesError, retryCourses]);
+
+  const handleOfflineSendBlocked = useCallback(() => {
+    notify(
+      t("You are offline. The message was not sent; the draft is kept and you can send it once you are back online."),
+      { tone: "error" },
+    );
+  }, [t]);
+
   const refreshKnowledgeBases = useCallback(
     async (options?: { force?: boolean }) => {
       try {
@@ -3125,8 +3149,8 @@ export default function ChatWorkspace({ embedded = false, onClose }: { embedded?
                 courses={courses}
                 courseId={waitingForSessionBinding ? requestedCourseId ?? "" : courseId}
                 sendDisabled={Boolean(waitingForSessionBinding || sessionLoading || sessionLoadFailed || offline || courseLaunchMessage || courseUnavailable || taskLaunchMessage || studioOpening || studioModelMissing || cardUnavailable)}
-                onSendBlocked={studioModelMissing ? nudgeModelNotice : undefined}
-                sendBlockedHint={studioModelMissing ? studioLabel("先配置模型才能发送。", "Set up a model before sending.") : undefined}
+                onSendBlocked={offline ? handleOfflineSendBlocked : studioModelMissing ? nudgeModelNotice : undefined}
+                sendBlockedHint={offline && !studioModelMissing ? studioLabel("当前离线，联网后即可发送。", "You are offline. You can send once reconnected.") : studioModelMissing ? studioLabel("先配置模型才能发送。", "Set up a model before sending.") : undefined}
                 // Immersive modes own their own material; a course binding
                 // there would compete with it, so they get no pill — same
                 // rule as the workspace pill below.
