@@ -113,7 +113,7 @@ import {
   NestedTraceFlow,
   TraceFlow,
 } from "@/features/chat/trace/TracePresentation";
-import { hasSettledFinalRound, isCancelledTurn } from "@/features/chat/trace/selectors";
+import { isCancelledTurn } from "@/features/chat/trace/selectors";
 import type { MessageTraceMetadata } from "@/features/chat/trace/memory";
 import { supportsSubmissionReplacement, type OrphanedFailedTurn } from "@/lib/session-api";
 import { agentGlyph } from "@/components/agents/agent-icons";
@@ -352,17 +352,14 @@ const ProcessBody = memo(
  */
 function ProcessFold({
   segments,
-  settled,
   children,
 }: {
   segments: MessageSegment[];
-  /** The turn has moved on: fold by default, and say what is inside. */
-  settled: boolean;
   children: ReactNode;
 }) {
   const { t } = useTranslation();
   const [userOpen, setUserOpen] = useState<boolean | null>(null);
-  const open = userOpen ?? !settled;
+  const open = userOpen ?? false;
   const toolCalls = countProcessToolCalls(segments);
 
   return (
@@ -392,7 +389,7 @@ function ProcessFold({
 /**
  * One row of the assistant message: a run of working-out, a card, or answer
  * prose. Cards and the answer stand on their own; a process run is what the
- * turn did before either of them and folds away once the turn has settled.
+ * turn did before either of them and stays folded until opened.
  */
 type MessageBlock =
   | { kind: "process"; key: string; segments: MessageSegment[] }
@@ -1010,10 +1007,6 @@ export const AssistantMessage = memo(function AssistantMessage({
   // re-deriving itself on every delta. Structural, like the boundary: if a new
   // round starts, the answer goes back into the process and this goes false.
   const processSettled = answerStart < messageSegments.length;
-  // Separately again: whether the working-out folds itself away. This is the
-  // one thing that does need the terminal-round signal, since it is the claim
-  // that there is no more work coming at all.
-  const settledIntoAnswer = !isStreaming || hasSettledFinalRound(events);
   // Pending questions stay outside the disclosure so they remain answerable.
   // Once answered, a clarification joins the surrounding process so resumed
   // work continues under the original activity header.
@@ -1059,7 +1052,7 @@ export const AssistantMessage = memo(function AssistantMessage({
     const toolCalls = countProcessToolCalls(headerProcess.segments);
     return toolCalls > 0
       ? t("{{count}} tool calls", { count: toolCalls })
-      : undefined;
+      : t("Working notes");
   }, [headerProcess, t]);
 
   const researchInProgress =
@@ -1191,7 +1184,6 @@ export const AssistantMessage = memo(function AssistantMessage({
             <ProcessFold
               key={block.key}
               segments={block.segments}
-              settled={settledIntoAnswer}
             >
               {renderSegments(block.segments)}
             </ProcessFold>

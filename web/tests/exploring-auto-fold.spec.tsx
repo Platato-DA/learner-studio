@@ -4,7 +4,7 @@ import { expect, it } from "vitest";
 
 import { extractMessageSegments } from "@/components/chat/home/AskUserOptions";
 import type { StreamEvent } from "@/features/chat/model/protocol";
-import { TraceFlow } from "@/features/chat/trace/TracePresentation";
+import { AssistantActivity, TraceFlow } from "@/features/chat/trace/TracePresentation";
 import { initI18n } from "@/i18n/init";
 
 initI18n("en");
@@ -47,4 +47,25 @@ it("folds reasoning when answer streaming starts and allows reopening", async ()
   rerender(<TraceFlow events={traceEvents(answering)} isStreaming />);
   expect(screen.getByRole("button")).toHaveAttribute("aria-expanded", "true");
   expect(traceEvents(answering)).toHaveLength(2);
+});
+
+it("keeps reasoning folded by default during streaming and after reload, with a working disclosure", async () => {
+  const reasoning = event("thinking", "Let me consider the question.");
+  const user = userEvent.setup();
+  const { unmount } = render(
+    <AssistantActivity events={[reasoning]} isStreaming content="" />,
+  );
+
+  const liveToggle = screen.getByRole("button", { name: /learner studio/i });
+  expect(liveToggle).toHaveAttribute("aria-expanded", "false");
+
+  await user.click(liveToggle);
+  expect(liveToggle).toHaveAttribute("aria-expanded", "true");
+
+  unmount();
+  render(
+    <AssistantActivity events={[reasoning]} isStreaming={false} content="The answer." />,
+  );
+  const settledToggle = screen.getByRole("button", { name: /Done/i });
+  expect(settledToggle).toHaveAttribute("aria-expanded", "false");
 });

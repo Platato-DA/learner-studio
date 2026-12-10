@@ -45,7 +45,6 @@ import {
   getTraceRole,
   groupTraceEvents,
   hasRenderableCallTrace as selectHasRenderableCallTrace,
-  hasSettledFinalRound,
   isCancelledTurn,
   isChatLoopAnswerContent,
   isRetractedRound,
@@ -1656,9 +1655,8 @@ function hasRenderableCallTrace(events: StreamEvent[]): boolean {
 /**
  * Inline trace rows for the assistant message flow: each trace renders as
  * its own one-line, expandable, live-streaming row — there is no outer
- * trace card. Group-level fold (open while working, collapsed once the
- * final answer lands) is handled by ``AssistantActivity``, which nests this
- * directly under the status header.
+ * trace card. Group-level folding is handled by ``AssistantActivity``, which
+ * nests this directly under the status header.
  */
 export function TraceFlow({
   events,
@@ -1698,55 +1696,13 @@ export function NestedTraceFlow({
 }
 
 /**
- * Has the turn entered its final-answer phase? Used to auto-collapse the
- * reasoning trace once DeepTutor stops working and starts (or has finished)
- * its answer.
- *
- *  - turn complete (``!isStreaming``)                    → final
- *  - a pipeline streaming its final write (solve/research) → final
- *    (``detectStreamingMode`` → responding / responded)
- *  - chat single loop: the latest completed round settled as terminal
- *
- * The chat loop streams its final answer as ``agent_loop_round`` content
- * (which ``detectStreamingMode`` reads as "exploring"), so a round's own
- * completion marker — emitted when it lands — is the chat-path signal.
- */
-function isChatLoopTurn(events: StreamEvent[]): boolean {
-  for (const event of events) {
-    if (String(getTraceMeta(event).call_kind || "") === "agent_loop_round") {
-      return true;
-    }
-  }
-  return false;
-}
-
-function isFinalAnswerPhase(
-  events: StreamEvent[],
-  isStreaming: boolean,
-  hasFinalContent: boolean,
-): boolean {
-  if (!isStreaming) return true;
-  if (hasSettledFinalRound(events)) return true;
-  const mode = detectStreamingMode(events, hasFinalContent, true);
-  if (mode === "responding" || mode === "responded") {
-    // Chat's single loop streams commentary mid-loop, which also reads as
-    // "responding" — there only a settled round marker (above) settles the
-    // phase; trusting the mode would flap the trace shut on every line of
-    // commentary and open again on the next tool call.
-    return !isChatLoopTurn(events);
-  }
-  return false;
-}
-
-/**
  * The assistant activity block: the status header
  * ("DeepTutor Exploring… · 8s", settling to "DeepTutor responded. · 10s")
  * with the exploring trace nested directly beneath it.
  *
- * The trace is expanded by default while DeepTutor is still reasoning /
- * exploring, and collapses once the turn resolves into its final answer.
- * The header doubles as a disclosure toggle, so the user can re-open a
- * collapsed trace (or fold an expanded one) at any time.
+ * The trace is collapsed by default in both live and settled turns so the
+ * answer stream stays readable. The header doubles as a disclosure toggle,
+ * so the user can open the trace (or fold it again) at any time.
  */
 /**
  * Shown while a persisted trace is being fetched.
@@ -1837,12 +1793,8 @@ export function AssistantActivity({
     [shownTraceEvents],
   );
   const hasFinalContent = Boolean(content && content.trim().length > 0);
-  const finalPhase = useMemo(
-    () => isFinalAnswerPhase(events, Boolean(isStreaming), hasFinalContent),
-    [events, isStreaming, hasFinalContent],
-  );
-  // null = follow the phase automatically (open while working, collapsed
-  // once answered). A click pins the user's choice for this message.
+  // null = keep the trace folded until the reader asks for it. A click pins
+  // the user's choice for this message.
   const [userOpen, setUserOpen] = useState<boolean | null>(null);
   const [traceRead, setTraceRead] = useState<"idle" | "loading" | "empty" | "error">("idle");
   const traceAttempt = useRef(0);
@@ -1856,13 +1808,11 @@ export function AssistantActivity({
     );
   }
   // Openable either because rows are already here, or because the server has
-  // rows to hand over once asked. Auto-open still follows the phase only when
-  // there is something to show right now: a settled turn stays collapsed until
-  // the reader asks for it.
+  // rows to hand over once asked. Both live and settled turns start folded so
+  // reasoning does not take over the conversation; one click reveals them.
   const hasProcess = processContent != null;
   const expandable = hasProcess || hasTrace || hasStoredTrace;
-  const open =
-    expandable && (userOpen ?? ((hasProcess || hasTrace) && !finalPhase));
+  const open = expandable && (userOpen ?? false);
 
   // Match StreamingStatus's own null-guard — it takes ``expandable`` into
   // account for exactly this case, so both surfaces appear or neither does.

@@ -141,11 +141,15 @@ describe("ask_user trace continuity", () => {
     const trace = screen.getByText(intro.trim()).closest(".grid")!;
     const toggle = trace.parentElement!.querySelector("button")!;
 
-    // An explicitly collapsed trace must never hide the pending question.
-    await user.click(toggle);
+    // The default-collapsed trace must never hide the pending question.
+    expect(toggle).toHaveAttribute("aria-expanded", "false");
     expect(
       screen.getByText(`Which goal (q1)?`).closest(".opacity-0"),
     ).toBeNull();
+    // Open and close it once: an explicitly collapsed trace must keep the
+    // same question visible after later work joins the disclosure.
+    await user.click(toggle);
+    await user.click(toggle);
     await user.click(screen.getByRole("button", { name: /Continue learning/ }));
     await user.click(screen.getByRole("button", { name: "Submit" }));
     expect(submit).toHaveBeenCalledWith(
