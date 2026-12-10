@@ -241,7 +241,7 @@ def test_windows_boundary_tests_install_measured_python_dependencies():
 
     assert install_lines == [
         "python -m pip install --upgrade pip",
-        "python -m pip install pytest pytest-asyncio psutil PyYAML cryptography httpx aiohttp pydantic pydantic-settings loguru rich packaging 'pywin32; sys_platform == \"win32\"'",
+        "python -m pip install pytest pytest-asyncio psutil PyYAML cryptography httpx aiohttp pydantic pydantic-settings loguru rich packaging typer fastapi uvicorn PyMuPDF 'pywin32; sys_platform == \"win32\"'",
     ]
 
 
@@ -252,7 +252,9 @@ def test_windows_boundary_tests_cover_launcher_desktop_contract():
     assert (
         "python -m pytest -q tests/test_desktop_runtime_builder.py "
         "tests/services/parsing/test_mineru_process_lifecycle.py "
-        "tests/runtime/test_launcher.py tests/runtime/test_desktop_handshake.py"
+        "tests/runtime/test_launcher.py tests/runtime/test_desktop_handshake.py "
+        "tests/test_prepare_web_package.py tests/cli/test_start_desktop.py "
+        "tests/runtime/test_windows_paths_and_encoding.py"
     ) in boundary["run"]
 
 
@@ -303,6 +305,74 @@ def test_windows_packaged_first_start_smoke_is_desktop_shell_equivalent():
         "$stderrDrain.LogError",
         "Get-PathBoundaryPrefix -Root $Root",
         "Get-PathBoundaryPrefix -Root $extract",
+    ):
+        assert expected in script
+
+
+def test_windows_nsis_install_and_real_shell_smoke_uploads_redacted_diagnostics():
+    workflow = _desktop_workflow()
+    steps = workflow["jobs"]["windows-x64"]["steps"]
+    package_smoke = _named_step(workflow, "windows-x64", "Package smoke checks")
+    first_start = _named_step(workflow, "windows-x64", "Packaged first-start smoke")
+    first_start_diagnostics = _named_step(
+        workflow, "windows-x64", "Upload packaged first-start diagnostics"
+    )
+    nsis_smoke = _named_step(workflow, "windows-x64", "NSIS install and shell smoke")
+    nsis_diagnostics = _named_step(workflow, "windows-x64", "Upload NSIS shell diagnostics")
+    signing = _named_step(workflow, "windows-x64", "Sign Windows updater artifact and manifest")
+    script = (ROOT / "scripts/smoke_windows_nsis_and_shell.ps1").read_text(encoding="utf-8")
+
+    assert (
+        steps.index(package_smoke)
+        < steps.index(first_start)
+        < steps.index(first_start_diagnostics)
+        < steps.index(nsis_smoke)
+        < steps.index(nsis_diagnostics)
+        < steps.index(signing)
+    )
+    assert nsis_smoke["shell"] == "pwsh"
+    assert nsis_smoke["timeout-minutes"] == 20
+    assert "Learner-Studio-*-windows-x64-setup.exe" in nsis_smoke["run"]
+    assert "scripts/smoke_windows_nsis_and_shell.ps1" in nsis_smoke["run"]
+    assert "-InstallerExe $installers[0].FullName" in nsis_smoke["run"]
+    assert "-WorkDir" in nsis_smoke["run"]
+    assert "-DiagnosticsDir" in nsis_smoke["run"]
+
+    assert nsis_diagnostics["if"] == "always()"
+    assert nsis_diagnostics["uses"] == "actions/upload-artifact@v4"
+    assert nsis_diagnostics["with"]["name"] == (
+        "learner-studio-desktop-nsis-shell-logs-windows-x64"
+    )
+    assert nsis_diagnostics["with"]["path"] == (
+        "${{ runner.temp }}/desktop-nsis-shell-smoke/diagnostics/"
+    )
+    assert nsis_diagnostics["with"]["retention-days"] == 7
+
+    for expected in (
+        "Join-Path $env:LOCALAPPDATA 'Learner Studio'",
+        "Join-Path $WorkDir '学习 测试\\Learner Studio'",
+        "Start-Process -FilePath $installerPath -ArgumentList '/S' -Wait -PassThru",
+        "runtime\\runtime.json",
+        "runtime\\venv\\Scripts\\python.exe",
+        "runtime\\venv\\Scripts\\node.exe",
+        "Get-UninstallerCandidates",
+        "$psi.Environment['LEARNER_STUDIO_HOME'] = $studyHome",
+        "backend health validated; navigated to loopback bootstrap URL",
+        "Get-PackagedPythonListenPorts",
+        "Test-LoopbackHealthReady",
+        "Test-SamePath -First $configuredPythonHome",
+        "CloseMainWindow()",
+        "WaitForExit(30000)",
+        "'learner-studio.exe', 'python.exe', 'node.exe'",
+        "launcher.pid",
+        "Start-Process -FilePath $UninstallerPath -ArgumentList '/S' -Wait -PassThru",
+        "TimeoutSeconds 60",
+        "desktop-shell.log",
+        "desktop-sidecar.stdout.log",
+        "desktop-sidecar.stderr.log",
+        "shell-smoke-summary.json",
+        "token=",
+        "<redacted>",
     ):
         assert expected in script
 
@@ -558,6 +628,8 @@ def test_desktop_release_triggers_are_preserved_and_reusable():
     for event in ("push", "pull_request"):
         paths = triggers[event]["paths"]
         assert ".github/workflows/desktop-release.yml" in paths
+        assert "scripts/prepare_web_package.py" in paths
+        assert "scripts/smoke_windows_*.ps1" in paths
         assert "scripts/generate_updater_manifest.py" in paths
         assert "scripts/merge_updater_manifests.py" in paths
         assert "apps/desktop/**" in paths

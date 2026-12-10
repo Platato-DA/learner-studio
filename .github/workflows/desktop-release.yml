@@ -19,6 +19,8 @@ on:
       - "scripts/build_desktop_runtime.py"
       - "scripts/package_desktop_macos.sh"
       - "scripts/package_desktop_windows.ps1"
+      - "scripts/prepare_web_package.py"
+      - "scripts/smoke_windows_*.ps1"
       - "scripts/generate_updater_manifest.py"
       - "scripts/merge_updater_manifests.py"
       - "requirements/*-py312-core.lock.txt"
@@ -33,6 +35,8 @@ on:
       - "scripts/build_desktop_runtime.py"
       - "scripts/package_desktop_macos.sh"
       - "scripts/package_desktop_windows.ps1"
+      - "scripts/prepare_web_package.py"
+      - "scripts/smoke_windows_*.ps1"
       - "scripts/generate_updater_manifest.py"
       - "scripts/merge_updater_manifests.py"
       - "requirements/*-py312-core.lock.txt"
@@ -264,8 +268,8 @@ jobs:
         shell: pwsh
         run: |
           python -m pip install --upgrade pip
-          python -m pip install pytest pytest-asyncio psutil PyYAML cryptography httpx aiohttp pydantic pydantic-settings loguru rich packaging 'pywin32; sys_platform == "win32"'
-          python -m pytest -q tests/test_desktop_runtime_builder.py tests/services/parsing/test_mineru_process_lifecycle.py tests/runtime/test_launcher.py tests/runtime/test_desktop_handshake.py
+          python -m pip install pytest pytest-asyncio psutil PyYAML cryptography httpx aiohttp pydantic pydantic-settings loguru rich packaging typer fastapi uvicorn PyMuPDF 'pywin32; sys_platform == "win32"'
+          python -m pytest -q tests/test_desktop_runtime_builder.py tests/services/parsing/test_mineru_process_lifecycle.py tests/runtime/test_launcher.py tests/runtime/test_desktop_handshake.py tests/test_prepare_web_package.py tests/cli/test_start_desktop.py tests/runtime/test_windows_paths_and_encoding.py
         env:
           PYTHONPATH: ${{ github.workspace }}
           DEEPTUTOR_HOME: ${{ runner.temp }}/learner-studio-windows-tests
@@ -408,6 +412,24 @@ jobs:
         with:
           name: learner-studio-desktop-first-start-logs-windows-x64
           path: ${{ runner.temp }}/desktop-first-start/logs/
+          if-no-files-found: warn
+          retention-days: 7
+
+      - name: NSIS install and shell smoke
+        shell: pwsh
+        timeout-minutes: 20
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $installers = @(Get-ChildItem -LiteralPath 'dist/desktop/windows-x64' -Filter 'Learner-Studio-*-windows-x64-setup.exe' -File)
+          if ($installers.Count -ne 1) { throw "expected exactly one NSIS installer, found $($installers.Count)" }
+          scripts/smoke_windows_nsis_and_shell.ps1 -InstallerExe $installers[0].FullName -WorkDir "${{ runner.temp }}/desktop-nsis-shell-smoke" -DiagnosticsDir "${{ runner.temp }}/desktop-nsis-shell-smoke/diagnostics"
+
+      - name: Upload NSIS shell diagnostics
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: learner-studio-desktop-nsis-shell-logs-windows-x64
+          path: ${{ runner.temp }}/desktop-nsis-shell-smoke/diagnostics/
           if-no-files-found: warn
           retention-days: 7
 
