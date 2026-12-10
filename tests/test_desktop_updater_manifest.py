@@ -760,7 +760,7 @@ def test_merge_end_to_end_with_real_signed_fragments(tmp_path: Path, signing_key
 
 def test_merge_rejects_version_conflict_without_publishing(tmp_path: Path):
     mac = mac_fragment(tmp_path)
-    windows = windows_fragment(tmp_path, version="0.9.0-beta.3")
+    windows = windows_fragment(tmp_path, version="0.9.0-beta.4")
     output = tmp_path / "latest.json"
 
     result = run_merge(tmp_path, *merge_inputs(mac, windows), "--output", str(output))
@@ -1002,7 +1002,7 @@ def test_merge_rejects_conflicting_notes_at_the_latest_pub_date(tmp_path: Path):
 
 def test_merge_failure_preserves_existing_output(tmp_path: Path):
     mac = mac_fragment(tmp_path)
-    windows = windows_fragment(tmp_path, version="0.9.0-beta.3")
+    windows = windows_fragment(tmp_path, version="0.9.0-beta.4")
     output = tmp_path / "latest.json"
     output.write_bytes(b"previous merged manifest")
 

@@ -29,7 +29,7 @@ jobs:
             refs/tags/v*) ;;
             *)
               echo "Desktop draft releases publish only from tags matching v*; got ${GITHUB_REF}." >&2
-              echo "Push a tag such as v0.9.0-beta.3 or dispatch this workflow on that tag ref." >&2
+              echo "Push a tag such as v0.9.0-beta.4 or dispatch this workflow on that tag ref." >&2
               exit 1
               ;;
           esac
@@ -94,7 +94,7 @@ jobs:
           set -Eeuo pipefail
           staging="$RUNNER_TEMP/release-assets"
           mkdir -p "$staging"
-          version_label="0.9.0b3"
+          version_label="0.9.0b4"
           mac_prefix="Learner-Studio-${version_label}-macos-arm64"
           windows_prefix="Learner-Studio-${version_label}-windows-x64"
 
@@ -160,8 +160,8 @@ jobs:
 
           Choose the offline package for your computer:
 
-          - **Apple Silicon macOS:** download `Learner-Studio-0.9.0b3-macos-arm64.dmg` for drag-and-drop installation, or `Learner-Studio-0.9.0b3-macos-arm64.app.tar.gz` together with `install-desktop-macos.sh` for a verified terminal installation.
-          - **Windows x64:** download `Learner-Studio-0.9.0b3-windows-x64-setup.exe` for the installer, or `Learner-Studio-0.9.0b3-windows-x64-portable.zip` for the portable package.
+          - **Apple Silicon macOS:** download `Learner-Studio-0.9.0b4-macos-arm64.dmg` for drag-and-drop installation, or `Learner-Studio-0.9.0b4-macos-arm64.app.tar.gz` together with `install-desktop-macos.sh` for a verified terminal installation.
+          - **Windows x64:** download `Learner-Studio-0.9.0b4-windows-x64-setup.exe` for the installer, or `Learner-Studio-0.9.0b4-windows-x64-portable.zip` for the portable package.
 
           Before installing, compare each file with its `.sha256` sidecar. On macOS: `shasum -a 256 -c <file>.sha256`. On Windows PowerShell: `(Get-FileHash .\<file>).Hash`.
 
@@ -173,8 +173,8 @@ jobs:
 
           请按电脑平台选择离线安装包：
 
-          - **Apple Silicon macOS：**拖放安装下载 `Learner-Studio-0.9.0b3-macos-arm64.dmg`；终端校验安装下载 `Learner-Studio-0.9.0b3-macos-arm64.app.tar.gz` 并搭配 `install-desktop-macos.sh`。
-          - **Windows x64：**安装器下载 `Learner-Studio-0.9.0b3-windows-x64-setup.exe`；免安装便携包下载 `Learner-Studio-0.9.0b3-windows-x64-portable.zip`。
+          - **Apple Silicon macOS：**拖放安装下载 `Learner-Studio-0.9.0b4-macos-arm64.dmg`；终端校验安装下载 `Learner-Studio-0.9.0b4-macos-arm64.app.tar.gz` 并搭配 `install-desktop-macos.sh`。
+          - **Windows x64：**安装器下载 `Learner-Studio-0.9.0b4-windows-x64-setup.exe`；免安装便携包下载 `Learner-Studio-0.9.0b4-windows-x64-portable.zip`。
 
           安装前请将每个文件与对应 `.sha256` 校验文件核对。macOS 执行 `shasum -a 256 -c <file>.sha256`；Windows PowerShell 执行 `(Get-FileHash .\<file>).Hash`。
 

@@ -157,13 +157,13 @@ jobs:
         run: |
           set -Eeuo pipefail
           artifact_dir=dist/desktop/macos-arm64
-          test -s "$artifact_dir/Learner-Studio-0.9.0b3-macos-arm64.dmg"
-          test -s "$artifact_dir/Learner-Studio-0.9.0b3-macos-arm64.app.tar.gz"
+          test -s "$artifact_dir/Learner-Studio-0.9.0b4-macos-arm64.dmg"
+          test -s "$artifact_dir/Learner-Studio-0.9.0b4-macos-arm64.app.tar.gz"
           test -x "$artifact_dir/install-desktop-macos.sh"
           bash -n "$artifact_dir/install-desktop-macos.sh"
-          (cd "$artifact_dir" && shasum -a 256 -c Learner-Studio-0.9.0b3-macos-arm64.app.tar.gz.sha256)
-          (cd "$artifact_dir" && shasum -a 256 -c Learner-Studio-0.9.0b3-macos-arm64.dmg.sha256)
-          archive_members=$(tar -tzf "$artifact_dir/Learner-Studio-0.9.0b3-macos-arm64.app.tar.gz")
+          (cd "$artifact_dir" && shasum -a 256 -c Learner-Studio-0.9.0b4-macos-arm64.app.tar.gz.sha256)
+          (cd "$artifact_dir" && shasum -a 256 -c Learner-Studio-0.9.0b4-macos-arm64.dmg.sha256)
+          archive_members=$(tar -tzf "$artifact_dir/Learner-Studio-0.9.0b4-macos-arm64.app.tar.gz")
           if [[ -z "$archive_members" ]]; then
             echo "macOS app archive is empty" >&2
             exit 1
@@ -178,7 +178,7 @@ jobs:
           fi
           stage="$RUNNER_TEMP/desktop-smoke"
           mkdir -p "$stage"
-          tar -xzf "$artifact_dir/Learner-Studio-0.9.0b3-macos-arm64.app.tar.gz" -C "$stage"
+          tar -xzf "$artifact_dir/Learner-Studio-0.9.0b4-macos-arm64.app.tar.gz" -C "$stage"
           test -f "$stage/Learner Studio.app/Contents/Resources/runtime/runtime.json"
           test -L "$stage/Learner Studio.app/Contents/Resources/runtime/venv/bin/python"
           codesign --verify --deep --strict "$stage/Learner Studio.app"
@@ -202,10 +202,10 @@ jobs:
             echo "TAURI_UPDATER_ENABLED is true but secrets.TAURI_SIGNING_PRIVATE_KEY is missing." >&2
             exit 1
           fi
-          artifact="dist/desktop/macos-arm64/Learner-Studio-0.9.0b3-macos-arm64.app.tar.gz"
-          url="${{ github.server_url }}/${{ github.repository }}/releases/latest/download/Learner-Studio-0.9.0b3-macos-arm64.app.tar.gz"
+          artifact="dist/desktop/macos-arm64/Learner-Studio-0.9.0b4-macos-arm64.app.tar.gz"
+          url="${{ github.server_url }}/${{ github.repository }}/releases/latest/download/Learner-Studio-0.9.0b4-macos-arm64.app.tar.gz"
           mkdir -p dist/updater/macos-arm64
-          python scripts/generate_updater_manifest.py             --version 0.9.0-beta.3             --notes "Learner Studio 0.9.0-beta.3"             --platform "darwin-aarch64=$artifact:$url"             --output dist/updater/macos-arm64/latest.json             --write-sig-sidecars
+          python scripts/generate_updater_manifest.py             --version 0.9.0-beta.4             --notes "Learner Studio 0.9.0-beta.4"             --platform "darwin-aarch64=$artifact:$url"             --output dist/updater/macos-arm64/latest.json             --write-sig-sidecars
 
       - name: Upload macOS updater signature and manifest
         if: vars.TAURI_UPDATER_ENABLED == 'true'
@@ -334,7 +334,7 @@ jobs:
         uses: actions/upload-artifact@v4
         with:
           name: learner-studio-desktop-windows-x64-setup-unsigned
-          path: dist/desktop/windows-x64/Learner-Studio-0.9.0b3-windows-x64-setup.exe
+          path: dist/desktop/windows-x64/Learner-Studio-0.9.0b4-windows-x64-setup.exe
           if-no-files-found: error
           retention-days: 1
 
@@ -356,7 +356,7 @@ jobs:
         run: |
           $ErrorActionPreference = 'Stop'
           $dir = 'dist/desktop/windows-x64'
-          $exe = Join-Path $dir 'Learner-Studio-0.9.0b3-windows-x64-setup.exe'
+          $exe = Join-Path $dir 'Learner-Studio-0.9.0b4-windows-x64-setup.exe'
           $signedDir = Join-Path $env:RUNNER_TEMP 'signpath-signed'
           $signed = @(Get-ChildItem -LiteralPath $signedDir -Filter '*.exe' -File -Recurse -ErrorAction SilentlyContinue)
           if ($signed.Count -ne 1) { throw "SignPath must produce exactly one signed .exe in $signedDir; found $($signed.Count)" }
@@ -375,8 +375,8 @@ jobs:
         run: |
           $ErrorActionPreference = 'Stop'
           $dir = 'dist/desktop/windows-x64'
-          $exe = Join-Path $dir 'Learner-Studio-0.9.0b3-windows-x64-setup.exe'
-          $zip = Join-Path $dir 'Learner-Studio-0.9.0b3-windows-x64-portable.zip'
+          $exe = Join-Path $dir 'Learner-Studio-0.9.0b4-windows-x64-setup.exe'
+          $zip = Join-Path $dir 'Learner-Studio-0.9.0b4-windows-x64-portable.zip'
           if (-not (Test-Path $exe)) { throw 'missing NSIS installer' }
           if (-not (Test-Path $zip)) { throw 'missing portable zip' }
           Get-Content "$exe.sha256" | Select-Object -First 1 | ForEach-Object { if (($_ -split '\s+')[0] -ne (Get-FileHash $exe -Algorithm SHA256).Hash.ToLowerInvariant()) { throw 'installer sha mismatch' } }
@@ -423,10 +423,10 @@ jobs:
             echo "TAURI_UPDATER_ENABLED is true but secrets.TAURI_SIGNING_PRIVATE_KEY is missing." >&2
             exit 1
           fi
-          artifact="dist/desktop/windows-x64/Learner-Studio-0.9.0b3-windows-x64-setup.exe"
-          url="${{ github.server_url }}/${{ github.repository }}/releases/latest/download/Learner-Studio-0.9.0b3-windows-x64-setup.exe"
+          artifact="dist/desktop/windows-x64/Learner-Studio-0.9.0b4-windows-x64-setup.exe"
+          url="${{ github.server_url }}/${{ github.repository }}/releases/latest/download/Learner-Studio-0.9.0b4-windows-x64-setup.exe"
           mkdir -p dist/updater/windows-x64
-          python scripts/generate_updater_manifest.py             --version 0.9.0-beta.3             --notes "Learner Studio 0.9.0-beta.3"             --platform "windows-x86_64=$artifact:$url"             --output dist/updater/windows-x64/latest.json             --write-sig-sidecars
+          python scripts/generate_updater_manifest.py             --version 0.9.0-beta.4             --notes "Learner Studio 0.9.0-beta.4"             --platform "windows-x86_64=$artifact:$url"             --output dist/updater/windows-x64/latest.json             --write-sig-sidecars
 
       - name: Upload Windows updater signature and manifest
         if: vars.TAURI_UPDATER_ENABLED == 'true'

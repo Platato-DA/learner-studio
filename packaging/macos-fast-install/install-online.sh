@@ -3,7 +3,7 @@
 set -euo pipefail
 umask 077
 
-version=0.9.0b3
+version=0.9.0b4
 wheel="learner_studio-${version}-py3-none-any.whl"
 lock=macos-arm64-py312-core.lock.txt
 # Binary and interpreter versions used by the macOS installer.

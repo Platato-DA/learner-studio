@@ -44,7 +44,7 @@ class ManifestError(Exception):
 def validate_version(version: str) -> None:
     match = VERSION.fullmatch(version)
     if not match or any(len(part) > 20 or int(part) > 2**64 - 1 for part in match.groups()):
-        raise ManifestError("--version must be a Tauri SemVer version such as 0.9.0-beta.3")
+        raise ManifestError("--version must be a Tauri SemVer version such as 0.9.0-beta.4")
 
 
 def publication_date(value: str | None) -> str:

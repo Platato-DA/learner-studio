@@ -45,7 +45,7 @@ macOS offline installation and in-place upgrade have passed real-machine accepta
 
 ### 2. What the public Release contains
 
-The public Release provides 13 offline desktop assets for Apple Silicon macOS and Windows x64: `Learner-Studio-0.9.0b3-macos-arm64.dmg`, `Learner-Studio-0.9.0b3-macos-arm64.app.tar.gz`, `Learner-Studio-0.9.0b3-windows-x64-setup.exe`, `Learner-Studio-0.9.0b3-windows-x64-portable.zip`, `install-desktop-macos.sh`, updater signature/manifest files where enabled, and matching `.sha256` sidecars. It does not publish `install-online.sh`, a Python wheel, `macos-arm64-py312-core.lock.txt`, or `RELEASE-COORDINATES.md`; do not download those names from the Release page.
+The public Release provides 13 offline desktop assets for Apple Silicon macOS and Windows x64: `Learner-Studio-0.9.0b4-macos-arm64.dmg`, `Learner-Studio-0.9.0b4-macos-arm64.app.tar.gz`, `Learner-Studio-0.9.0b4-windows-x64-setup.exe`, `Learner-Studio-0.9.0b4-windows-x64-portable.zip`, `install-desktop-macos.sh`, updater signature/manifest files where enabled, and matching `.sha256` sidecars. It does not publish `install-online.sh`, a Python wheel, `macos-arm64-py312-core.lock.txt`, or `RELEASE-COORDINATES.md`; do not download those names from the Release page.
 
 - **Students:** use the actual desktop files listed in [Desktop installation](docs-for-user/INSTALL-DESKTOP.md) and verify the `.sha256` sidecars before opening or installing.
 - **Source developers and contributors:** follow [Contributing](CONTRIBUTING.md) on a machine with Python 3.12 and Node.js 22 LTS, install the checkout with `uv pip install -e ".[dev]"`, and install web dependencies with `npm ci --legacy-peer-deps`. The source workflow is a development path, not the public end-user install path.

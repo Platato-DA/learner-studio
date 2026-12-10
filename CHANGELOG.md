@@ -1,5 +1,23 @@
 # Changelog / 更新日志
 
+## v0.9.0-beta.4 / 0.9.0b4 · 2026-12-10 · Learning-flow repair batch / 学习流程修复批次
+
+### Learning flow reliability
+
+- Shorten course span citation handles, resolve page-start shorthand, and keep multi-turn course citations stable with grounded math and table units.
+- Give writing workbench structured model calls explicit reasoning headroom, keep verification checklist labels fully localized in Chinese, and fold reasoning traces by default.
+- Preserve conversations and drafts while offline, recover cleanly when the network returns, and keep stopped or failed turns retryable and honestly labelled after reload, including on narrow screens.
+- Validate impossible task dates before saving, summarize fully rejected items in mixed course uploads, keep new canvas cards above the dock, and let students reach model settings directly without configuring a model first.
+
+### 中文摘要
+
+- 课程溯源使用更短的句柄并支持页首简写；多轮引用、数学单位和表格单位保持稳定。
+- 写作工作台为结构化模型调用预留推理余量，核验清单一律使用中文标签，推理轨迹默认折叠。
+- 断网时保留会话与草稿，回网后自愈；失败或取消的轮次在刷新后仍诚实显示并可重试，窄屏也可见。
+- 保存任务前校验非法截止日期；混合批量上传如实分拣完全拒绝的文件；画布新卡避开底部 Dock；未配置模型时也可直达配置页。
+
+---
+
 ## 0.9.0-beta.3 / 0.9.0b3 · Windows desktop first-start hotfix / Windows 桌面首启热修复
 
 ### Windows desktop startup

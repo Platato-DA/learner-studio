@@ -5,6 +5,6 @@ CI checks the candidate tag ``learner-studio-v<__version__>`` against this
 value before building install artifacts. Web and CLI displays also read it.
 """
 
-__version__ = "0.9.0b3"
+__version__ = "0.9.0b4"
 
 __all__ = ("__version__",)

@@ -37,7 +37,7 @@ def _assert_updater_environment(env):
 def test_tauri_desktop_release_version_and_webview2_bootstrapper():
     config = json.loads((ROOT / "apps/desktop/src-tauri/tauri.conf.json").read_text())
 
-    assert config["version"] == "0.9.0-beta.3"
+    assert config["version"] == "0.9.0-beta.4"
     assert config["bundle"]["windows"]["webviewInstallMode"] == {
         "type": "embedBootstrapper",
         "silent": True,
@@ -423,7 +423,7 @@ def test_macos_package_smoke_checks_reject_appledouble_and_foreign_roots():
     smoke = _named_step(workflow, "macos-arm64", "Package smoke checks")["run"]
 
     assert (
-        'archive_members=$(tar -tzf "$artifact_dir/Learner-Studio-0.9.0b3-macos-arm64.app.tar.gz")'
+        'archive_members=$(tar -tzf "$artifact_dir/Learner-Studio-0.9.0b4-macos-arm64.app.tar.gz")'
         in smoke
     )
     assert "'(^|/)[.]_'" in smoke
@@ -456,7 +456,7 @@ def test_stock_bash_empty_updater_endpoints_reach_cargo_without_unbound_array(tm
         target.parent.mkdir(parents=True, exist_ok=True)
         target.write_text("", encoding="utf-8")
     (runtime / "runtime.json").write_text(
-        json.dumps({"platform": "macos-arm64", "app_version": "0.9.0b3"}),
+        json.dumps({"platform": "macos-arm64", "app_version": "0.9.0b4"}),
         encoding="utf-8",
     )
 

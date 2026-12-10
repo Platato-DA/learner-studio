@@ -1,6 +1,6 @@
 {
   "generated_by": "scripts/generate_third_party_notices.py --extract-wheel-manifest",
-  "reference_wheel": "learner_studio-0.9.0b3-py3-none-any.whl",
+  "reference_wheel": "learner_studio-0.9.0b4-py3-none-any.whl",
   "notes": "Next.js vendored package metadata and exact shipped PDF.js, KaTeX and npm license bytes.",
   "runtime_packages": [
     {

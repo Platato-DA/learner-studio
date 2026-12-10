@@ -13,7 +13,7 @@ import tarfile
 import pytest
 
 INSTALLER = Path(__file__).parents[2] / "packaging/macos-fast-install/install-online.sh"
-WHEEL = "learner_studio-0.9.0b3-py3-none-any.whl"
+WHEEL = "learner_studio-0.9.0b4-py3-none-any.whl"
 LOCK = "macos-arm64-py312-core.lock.txt"
 PYPI = "https://pypi.org/simple"
 TUNA = "https://pypi.tuna.tsinghua.edu.cn/simple"

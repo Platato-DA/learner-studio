@@ -69,10 +69,10 @@ describe('published version and runtime contracts', () => {
     ]
     for (const [index, { readme, computer }] of locales.entries()) {
       const markdown = text(readme)
-      expect(markdown).toContain('Learner-Studio-0.9.0b3-macos-arm64')
+      expect(markdown).toContain('Learner-Studio-0.9.0b4-macos-arm64')
       expect(markdown).not.toContain('download the Release `install-online.sh`')
       expect(markdown).not.toContain('下载 Release 的 `install-online.sh`')
-      expect(guide[index]).toContain('Learner-Studio-0.9.0b3-macos-arm64.dmg')
+      expect(guide[index]).toContain('Learner-Studio-0.9.0b4-macos-arm64.dmg')
       expect(guide[index]).toContain('INSTALL-DESKTOP.md')
       expect(new Set(nodeVersions(contributing[index])), `CONTRIBUTING.md / ${computer}`).toEqual(new Set([major]))
     }

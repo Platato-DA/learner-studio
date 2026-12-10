@@ -2,7 +2,7 @@
 
 [简体中文](#安装-learner-studio-桌面应用)
 
-The offline desktop package is the primary installation path for students. It is published for **Apple Silicon macOS** and **Windows x64** on [GitHub Releases](https://github.com/Platato-DA/learner-studio/releases/latest). Learner Studio `0.9.0b3` bundles Python 3.12, Node.js 22.23.1, the backend, the web interface and third-party license notices, so installation does not require a source checkout or package manager. The app is local-first and contacts no model unless you configure one.
+The offline desktop package is the primary installation path for students. It is published for **Apple Silicon macOS** and **Windows x64** on [GitHub Releases](https://github.com/Platato-DA/learner-studio/releases/latest). Learner Studio `0.9.0b4` bundles Python 3.12, Node.js 22.23.1, the backend, the web interface and third-party license notices, so installation does not require a source checkout or package manager. The app is local-first and contacts no model unless you configure one.
 
 ## Signature status in this beta
 
@@ -12,16 +12,16 @@ Transparency first: the macOS app is currently **ad-hoc signed**; Learner Studio
 
 Choose one installation route:
 
-- **Finder:** download `Learner-Studio-0.9.0b3-macos-arm64.dmg` and `Learner-Studio-0.9.0b3-macos-arm64.dmg.sha256`, then open the DMG and drag `Learner Studio.app` into `Applications`.
-- **Terminal installer:** download `install-desktop-macos.sh`, `Learner-Studio-0.9.0b3-macos-arm64.app.tar.gz`, and both `.sha256` sidecars into the same folder.
+- **Finder:** download `Learner-Studio-0.9.0b4-macos-arm64.dmg` and `Learner-Studio-0.9.0b4-macos-arm64.dmg.sha256`, then open the DMG and drag `Learner Studio.app` into `Applications`.
+- **Terminal installer:** download `install-desktop-macos.sh`, `Learner-Studio-0.9.0b4-macos-arm64.app.tar.gz`, and both `.sha256` sidecars into the same folder.
 
 Verify the files before opening or installing:
 
 ```sh
-shasum -a 256 -c Learner-Studio-0.9.0b3-macos-arm64.dmg.sha256
+shasum -a 256 -c Learner-Studio-0.9.0b4-macos-arm64.dmg.sha256
 # or, for the terminal route:
 shasum -a 256 -c install-desktop-macos.sh.sha256
-shasum -a 256 -c Learner-Studio-0.9.0b3-macos-arm64.app.tar.gz.sha256
+shasum -a 256 -c Learner-Studio-0.9.0b4-macos-arm64.app.tar.gz.sha256
 chmod +x install-desktop-macos.sh
 ./install-desktop-macos.sh
 ```
@@ -32,11 +32,11 @@ Because the beta is not notarized, macOS may warn on first open. After the diges
 
 ## Windows (x64)
 
-Download `Learner-Studio-0.9.0b3-windows-x64-setup.exe` and its `.sha256` sidecar. In PowerShell, run `(Get-FileHash .\Learner-Studio-0.9.0b3-windows-x64-setup.exe).Hash` and compare it with the published sidecar before setup. The NSIS installer installs for the current user and carries the Microsoft Edge WebView2 evergreen bootstrapper. If WebView2 is absent, that bootstrapper downloads the system component during setup; Learner Studio's own runtime remains bundled.
+Download `Learner-Studio-0.9.0b4-windows-x64-setup.exe` and its `.sha256` sidecar. In PowerShell, run `(Get-FileHash .\Learner-Studio-0.9.0b4-windows-x64-setup.exe).Hash` and compare it with the published sidecar before setup. The NSIS installer installs for the current user and carries the Microsoft Edge WebView2 evergreen bootstrapper. If WebView2 is absent, that bootstrapper downloads the system component during setup; Learner Studio's own runtime remains bundled.
 
 Because the beta artifact is not Authenticode-signed, SmartScreen may show a publisher warning. Choose **More info → Run anyway** only after the checksum matches.
 
-`Learner-Studio-0.9.0b3-windows-x64-portable.zip` is the no-installer variant. Verify it, extract it, then run `Learner Studio\learner-studio.exe`. Keep the adjacent `runtime` directory with the executable.
+`Learner-Studio-0.9.0b4-windows-x64-portable.zip` is the no-installer variant. Verify it, extract it, then run `Learner Studio\learner-studio.exe`. Keep the adjacent `runtime` directory with the executable.
 
 ## Built-in in-place updater
 
@@ -54,7 +54,7 @@ Source development is documented in [Contributing](../CONTRIBUTING.md) and is no
 
 ## 安装 Learner Studio 桌面应用
 
-离线桌面包是学生的主要安装路径，已在 [GitHub Releases](https://github.com/Platato-DA/learner-studio/releases/latest) 为 **Apple Silicon macOS** 与 **Windows x64** 发布。Learner Studio `0.9.0b3` 自带 Python 3.12、Node.js 22.23.1、后端、网页界面和第三方许可声明，安装不需要源码仓或包管理器。应用默认本地优先；只有你主动配置模型时才会连接模型服务。
+离线桌面包是学生的主要安装路径，已在 [GitHub Releases](https://github.com/Platato-DA/learner-studio/releases/latest) 为 **Apple Silicon macOS** 与 **Windows x64** 发布。Learner Studio `0.9.0b4` 自带 Python 3.12、Node.js 22.23.1、后端、网页界面和第三方许可声明，安装不需要源码仓或包管理器。应用默认本地优先；只有你主动配置模型时才会连接模型服务。
 
 ### 当前 Beta 签名状态
 
@@ -64,16 +64,16 @@ Source development is documented in [Contributing](../CONTRIBUTING.md) and is no
 
 任选一种安装方式：
 
-- **访达：**下载 `Learner-Studio-0.9.0b3-macos-arm64.dmg` 与 `Learner-Studio-0.9.0b3-macos-arm64.dmg.sha256`，打开 DMG 并把 `Learner Studio.app` 拖入「应用程序」。
-- **终端安装器：**把 `install-desktop-macos.sh`、`Learner-Studio-0.9.0b3-macos-arm64.app.tar.gz` 以及两个 `.sha256` 校验文件下载到同一目录。
+- **访达：**下载 `Learner-Studio-0.9.0b4-macos-arm64.dmg` 与 `Learner-Studio-0.9.0b4-macos-arm64.dmg.sha256`，打开 DMG 并把 `Learner Studio.app` 拖入「应用程序」。
+- **终端安装器：**把 `install-desktop-macos.sh`、`Learner-Studio-0.9.0b4-macos-arm64.app.tar.gz` 以及两个 `.sha256` 校验文件下载到同一目录。
 
 打开或安装前先核验：
 
 ```sh
-shasum -a 256 -c Learner-Studio-0.9.0b3-macos-arm64.dmg.sha256
+shasum -a 256 -c Learner-Studio-0.9.0b4-macos-arm64.dmg.sha256
 # 终端安装方式：
 shasum -a 256 -c install-desktop-macos.sh.sha256
-shasum -a 256 -c Learner-Studio-0.9.0b3-macos-arm64.app.tar.gz.sha256
+shasum -a 256 -c Learner-Studio-0.9.0b4-macos-arm64.app.tar.gz.sha256
 chmod +x install-desktop-macos.sh
 ./install-desktop-macos.sh
 ```
@@ -84,11 +84,11 @@ chmod +x install-desktop-macos.sh
 
 ### Windows（x64）
 
-下载 `Learner-Studio-0.9.0b3-windows-x64-setup.exe` 及对应 `.sha256` 校验文件。在 PowerShell 中执行 `(Get-FileHash .\Learner-Studio-0.9.0b3-windows-x64-setup.exe).Hash`，并与发布的校验值核对后再安装。NSIS 安装器为当前用户安装，并携带 Microsoft Edge WebView2 evergreen bootstrapper；缺少 WebView2 时，该引导程序会在安装期间下载系统组件，Learner Studio 自身运行时仍已随包内置。
+下载 `Learner-Studio-0.9.0b4-windows-x64-setup.exe` 及对应 `.sha256` 校验文件。在 PowerShell 中执行 `(Get-FileHash .\Learner-Studio-0.9.0b4-windows-x64-setup.exe).Hash`，并与发布的校验值核对后再安装。NSIS 安装器为当前用户安装，并携带 Microsoft Edge WebView2 evergreen bootstrapper；缺少 WebView2 时，该引导程序会在安装期间下载系统组件，Learner Studio 自身运行时仍已随包内置。
 
 由于 Beta 制品未附加 Authenticode 签名，SmartScreen 可能显示发布者警告。只有校验值一致后，才选择「更多信息 → 仍要运行」。
 
-`Learner-Studio-0.9.0b3-windows-x64-portable.zip` 是免安装便携版。校验后解压，运行 `Learner Studio\learner-studio.exe`；请保持相邻的 `runtime` 目录与可执行文件在一起。
+`Learner-Studio-0.9.0b4-windows-x64-portable.zip` 是免安装便携版。校验后解压，运行 `Learner Studio\learner-studio.exe`；请保持相邻的 `runtime` 目录与可执行文件在一起。
 
 ### 内置原地更新器
 
