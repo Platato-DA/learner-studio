@@ -269,15 +269,19 @@ function Invoke-NsisUninstall {
     $shellExe = Join-Path $InstallDir 'learner-studio.exe'
     $venvPython = Join-Path $InstallDir 'runtime\venv\Scripts\python.exe'
     $venvNode = Join-Path $InstallDir 'runtime\venv\Scripts\node.exe'
-    $uninstallCompleteCondition = {
+    $uninstallClock = [System.Diagnostics.Stopwatch]::StartNew()
+    while ($true) {
         $coreRemoved = -not (Test-Path -LiteralPath $shellExe -PathType Leaf) -and
             -not (Test-Path -LiteralPath $venvPython -PathType Leaf) -and
             -not (Test-Path -LiteralPath $venvNode -PathType Leaf)
-        $coreRemoved -and
+        $complete = $coreRemoved -and
             @(Get-InstallProcesses -Root $InstallDir).Count -eq 0 -and
             @(Get-UninstallCommandProcesses -InstallDir $InstallDir -UninstallerPath $UninstallerPath).Count -eq 0
-    }.GetNewClosure()
-    $complete = Wait-ForCondition -TimeoutSeconds 60 -Condition $uninstallCompleteCondition
+        if ($complete -or $uninstallClock.Elapsed.TotalSeconds -ge 60) {
+            break
+        }
+        Start-Sleep -Milliseconds 250
+    }
     if (-not $complete) {
         $remaining = @(Get-InstallProcesses -Root $InstallDir)
         $details = if ($remaining.Count -gt 0) {

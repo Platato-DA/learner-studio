@@ -177,7 +177,7 @@ function Test-EvidenceRedaction {
         }
         foreach ($match in [regex]::Matches($text, '(?i)token=([^&\s"'']+)')) {
             $value = $match.Groups[1].Value
-            if (-not $value.StartsWith('<redacted>') -and -not $value.StartsWith('<redacted-token>')) {
+            if ($value -notmatch '^(?:<redacted>|<redacted-token>|%3Credacted%3E|%3Credacted-token%3E)') {
                 $findings += "$($file.FullName): unredacted token query"
             }
         }

@@ -322,6 +322,7 @@ def test_windows_nsis_install_and_real_shell_smoke_uploads_redacted_diagnostics(
     signing = _named_step(workflow, "windows-x64", "Sign Windows updater artifact and manifest")
     script = (ROOT / "scripts/smoke_windows_nsis_and_shell.ps1").read_text(encoding="utf-8")
 
+    assert ".GetNewClosure(" not in script
     assert (
         steps.index(package_smoke)
         < steps.index(first_start)
@@ -387,6 +388,7 @@ def test_windows_packaged_edge_e2e_smoke_uploads_five_step_evidence():
     powershell = (ROOT / "scripts/smoke_windows_packaged_e2e.ps1").read_text(encoding="utf-8")
     browser = (ROOT / "scripts/smoke_windows_packaged_e2e.mjs").read_text(encoding="utf-8")
 
+    assert ".GetNewClosure(" not in powershell
     assert (
         steps.index(nsis_diagnostics)
         < steps.index(e2e)
