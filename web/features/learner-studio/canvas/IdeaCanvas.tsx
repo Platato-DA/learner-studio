@@ -120,7 +120,7 @@ export function IdeaCanvas({ items, related, captured, hero, persistedCamera, re
     if (!related?.length || !dimensions.w) return {}
     const cards = related.flatMap(ref => {
       const item = items.find(row => row.ref === ref)
-      return item ? [{ id: ref, kind: nodeKind(item.entity) }] : []
+      return item ? [{ id: ref, kind: nodeKind(item.entity), height: dimensions.cardHeights[ref] }] : []
     })
     return groupPositions(cards, dimensions, { w: dimensions.heroW, h: dimensions.heroH }, frameHome())
   }, [related, dimensions, frameHome, items])

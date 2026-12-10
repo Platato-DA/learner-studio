@@ -1,5 +1,6 @@
 export interface CanvasPos { x: number; y: number; r: number }
 export const HERO = { w: 540, h: 372 } as const
+export const CANVAS_DOCK_CLEARANCE = 84
 
 interface ScatterItem { id: string; createdAt: string; kind: string; height?: number; pos?: CanvasPos | null }
 
@@ -113,7 +114,7 @@ export function scatterLayout(items: ScatterItem[], viewport?: { w: number; h: n
 
 /** Positions are temporary and expressed in the home camera's world coordinates. */
 export function groupPositions(
-  cards: { id: string; kind: string }[],
+  cards: { id: string; kind: string; height?: number }[],
   stage: { w: number; h: number },
   hero: { w: number; h: number },
   camera: { x: number; y: number; s: number },
@@ -127,13 +128,13 @@ export function groupPositions(
     bottom: (stage.h + hero.h) / 2 + gap,
   }]
 
-  for (const { id, kind } of cards) {
+  for (const { id, kind, height: measuredHeight } of cards) {
     const size = cardSize(kind)
     const width = size.w * camera.s
-    const height = size.h * camera.s
+    const height = Math.max(size.h, measuredHeight ?? 0) * camera.s
     const candidates = []
     for (let x = 24 + width / 2; x + width / 2 <= stage.w - 24; x += 20) {
-      for (let y = 62 + height / 2; y + height / 2 <= stage.h - 78; y += 20) {
+      for (let y = 62 + height / 2; y + height / 2 <= stage.h - CANVAS_DOCK_CLEARANCE; y += 20) {
         const rect = { left: x - width / 2, right: x + width / 2, top: y - height / 2, bottom: y + height / 2 }
         if (occupied.every(box => rect.right + gap <= box.left || rect.left - gap >= box.right
           || rect.bottom + gap <= box.top || rect.top - gap >= box.bottom)) {

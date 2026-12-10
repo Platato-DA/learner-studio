@@ -80,7 +80,7 @@ test("groups as many related cards as fit without covering the capture or dock",
       assert.ok(point.x - w * camera.s / 2 >= 24);
       assert.ok(point.x + w * camera.s / 2 <= stage.w - 24);
       assert.ok(point.y - h * camera.s / 2 >= 62);
-      assert.ok(point.y + h * camera.s / 2 <= stage.h - 78);
+      assert.ok(point.y + h * camera.s / 2 <= stage.h - 84);
       assert.ok(Math.abs(point.x - stage.w / 2) >= (hero.w + w * camera.s) / 2
         || Math.abs(point.y - stage.h / 2) >= (hero.h + h * camera.s) / 2);
       for (const other of boxes.slice(index + 1)) {
