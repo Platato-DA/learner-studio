@@ -395,12 +395,14 @@ async function stepTaskDateValidationAndReadback() {
   await page.goto(appUrl('/tasks'), { waitUntil: 'domcontentloaded', timeout: 60000 });
   const goalInput = page.locator('#studio-new-goal');
   const newTaskButton = page.getByRole('button', { name: '新任务', exact: true });
-  const composerState = await waitFor(async () => {
-    if (await goalInput.isVisible().catch(() => false)) return 'open';
-    if (await newTaskButton.isVisible().catch(() => false)) return 'closed';
+  await waitFor(async () => {
+    if (await goalInput.isVisible().catch(() => false)) return true;
+    if (await newTaskButton.isVisible().catch(() => false)) {
+      await newTaskButton.click({ timeout: 2000 }).catch(() => {});
+      return goalInput.isVisible().catch(() => false);
+    }
     return false;
-  }, { timeoutMs: 30000, description: 'the task composer or its open button' });
-  if (composerState === 'closed') await newTaskButton.click();
+  }, { timeoutMs: 30000, description: 'the task composer to open' });
   await expectVisible(goalInput, 'new task goal input');
   await goalInput.fill(TASK_TITLE);
   const dateInput = page.locator('input[type="date"][max="2100-12-31"]').first();
