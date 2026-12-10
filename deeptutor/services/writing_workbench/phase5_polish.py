@@ -20,7 +20,11 @@ from typing import Any
 from pydantic import Field, ValidationError, field_validator
 
 from deeptutor.services.goal_roadmap import _selection_for_request
-from deeptutor.services.llm import clean_thinking_tags, complete, structured_output_token_limit_kwargs
+from deeptutor.services.llm import (
+    clean_thinking_tags,
+    complete,
+    structured_output_token_limit_kwargs,
+)
 from deeptutor.services.llm.structured_retry import payload_with_reasoning_retry
 from deeptutor.services.model_selection.runtime import activate_llm_selection, reset_llm_selection
 from deeptutor.services.writing_workbench.artifact_staleness import (
@@ -544,9 +548,7 @@ async def _model_json(
         nonlocal latest_response
         effort = reasoning_effort
         if effort is None:
-            effort = (
-                configured_reasoning_effort if configured_reasoning_effort is not None else ""
-            )
+            effort = configured_reasoning_effort if configured_reasoning_effort is not None else ""
         result = await asyncio.wait_for(
             complete(
                 prompt=json.dumps(prompt, ensure_ascii=False),

@@ -965,9 +965,10 @@ class CourseMaterialService:
                 from deeptutor.services.course_source_spans import read_span_evidence
 
                 row = read_span_evidence(course_id, point_id, service=self)
-                page_kind = row.get("page_kind") or self.get_material(
-                    course_id, row["material_id"]
-                ).page_kind
+                page_kind = (
+                    row.get("page_kind")
+                    or self.get_material(course_id, row["material_id"]).page_kind
+                )
             elif point_id.startswith(("kp_", "pg_")):
                 row = self.read_evidence(course_id, point_id)
                 page_kind = self.get_material(course_id, row["material_id"]).page_kind

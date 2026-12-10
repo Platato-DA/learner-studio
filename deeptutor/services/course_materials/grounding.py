@@ -55,9 +55,7 @@ CITATION_PATTERN = re.compile(r"\[\[(?=kp:|kp_|span_|pg_)(?:kp:)?([A-Za-z0-9_\-]
 #: real answers carry; it resolves only when exactly one offered passage wears
 #: it — a pair two materials share stays unknown, exactly like a fabricated id.
 _PAGE_START_SHORTHAND = re.compile(r"\d{1,8}_\d{1,8}")
-_SPAN_ID_SHAPE = re.compile(
-    r"span_cm_[a-z0-9]{1,32}_(\d{1,8})_(\d{1,8})_\d{1,8}_[0-9a-f]{12,64}"
-)
+_SPAN_ID_SHAPE = re.compile(r"span_cm_[a-z0-9]{1,32}_(\d{1,8})_(\d{1,8})_\d{1,8}_[0-9a-f]{12,64}")
 _PG_ID_SHAPE = re.compile(r"pg_(\d{1,3})_(\d{1,4})_[0-9a-f]{12}")
 _SOURCE_LOCATOR = re.compile(
     r"\[\[\s*(?:kp\s*:|kp_|span_|pg_)|\[p\.\s*\d|#dt-(?:locator|material)-"
@@ -1065,11 +1063,7 @@ def _resolve_citation_id(written: str, passages: dict[str, "Passage"]) -> str:
         return alias
     if _PAGE_START_SHORTHAND.fullmatch(written):
         page, start = (int(part) for part in written.split("_", 1))
-        matches = [
-            point_id
-            for point_id in passages
-            if _page_start_matches(point_id, page, start)
-        ]
+        matches = [point_id for point_id in passages if _page_start_matches(point_id, page, start)]
         if len(matches) == 1:
             return matches[0]
     return written

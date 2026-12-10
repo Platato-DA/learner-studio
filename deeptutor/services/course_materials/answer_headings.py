@@ -101,9 +101,11 @@ def separate_heading_lines(answer: str, citation_pattern: re.Pattern[str]) -> st
             following = original[index + 1].strip() if index + 1 < len(original) else ""
             # A reference alone on the next line is still the preceding sentence's
             # own citation. A following sentence must never lend its marker back.
-            marker_only = citation_pattern.match(following) is not None and not citation_pattern.sub(
-                "", following
-            ).strip(" \t.,;:!?，。；：！？、…）)")
+            marker_only = citation_pattern.match(
+                following
+            ) is not None and not citation_pattern.sub("", following).strip(
+                " \t.,;:!?，。；：！？、…）)"
+            )
             line = "\n" + line + ("" if marker_only else "\n")
         lines.append(line)
     return "\n".join(lines)

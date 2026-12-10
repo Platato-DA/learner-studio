@@ -34,6 +34,7 @@ from deeptutor.services.course_materials.extract import (
 from deeptutor.services.course_materials.types import normalise_text
 from deeptutor.services.goal_roadmap import _selection_for_request
 import deeptutor.services.llm as llm_service
+from deeptutor.services.llm.structured_retry import payload_with_reasoning_retry
 from deeptutor.services.model_selection.runtime import activate_llm_selection, reset_llm_selection
 import deeptutor.services.study_library as study_library
 from deeptutor.services.writing_workbench.models import (
@@ -57,7 +58,6 @@ from deeptutor.services.writing_workbench.models import (
     WritingSourceRef,
     WritingWorkbenchModel,
 )
-from deeptutor.services.llm.structured_retry import payload_with_reasoning_retry
 
 # Input bounds are context-window budgets, not quality thresholds. Twenty-four
 # thousand characters is several dense pages per source and seventy-two
@@ -1818,9 +1818,7 @@ async def _model_json(prompt: dict[str, Any], instruction: str) -> Any:
         if effort is None:
             # Preserve the historical no-config behavior (send no reasoning
             # parameter), while honoring an explicit model/profile choice.
-            effort = (
-                configured_reasoning_effort if configured_reasoning_effort is not None else ""
-            )
+            effort = configured_reasoning_effort if configured_reasoning_effort is not None else ""
         response = await asyncio.wait_for(
             llm_service.complete(
                 prompt=json.dumps(prompt, ensure_ascii=False),

@@ -36,6 +36,7 @@ _ACTIVE_CACHE_KEY = "_setup_active"
 # opens a chat with this preselected).
 SETUP_CAPABILITY_NAME = "setup"
 
+
 @dataclass(frozen=True, slots=True)
 class SetupGap:
     """One thing the install cannot currently do, and the row that fixes it."""

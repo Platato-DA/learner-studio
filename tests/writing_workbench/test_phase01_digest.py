@@ -739,7 +739,9 @@ async def test_model_json_budget_covers_reasoning_and_retries_starvation(monkeyp
         lambda selection: (SimpleNamespace(model="scripted-model", reasoning_effort=None), token),
     )
     resets = []
-    monkeypatch.setattr(phase01_digest, "reset_llm_selection", lambda received: resets.append(received))
+    monkeypatch.setattr(
+        phase01_digest, "reset_llm_selection", lambda received: resets.append(received)
+    )
     monkeypatch.setattr("deeptutor.services.llm.complete", fake_complete)
 
     result = await phase01_digest._model_json({"task": "x"}, "instruction")
@@ -771,7 +773,10 @@ async def test_model_json_does_not_retry_an_answered_malformed_response(monkeypa
     monkeypatch.setattr(
         phase01_digest,
         "activate_llm_selection",
-        lambda selection: (SimpleNamespace(model="scripted-model", reasoning_effort=None), object()),
+        lambda selection: (
+            SimpleNamespace(model="scripted-model", reasoning_effort=None),
+            object(),
+        ),
     )
     monkeypatch.setattr(phase01_digest, "reset_llm_selection", lambda received: None)
     calls = 0
