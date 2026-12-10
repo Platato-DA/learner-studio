@@ -329,6 +329,33 @@ def get_token_limit_kwargs(model: str, max_tokens: int) -> dict[str, int]:
     return {"max_tokens": max_tokens}
 
 
+#: Tokens added on top of a structured call's *visible* output budget so the
+#: hidden thinking of a reasoning model cannot starve it. Reasoning tokens are
+#: billed from the same ``max_tokens``/``max_completion_tokens`` pool as the
+#: answer on every provider that thinks — OpenAI's o-series/gpt-5 count them in
+#: ``max_completion_tokens``, DeepSeek and Gemini count them in the completion
+#: — so a budget sized for the JSON alone is spent before a single visible
+#: character appears (the writing workbench digest starved exactly this way,
+#: three calls in a row ending at the same hard-coded 3200 with empty content).
+#: The headroom is unconditional on purpose: it is a ceiling, not a target, so
+#: a model that does not think simply never uses it.
+REASONING_OUTPUT_HEADROOM_TOKENS = 4096
+
+
+def structured_output_token_budget(visible_tokens: int) -> int:
+    """Token budget for one-shot structured generation.
+
+    ``visible_tokens`` is what the JSON payload itself needs; the result adds
+    the reasoning headroom every thinking provider draws from the same pool.
+    """
+    return visible_tokens + REASONING_OUTPUT_HEADROOM_TOKENS
+
+
+def structured_output_token_limit_kwargs(model: str, visible_tokens: int) -> dict[str, int]:
+    """:func:`get_token_limit_kwargs` sized for structured JSON generation."""
+    return get_token_limit_kwargs(model, structured_output_token_budget(visible_tokens))
+
+
 __all__ = [
     "LLMConfig",
     "get_llm_config",
@@ -337,4 +364,7 @@ __all__ = [
     "reload_config",
     "uses_max_completion_tokens",
     "get_token_limit_kwargs",
+    "REASONING_OUTPUT_HEADROOM_TOKENS",
+    "structured_output_token_budget",
+    "structured_output_token_limit_kwargs",
 ]

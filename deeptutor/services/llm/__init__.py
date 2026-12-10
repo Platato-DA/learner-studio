@@ -72,6 +72,8 @@ from .config import (
     get_llm_config,
     get_token_limit_kwargs,
     reload_config,
+    structured_output_token_budget,
+    structured_output_token_limit_kwargs,
     uses_max_completion_tokens,
 )
 from .exceptions import (
@@ -120,6 +122,8 @@ __all__ = [
     "reload_config",
     "uses_max_completion_tokens",
     "get_token_limit_kwargs",
+    "structured_output_token_budget",
+    "structured_output_token_limit_kwargs",
     # Capabilities
     "PROVIDER_CAPABILITIES",
     "MODEL_OVERRIDES",

@@ -338,3 +338,27 @@ def _resolved_for_selection(selection: dict | None) -> ResolvedLLMConfig:
         reasoning_effort=None,
         context_window=None,
     )
+
+
+def test_structured_output_budget_adds_reasoning_headroom() -> None:
+    """A structured call's pool must cover hidden thinking plus the visible JSON.
+
+    Reasoning tokens are billed from the same max_tokens pool as the answer, so
+    a budget sized for the payload alone starves reasoning models: the writing
+    workbench digest returned empty content at exactly completion_tokens=3200.
+    """
+    from deeptutor.services.llm.config import (
+        REASONING_OUTPUT_HEADROOM_TOKENS,
+        structured_output_token_budget,
+        structured_output_token_limit_kwargs,
+    )
+
+    assert structured_output_token_budget(3200) == 3200 + REASONING_OUTPUT_HEADROOM_TOKENS
+    assert structured_output_token_budget(0) == REASONING_OUTPUT_HEADROOM_TOKENS
+
+    # OpenAI reasoning families take max_completion_tokens; classic chat models
+    # take max_tokens — both sized with the same headroom included.
+    reasoning_kwargs = structured_output_token_limit_kwargs("gpt-5", 3200)
+    assert reasoning_kwargs == {"max_completion_tokens": 3200 + REASONING_OUTPUT_HEADROOM_TOKENS}
+    classic_kwargs = structured_output_token_limit_kwargs("deepseek-v4-pro", 3200)
+    assert classic_kwargs == {"max_tokens": 3200 + REASONING_OUTPUT_HEADROOM_TOKENS}

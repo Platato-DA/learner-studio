@@ -712,3 +712,78 @@ async def test_sample_extraction_and_parsing_use_worker_threads(monkeypatch):
     assert "extract_sample_text" in calls
     assert "extract_format_spec_b" in calls
     assert "build_style_profile_a" in calls
+
+
+@pytest.mark.asyncio
+async def test_model_json_budget_covers_reasoning_and_retries_starvation(monkeypatch):
+    """The digest call no longer starves reasoning models at a hard-coded 3200.
+
+    R-03 evidence: three digest calls in a row ended at exactly
+    completion_tokens=3200 with empty content — the whole budget went to hidden
+    thinking. The budget now carries the structured headroom on top of the
+    visible sizing, and an empty answer retries once with reasoning turned down.
+    """
+    token = object()
+    captured = []
+
+    async def fake_complete(*, prompt, system_prompt, max_retries, **kwargs):
+        captured.append(kwargs)
+        if len(captured) == 1:
+            return ""  # reasoning spent the whole budget: no visible content
+        return '{"logic_outline": []}'
+
+    monkeypatch.setattr(phase01_digest, "_selection_for_request", lambda: None)
+    monkeypatch.setattr(
+        phase01_digest,
+        "activate_llm_selection",
+        lambda selection: (SimpleNamespace(model="scripted-model", reasoning_effort=None), token),
+    )
+    resets = []
+    monkeypatch.setattr(phase01_digest, "reset_llm_selection", lambda received: resets.append(received))
+    monkeypatch.setattr("deeptutor.services.llm.complete", fake_complete)
+
+    result = await phase01_digest._model_json({"task": "x"}, "instruction")
+
+    assert result == {"logic_outline": []}
+    assert len(captured) == 2
+    from deeptutor.services.llm.config import (
+        REASONING_OUTPUT_HEADROOM_TOKENS,
+        structured_output_token_budget,
+    )
+    from deeptutor.services.llm.reasoning_params import RETRY_REASONING_EFFORT
+
+    expected = structured_output_token_budget(phase01_digest._DIGEST_VISIBLE_OUTPUT_TOKENS)
+    assert expected > 3200 + REASONING_OUTPUT_HEADROOM_TOKENS - 1
+    for call in captured:
+        limit = call.get("max_tokens") or call.get("max_completion_tokens")
+        assert limit == expected
+    # First attempt sends no reasoning parameter when the model has none
+    # configured; the starvation retry turns thinking down.
+    assert captured[0]["reasoning_effort"] == ""
+    assert captured[1]["reasoning_effort"] == RETRY_REASONING_EFFORT
+    assert resets == [token]
+
+
+@pytest.mark.asyncio
+async def test_model_json_does_not_retry_an_answered_malformed_response(monkeypatch):
+    """A visible but malformed answer belongs to schema validation, not retry."""
+    monkeypatch.setattr(phase01_digest, "_selection_for_request", lambda: None)
+    monkeypatch.setattr(
+        phase01_digest,
+        "activate_llm_selection",
+        lambda selection: (SimpleNamespace(model="scripted-model", reasoning_effort=None), object()),
+    )
+    monkeypatch.setattr(phase01_digest, "reset_llm_selection", lambda received: None)
+    calls = 0
+
+    async def fake_complete(*, prompt, system_prompt, max_retries, **kwargs):
+        nonlocal calls
+        calls += 1
+        return "not json at all"
+
+    monkeypatch.setattr("deeptutor.services.llm.complete", fake_complete)
+
+    result = await phase01_digest._model_json({"task": "x"}, "instruction")
+
+    assert result is None
+    assert calls == 1

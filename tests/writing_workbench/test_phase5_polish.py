@@ -1107,7 +1107,14 @@ async def test_run_voice_clarity_polish_batches_realistic_size_and_merges_exact_
         [3, 4, 5],
         [6, 7],
     ]
-    assert all(call["kwargs"]["max_tokens"] == 4000 for call in calls)
+    # The visible sizing for these batches is the 4000 floor; the provider pool
+    # carries the structured reasoning headroom on top so hidden thinking
+    # cannot starve the JSON.
+    from deeptutor.services.llm.config import structured_output_token_budget
+
+    assert all(
+        call["kwargs"]["max_tokens"] == structured_output_token_budget(4000) for call in calls
+    )
     for call in calls:
         prompt = json.loads(call["prompt"])
         assert prompt["task"] == "writing_workbench_phase5_voice_clarity_polish"

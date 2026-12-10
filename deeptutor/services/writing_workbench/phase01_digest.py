@@ -57,7 +57,7 @@ from deeptutor.services.writing_workbench.models import (
     WritingSourceRef,
     WritingWorkbenchModel,
 )
-from deeptutor.utils.json_parser import parse_json_response
+from deeptutor.services.llm.structured_retry import payload_with_reasoning_retry
 
 # Input bounds are context-window budgets, not quality thresholds. Twenty-four
 # thousand characters is several dense pages per source and seventy-two
@@ -1789,24 +1789,59 @@ def _validation_error_summary(error: ValidationError) -> list[dict[str, str]]:
     ]
 
 
+#: What the digest JSON itself needs, before reasoning headroom. The outlines
+#: the contract asks for are a few hundred tokens in practice; the schema
+#: correction round replays the same shape. Hidden thinking is billed from the
+#: same pool, so the budget handed to the provider is this plus the structured
+#: headroom — the hard-coded 3200 total used to be spent entirely on reasoning,
+#: which is how three digest calls in a row returned empty content at exactly
+#: completion_tokens=3200.
+_DIGEST_VISIBLE_OUTPUT_TOKENS = 3200
+#: A reasoning model generating several thousand tokens needs minutes, not the
+#: 45 seconds a chat-ish call gets.
+_DIGEST_MODEL_TIMEOUT = 180.0
+
+
 async def _model_json(prompt: dict[str, Any], instruction: str) -> Any:
     """One bounded model call, isolated as the deterministic test seam."""
 
     model_config, token = activate_llm_selection(_selection_for_request())
-    token_limit_kwargs: dict[str, Any] = llm_service.get_token_limit_kwargs(
-        model_config.model, 3200
+    token_limit_kwargs: dict[str, Any] = llm_service.structured_output_token_limit_kwargs(
+        model_config.model, _DIGEST_VISIBLE_OUTPUT_TOKENS
     )
-    try:
+    configured_reasoning_effort = getattr(model_config, "reasoning_effort", None)
+    latest_response = ""
+
+    async def run(reasoning_effort: str | None) -> str:
+        nonlocal latest_response
+        effort = reasoning_effort
+        if effort is None:
+            # Preserve the historical no-config behavior (send no reasoning
+            # parameter), while honoring an explicit model/profile choice.
+            effort = (
+                configured_reasoning_effort if configured_reasoning_effort is not None else ""
+            )
         response = await asyncio.wait_for(
             llm_service.complete(
                 prompt=json.dumps(prompt, ensure_ascii=False),
                 system_prompt=instruction,
                 max_retries=0,
+                reasoning_effort=effort,
                 **token_limit_kwargs,
             ),
-            timeout=45,
+            timeout=_DIGEST_MODEL_TIMEOUT,
         )
-        return parse_json_response(response, fallback=None)
+        latest_response = response
+        return response
+
+    def visible_answered(_payload: object) -> bool:
+        # Empty visible content means the budget went to hidden reasoning — the
+        # project's structured-retry starvation signal. Any other body belongs
+        # to schema validation, not to a duplicate low-reasoning call.
+        return bool(llm_service.clean_thinking_tags(latest_response or ""))
+
+    try:
+        return await payload_with_reasoning_retry(run, is_usable=visible_answered)
     finally:
         reset_llm_selection(token)
 
