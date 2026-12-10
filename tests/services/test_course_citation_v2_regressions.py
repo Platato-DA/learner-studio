@@ -307,3 +307,175 @@ def test_prose_after_the_marker_is_still_an_uncited_claim() -> None:
     decision = _simple_gate(FORMULA_SOURCE).review(answer)
     assert "随处可见" not in decision.text
     assert any(check.reason == "uncited_claim" for check in decision.checks)
+
+
+# ----------------------- 1d: span shorthand and short ids (V2-BUG-1 final)
+#
+# R-01's archived turns show the failure exactly: the focused-read span id was
+# 96 characters, the model abbreviated it to ``<page>_<start>`` — ``6_0`` — and
+# every such marker was dropped as unknown. Fresh span ids are now short enough
+# to copy whole (twelve digest hex chars, the same convention pg anchors already
+# used), and the shorthand itself resolves when exactly one offered passage
+# wears the pair. Shared or fabricated pairs stay unknown: the guardrail is
+# unchanged.
+
+SPAN_A = "span_cm_23ab96075b17_6_0_4500_49fa727010a4"
+SPAN_B = "span_cm_23ab96075b17_7_0_4500_aabbccdd0011"
+
+
+def _span_source(point_id: str, material_id: str = "cm_23ab96075b17", page: int = 6) -> dict:
+    return {
+        "point_id": point_id,
+        "material_id": material_id,
+        "version": "v1",
+        "page": page,
+        "page_kind": "page",
+        "filename": "lec.pdf",
+        "title": "lec.pdf",
+        "snippet": "定义：设 A、B 为两个事件，称 P(A|B) 为在事件 B 发生的条件下事件 A 发生的条件概率。",
+    }
+
+
+def _span_gate(sources) -> CourseAnswerGate:
+    versions = {row["material_id"]: row["version"] for row in sources}
+    gate = CourseAnswerGate("c", versions=lambda: versions, verify_passage=lambda passage: True)
+    gate.record_sources(sources)
+    return gate
+
+
+def test_page_start_shorthand_resolves_the_unique_span() -> None:
+    gate = _span_gate([_span_source(SPAN_A), _span_source(SPAN_B, page=7)])
+    decision = gate.review("条件概率就是把样本空间缩小到 B 再看 A 的比例 [[kp:6_0]]。")
+    assert _cited_ids(decision) == (SPAN_A,)
+    assert not decision.unknown
+
+
+def test_page_start_shorthand_shared_across_materials_is_refused() -> None:
+    other_material = SPAN_A.replace("cm_23ab96075b17", "cm_ffaa1198776655", 1)
+    gate = _span_gate([
+        _span_source(SPAN_A),
+        _span_source(other_material, material_id="cm_ffaa1198776655"),
+    ])
+    decision = gate.review("条件概率就是把样本空间缩小到 B 再看 A 的比例 [[kp:6_0]]。")
+    assert not decision.citations
+    assert "6_0" in decision.unknown
+
+
+def test_page_start_shorthand_colliding_with_pg_anchor_is_refused() -> None:
+    span_on_page_one = "span_cm_23ab96075b17_1_0_4500_49fa727010a4"
+    gate = _span_gate([
+        _span_source(span_on_page_one, page=1),
+        _span_source("pg_1_0_aea7a17b5219", page=1),
+    ])
+    decision = gate.review("条件概率就是把样本空间缩小到 B 再看 A 的比例 [[kp:1_0]]。")
+    assert not decision.citations
+    assert "1_0" in decision.unknown
+
+
+def test_page_start_shorthand_resolves_a_lone_pg_anchor() -> None:
+    gate = _span_gate([
+        _span_source("pg_1_0_aea7a17b5219", page=1),
+        _span_source(SPAN_B, page=7),
+    ])
+    decision = gate.review("条件概率就是把样本空间缩小到 B 再看 A 的比例 [[kp:1_0]]。")
+    assert _cited_ids(decision) == ("pg_1_0_aea7a17b5219",)
+
+
+def test_page_start_shorthand_without_any_match_stays_unknown() -> None:
+    gate = _span_gate([_span_source(SPAN_A)])
+    decision = gate.review("条件概率就是把样本空间缩小到 B 再看 A 的比例 [[kp:9_9]]。")
+    assert not decision.citations
+    assert "9_9" in decision.unknown
+
+
+def test_fresh_span_ids_are_short_and_roundtrip(service) -> None:
+    """A focused read now hands out ids a model can copy whole."""
+    from deeptutor.services.course_source_spans import read_focused_passages, read_span_evidence
+
+    service = service_import(service)
+    material = service.list_materials("course-1")[0]
+    batch = read_focused_passages(
+        "course-1", material.id, version=material.version, page=1, service=service
+    )
+    assert batch["passages"], "the imported page must yield focused passages"
+    for passage in batch["passages"]:
+        point_id = passage["point_id"]
+        assert len(point_id) <= 48, f"span id must be copyable, got {len(point_id)} chars"
+        row = read_span_evidence("course-1", point_id, service=service)
+        assert row["reason"] == "ok" and not row["stale"]
+        assert row["quote"] == passage["quote"]
+
+
+def test_legacy_full_digest_span_id_still_verifies(service) -> None:
+    """Ids issued before the shortening keep their exact verification."""
+    import hashlib
+
+    from deeptutor.services.course_source_spans import read_focused_passages, read_span_evidence
+
+    service = service_import(service)
+    material = service.list_materials("course-1")[0]
+    batch = read_focused_passages(
+        "course-1", material.id, version=material.version, page=1, service=service
+    )
+    passage = batch["passages"][0]
+    # Rebuild the pre-shortening shape: same id with the full sha256 of version
+    # and quote where the twelve hex chars sit now.
+    full = hashlib.sha256(f'{material.version}\0{passage["quote"]}'.encode()).hexdigest()
+    legacy = passage["point_id"][:-12] + full
+    assert legacy.endswith(full) and len(legacy) == len(passage["point_id"]) - 12 + 64
+    row = read_span_evidence("course-1", legacy, service=service)
+    assert row["reason"] == "ok" and not row["stale"]
+    assert row["quote"] == passage["quote"]
+
+
+def test_span_id_no_longer_verifies_after_the_original_changes(service) -> None:
+    from deeptutor.services.course_source_spans import read_focused_passages, read_span_evidence
+
+    service = service_import(service)
+    material = service.list_materials("course-1")[0]
+    batch = read_focused_passages(
+        "course-1", material.id, version=material.version, page=1, service=service
+    )
+    point_id = batch["passages"][0]["point_id"]
+
+    edited = "完全不同的内容：栈与队列的区别，入栈出栈与入队出队。\n" * 3
+    service.replace_original(
+        "course-1", material.id, filename="lecture.pdf", data=_pdf(edited), background=False
+    )
+    row = read_span_evidence("course-1", point_id, service=service)
+    assert row["stale"] or row["reason"] != "ok"
+
+
+# ------------------------------------------- 1e: citation bracket residue
+
+
+def test_reference_bracket_emptied_by_stripping_is_removed() -> None:
+    """R-04's residue: ``（英文版同一表述见 ）。`` must not reach the reader."""
+    decision = _simple_gate(FORMULA_SOURCE).review(
+        "条件概率的定义见讲义 [[kp_def]]（英文版同一表述见 [[kp_def]]）。"
+    )
+    assert "见 ）" not in decision.text
+    assert "（）" not in decision.text
+    assert "英文版同一表述见" not in decision.text
+
+
+def test_bracket_whose_own_text_survives_is_kept() -> None:
+    decision = _simple_gate(FORMULA_SOURCE).review(
+        "条件概率的定义见讲义（见第 2 页 [[kp_def]]）。"
+    )
+    assert "见第 2 页" in decision.text
+
+
+def test_bracket_removal_leaves_no_doubled_stop() -> None:
+    decision = _simple_gate(FORMULA_SOURCE).review(
+        "条件概率的定义见讲义。（[[kp_def]]）。"
+    )
+    assert "。。" not in decision.text
+
+
+def test_emphasis_stops_are_never_collapsed() -> None:
+    from deeptutor.services.course_materials.grounding import _paragraph_body
+
+    assert "！！" in _paragraph_body("这一点必须掌握！！")
+    assert "？？" in _paragraph_body("真的吗？？")
+    assert "。。" not in _paragraph_body("句号。（[[kp:x]]）。")

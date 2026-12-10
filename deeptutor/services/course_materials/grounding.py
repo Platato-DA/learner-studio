@@ -49,6 +49,16 @@ CLAIM_PARAGRAPH_CHARS = 40
 #: the acceptable set, since every written body is still resolved against the
 #: passages the turn may cite and anything else stays unknown.
 CITATION_PATTERN = re.compile(r"\[\[(?=kp:|kp_|span_|pg_)(?:kp:)?([A-Za-z0-9_\-]+)\]\]")
+#: The shape a model abbreviates a long span id to: the ``<page>_<start>`` pair
+#: in its middle (``span_cm_…_6_0_4500_…`` becomes ``6_0``). Copying 96
+#: characters verbatim is unreliable in practice, so this shorthand is what
+#: real answers carry; it resolves only when exactly one offered passage wears
+#: it — a pair two materials share stays unknown, exactly like a fabricated id.
+_PAGE_START_SHORTHAND = re.compile(r"\d{1,8}_\d{1,8}")
+_SPAN_ID_SHAPE = re.compile(
+    r"span_cm_[a-z0-9]{1,32}_(\d{1,8})_(\d{1,8})_\d{1,8}_[0-9a-f]{12,64}"
+)
+_PG_ID_SHAPE = re.compile(r"pg_(\d{1,3})_(\d{1,4})_[0-9a-f]{12}")
 _SOURCE_LOCATOR = re.compile(
     r"\[\[\s*(?:kp\s*:|kp_|span_|pg_)|\[p\.\s*\d|#dt-(?:locator|material)-"
     r"|/courses/[^/\s]+/(?:materials|points)/|\b(?:page\s+|slide\s+|p\.\s*)\d|第\s*\d+\s*[页頁]",
@@ -659,6 +669,36 @@ _MARKER_STOPS = "。！？；，、.!?;,"
 _STOP_AROUND_MARKERS = re.compile(
     rf"([{_MARKER_STOPS}])(?:\s*{CITATION_PATTERN.pattern})+\s*[{_MARKER_STOPS}]"
 )
+#: An innermost bracket pair, CJK or ASCII. A citation marker written inside one
+#: is stripped with every other, and what remains is then a broken bracket rather
+#: than a sentence: either nothing is left in it at all, or it ends on the very
+#: reference verb — 见 / see / cf. — whose object the citation was
+#: (``（英文版同一表述见 ）。``). Those pairs are removed whole; a bracket whose
+#: own words survive the stripping (``（见第 3 页）``) is ordinary text and stays.
+_INNERMOST_PARENS = re.compile(r"（[^（）]*）|\([^()]*\)")
+_REFERENCE_TAIL = re.compile(
+    r"(?:参阅|参见|详见|参考|对照|对比|见|cf\.?|see|refer(?:ence)?)\s*$", re.I
+)
+_PUNCT_ONLY = re.compile(r"[\s，。、；：！？,.;:!?…—\-·]*")
+#: Doubled stops a bracket removal can leave behind. Exclamation and question
+#: marks are excluded: their doubling is legitimate emphasis, never residue.
+_DOUBLED_STOP = re.compile(r"([，。、；,;])\1+")
+
+
+def _strip_citation_parentheticals(block: str) -> str:
+    """Drop brackets whose only business was housing a citation marker."""
+
+    def replace(match: re.Match[str]) -> str:
+        pair = match.group(0)
+        inner = pair[1:-1]
+        if not CITATION_PATTERN.search(inner):
+            return pair
+        cleaned = re.sub(r"\s+", " ", CITATION_PATTERN.sub("", inner)).strip()
+        if cleaned and not _PUNCT_ONLY.fullmatch(cleaned) and not _REFERENCE_TAIL.search(cleaned):
+            return pair[0] + cleaned + pair[-1]
+        return ""
+
+    return _INNERMOST_PARENS.sub(replace, block)
 
 
 def _paragraph_body(block: str) -> str:
@@ -670,12 +710,13 @@ def _paragraph_body(block: str) -> str:
     text = CITATION_PATTERN.sub(
         "",
         _STOP_AROUND_MARKERS.sub(
-            lambda doubled: doubled[0][-1] if doubled[1] in "，、," else doubled[1], block
+            lambda doubled: doubled[0][-1] if doubled[1] in "，、," else doubled[1],
+            _strip_citation_parentheticals(block),
         ),
     )
     text = re.sub(r"[ \t]{2,}", " ", text)
     text = re.sub(r"\s+([，。、；：！？,.;:!?])", r"\1", text)
-    return text.strip()
+    return _DOUBLED_STOP.sub(r"\1", text).strip()
 
 
 #: Punctuation and spacing that may sit between a citation marker and the claim
@@ -994,6 +1035,15 @@ def _supplement_body(block: str) -> str | None:
     return None
 
 
+def _page_start_matches(point_id: str, page: int, start: int) -> bool:
+    """Whether one offered id wears this ``<page>_<start>`` pair structurally."""
+    for shape in (_SPAN_ID_SHAPE, _PG_ID_SHAPE):
+        matched = shape.fullmatch(point_id)
+        if matched is not None and (int(matched.group(1)), int(matched.group(2))) == (page, start):
+            return True
+    return False
+
+
 def _resolve_citation_id(written: str, passages: dict[str, "Passage"]) -> str:
     """Resolve one written marker body to a passage id of this turn.
 
@@ -1001,14 +1051,28 @@ def _resolve_citation_id(written: str, passages: dict[str, "Passage"]) -> str:
     scheme, so the redundant prefix is predictably dropped when the id is
     copied into the marker. Exact matches win; otherwise the single
     ``kp_``-prefixed form of the written body resolves when — and only when —
-    it is itself one of the offered ids. The acceptable set of knowledge
-    points is unchanged: a fabricated or never-offered body still resolves to
-    nothing and stays unknown.
+    it is itself one of the offered ids. A ``<page>_<start>`` shorthand — the
+    form a long span id is abbreviated to when it is not copied whole —
+    resolves the same way: exactly one offered passage may wear the pair, so a
+    pair shared across materials or passages never resolves. The acceptable
+    set of knowledge points is unchanged: a fabricated, ambiguous or
+    never-offered body still resolves to nothing and stays unknown.
     """
     if written in passages or written.startswith("kp_"):
         return written
     alias = f"kp_{written}"
-    return alias if alias in passages else written
+    if alias in passages:
+        return alias
+    if _PAGE_START_SHORTHAND.fullmatch(written):
+        page, start = (int(part) for part in written.split("_", 1))
+        matches = [
+            point_id
+            for point_id in passages
+            if _page_start_matches(point_id, page, start)
+        ]
+        if len(matches) == 1:
+            return matches[0]
+    return written
 
 
 _PREDICATION = re.compile(

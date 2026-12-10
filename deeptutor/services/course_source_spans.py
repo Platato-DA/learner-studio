@@ -24,7 +24,17 @@ from deeptutor.services.course_materials.types import (
 
 READ_SIZE = 4500
 MAX_FOCUSED_SPANS = 24
-_SPAN = re.compile(r"span_(cm_[a-z0-9]{1,32})_(\d{1,8})_(\d{1,8})_(\d{1,8})_([0-9a-f]{64})")
+#: Hex characters of the sha256 fingerprint carried in a freshly issued span id.
+#: Twelve matches the ``pg_`` anchor convention (``page_index._ANCHOR``) and keeps
+#: the whole id short enough for a model to copy verbatim — the 96-character form
+#: was predictably abbreviated in practice, which made every such citation
+#: unresolvable. Verification recomputes the fingerprint over the original file
+#: and prefix-compares, so a shorter digest never weakens the check: the text at
+#: the cited offsets either is the fingerprinted quote or it is not, and the
+#: writer of the id does not control what the original contains. Longer ids
+#: issued before this change still parse and verify exactly.
+POINT_DIGEST_CHARS = 12
+_SPAN = re.compile(r"span_(cm_[a-z0-9]{1,32})_(\d{1,8})_(\d{1,8})_(\d{1,8})_([0-9a-f]{12,64})")
 
 
 @contextmanager
@@ -130,7 +140,7 @@ def _passage(
     end: int,
     quote: str,
 ) -> dict[str, Any]:
-    digest = _fingerprint(material.version, quote)
+    digest = _fingerprint(material.version, quote)[:POINT_DIGEST_CHARS]
     return {
         "point_id": f"span_{material.id}_{page}_{start}_{end}_{digest}",
         "material_id": material.id,
@@ -266,7 +276,10 @@ def read_span_evidence(
         with _verified_reader(service, course_id, material_id, current.version) as (_, read):
             text, _limited = read(number)
             quote = text[left:right] if right <= len(text) else ""
-            if quote and digest == _fingerprint(current.version, quote):
+            # The id's digest is a prefix of the recomputed fingerprint: twelve
+            # hex chars for ids issued now, the full sixty-four for older ones —
+            # either way the match is over every character the id carries.
+            if quote and _fingerprint(current.version, quote).startswith(digest):
                 return {**result, "quote": quote, "stale": False, "reason": "ok"}
     except (MaterialConflictError, MaterialNotFoundError):
         pass
