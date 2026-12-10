@@ -12,7 +12,12 @@ from typing import Any, Sequence
 from pydantic import Field, ValidationError
 
 from deeptutor.services.goal_roadmap import _selection_for_request
-from deeptutor.services.llm import complete, get_token_limit_kwargs
+from deeptutor.services.llm import (
+    clean_thinking_tags,
+    complete,
+    structured_output_token_limit_kwargs,
+)
+from deeptutor.services.llm.structured_retry import payload_with_reasoning_retry
 from deeptutor.services.model_selection.runtime import activate_llm_selection, reset_llm_selection
 from deeptutor.services.writing_workbench.artifact_staleness import (
     mark_layout_artifacts_stale,
@@ -40,7 +45,6 @@ from deeptutor.services.writing_workbench.models import (
     utc_now_iso,
 )
 from deeptutor.services.writing_workbench.presets import ChecklistElementSpec, get_preset
-from deeptutor.utils.json_parser import parse_json_response
 
 BASE_BRAINSTORM_CARD_KINDS = (
     BrainstormCardKind.TITLE,
@@ -643,10 +647,28 @@ def _brainstorm_prompt(
     }
 
 
+#: What the brainstorm-card JSON itself needs, before reasoning headroom. The
+#: provider receives this plus the shared structured headroom because hidden
+#: thinking is billed from the same completion pool as the visible answer.
+_BRAINSTORM_VISIBLE_OUTPUT_TOKENS = 3000
+#: A reasoning model generating several thousand tokens needs minutes, not the
+#: 45 seconds a chat-ish call gets.
+_BRAINSTORM_MODEL_TIMEOUT = 120.0
+
+
 async def _model_json(prompt: dict[str, Any], instruction: str) -> Any:
     model, token = activate_llm_selection(_selection_for_request())
-    token_limit_kwargs: dict[str, Any] = get_token_limit_kwargs(model.model, 3000)
-    try:
+    token_limit_kwargs: dict[str, Any] = structured_output_token_limit_kwargs(
+        model.model, _BRAINSTORM_VISIBLE_OUTPUT_TOKENS
+    )
+    configured_reasoning_effort = getattr(model, "reasoning_effort", None)
+    latest_response = ""
+
+    async def run(reasoning_effort: str | None) -> str:
+        nonlocal latest_response
+        effort = reasoning_effort
+        if effort is None:
+            effort = configured_reasoning_effort if configured_reasoning_effort is not None else ""
         result = await asyncio.wait_for(
             complete(
                 prompt=json.dumps(prompt, ensure_ascii=False),
@@ -656,11 +678,21 @@ async def _model_json(prompt: dict[str, Any], instruction: str) -> Any:
                     "Return only one JSON object."
                 ),
                 max_retries=0,
+                reasoning_effort=effort,
                 **token_limit_kwargs,
             ),
-            timeout=45,
+            timeout=_BRAINSTORM_MODEL_TIMEOUT,
         )
-        return parse_json_response(result, fallback=None)
+        latest_response = result
+        return result
+
+    def visible_answered(_payload: object) -> bool:
+        # Empty visible content means the budget went to hidden reasoning; any
+        # other body belongs to schema validation, not a duplicate call.
+        return bool(clean_thinking_tags(latest_response or ""))
+
+    try:
+        return await payload_with_reasoning_retry(run, is_usable=visible_answered)
     finally:
         reset_llm_selection(token)
 

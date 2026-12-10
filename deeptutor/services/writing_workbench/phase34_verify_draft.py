@@ -15,7 +15,12 @@ from pydantic import Field, ValidationError
 
 from deeptutor.services import search as search_service
 from deeptutor.services.goal_roadmap import _selection_for_request
-from deeptutor.services.llm import complete, get_token_limit_kwargs
+from deeptutor.services.llm import (
+    clean_thinking_tags,
+    complete,
+    structured_output_token_limit_kwargs,
+)
+from deeptutor.services.llm.structured_retry import payload_with_reasoning_retry
 from deeptutor.services.model_selection.runtime import activate_llm_selection, reset_llm_selection
 import deeptutor.services.study_library as study_library
 from deeptutor.services.task_board import TaskArtifactVersion, get_task_board_store
@@ -52,7 +57,6 @@ from deeptutor.services.writing_workbench.models import (
     WritingWorkbenchModel,
     utc_now_iso,
 )
-from deeptutor.utils.json_parser import parse_json_response
 
 MAX_FULL_MARKDOWN_CHARS = 1_000_000
 TASK_BOARD_ARTIFACT_MAX_CHARS = 80_000
@@ -1298,20 +1302,48 @@ def _section_prompt(project: WritingProject, section: SectionCharacterBudget) ->
     return prompt
 
 
+#: What the extraction or section-draft JSON itself needs, before reasoning
+#: headroom. The provider receives this plus the shared structured headroom
+#: because hidden thinking is billed from the same completion pool as the answer.
+_VERIFY_DRAFT_VISIBLE_OUTPUT_TOKENS = 6000
+#: A reasoning model drafting a full section needs minutes, not the minute a
+#: chat-ish call gets.
+_VERIFY_DRAFT_MODEL_TIMEOUT = 180.0
+
+
 async def _model_json(prompt: dict[str, Any], instruction: str) -> Any:
     model, token = activate_llm_selection(_selection_for_request())
-    token_limit_kwargs: dict[str, Any] = get_token_limit_kwargs(model.model, 6000)
-    try:
+    token_limit_kwargs: dict[str, Any] = structured_output_token_limit_kwargs(
+        model.model, _VERIFY_DRAFT_VISIBLE_OUTPUT_TOKENS
+    )
+    configured_reasoning_effort = getattr(model, "reasoning_effort", None)
+    latest_response = ""
+
+    async def run(reasoning_effort: str | None) -> str:
+        nonlocal latest_response
+        effort = reasoning_effort
+        if effort is None:
+            effort = configured_reasoning_effort if configured_reasoning_effort is not None else ""
         result = await asyncio.wait_for(
             complete(
                 prompt=json.dumps(prompt, ensure_ascii=False),
                 system_prompt=instruction,
                 max_retries=0,
+                reasoning_effort=effort,
                 **token_limit_kwargs,
             ),
-            timeout=60,
+            timeout=_VERIFY_DRAFT_MODEL_TIMEOUT,
         )
-        return parse_json_response(result, fallback=None)
+        latest_response = result
+        return result
+
+    def visible_answered(_payload: object) -> bool:
+        # Empty visible content means the budget went to hidden reasoning; any
+        # other body belongs to schema validation, not a duplicate call.
+        return bool(clean_thinking_tags(latest_response or ""))
+
+    try:
+        return await payload_with_reasoning_retry(run, is_usable=visible_answered)
     finally:
         reset_llm_selection(token)
 

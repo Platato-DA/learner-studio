@@ -560,6 +560,83 @@ def _patch_llm(monkeypatch: pytest.MonkeyPatch, responder) -> tuple[list[dict], 
     return calls, resets
 
 
+@pytest.mark.asyncio
+async def test_model_json_budget_covers_reasoning_and_retries_starvation(monkeypatch):
+    """The phase 3-4 call sizes hidden thinking plus visible JSON and retries starvation."""
+    token = object()
+    captured = []
+
+    async def fake_complete(*, prompt, system_prompt, max_retries, **kwargs):
+        captured.append(kwargs)
+        if len(captured) == 1:
+            return "<think>hidden reasoning consumed the visible budget</think>"
+        return '{"candidates": []}'
+
+    monkeypatch.setattr(phase34_verify_draft, "_selection_for_request", lambda: None)
+    monkeypatch.setattr(
+        phase34_verify_draft,
+        "activate_llm_selection",
+        lambda selection: (
+            SimpleNamespace(model="scripted-phase34-model", reasoning_effort=None),
+            token,
+        ),
+    )
+    resets = []
+    monkeypatch.setattr(
+        phase34_verify_draft, "reset_llm_selection", lambda received: resets.append(received)
+    )
+    monkeypatch.setattr(phase34_verify_draft, "complete", fake_complete)
+
+    result = await phase34_verify_draft._model_json({"task": "x"}, "instruction")
+
+    assert result == {"candidates": []}
+    assert len(captured) == 2
+    from deeptutor.services.llm.config import (
+        REASONING_OUTPUT_HEADROOM_TOKENS,
+        structured_output_token_budget,
+    )
+    from deeptutor.services.llm.reasoning_params import RETRY_REASONING_EFFORT
+
+    expected = structured_output_token_budget(
+        phase34_verify_draft._VERIFY_DRAFT_VISIBLE_OUTPUT_TOKENS
+    )
+    assert expected == 6000 + REASONING_OUTPUT_HEADROOM_TOKENS
+    for call in captured:
+        limit = call.get("max_tokens") or call.get("max_completion_tokens")
+        assert limit == expected
+    assert captured[0]["reasoning_effort"] == ""
+    assert captured[1]["reasoning_effort"] == RETRY_REASONING_EFFORT
+    assert resets == [token]
+
+
+@pytest.mark.asyncio
+async def test_model_json_does_not_retry_an_answered_malformed_response(monkeypatch):
+    """A visible but malformed answer belongs to schema validation, not starvation retry."""
+    monkeypatch.setattr(phase34_verify_draft, "_selection_for_request", lambda: None)
+    monkeypatch.setattr(
+        phase34_verify_draft,
+        "activate_llm_selection",
+        lambda selection: (
+            SimpleNamespace(model="scripted-phase34-model", reasoning_effort=None),
+            object(),
+        ),
+    )
+    monkeypatch.setattr(phase34_verify_draft, "reset_llm_selection", lambda received: None)
+    calls = 0
+
+    async def fake_complete(*, prompt, system_prompt, max_retries, **kwargs):
+        nonlocal calls
+        calls += 1
+        return "not json at all"
+
+    monkeypatch.setattr(phase34_verify_draft, "complete", fake_complete)
+
+    result = await phase34_verify_draft._model_json({"task": "x"}, "instruction")
+
+    assert result is None
+    assert calls == 1
+
+
 def _patch_candidate_extraction(
     monkeypatch: pytest.MonkeyPatch,
     rows: list[dict[str, str]],
