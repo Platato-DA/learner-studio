@@ -2,7 +2,7 @@ import { fireEvent, render, screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
-import type { SchemaWritingProject } from '@/contracts/generated/api'
+import type { SchemaVerificationChecklistItem, SchemaWritingProject } from '@/contracts/generated/api'
 import { DigestPhase } from '@/features/writing-workbench/phases/DigestPhase'
 import { BlueprintPhase } from '@/features/writing-workbench/phases/BlueprintPhase'
 import type { WritingWorkbenchController } from '@/features/writing-workbench/state'
@@ -33,6 +33,9 @@ const copy: Record<string, string> = {
   'ww.gate1.confirmLock': '我确认脑暴决策、字数预算与核对清单已经就绪。',
   'ww.gate1.unlocked': '未锁定',
   'ww.actions.cancel': '取消',
+  'ww.checklistElements.original_journal_page_numbers': '原刊页码',
+  'ww.checklistElements.standards': '标准版本与条款',
+  'ww.checklistElements.data_checks': '数据表、单位与计算核验',
 }
 
 function translate(key: string, values?: Record<string, unknown>): string {
@@ -157,4 +160,38 @@ describe('BlueprintPhase Gate 1', () => {
     ))
     expect(controller.mutate).toHaveBeenCalledWith('gate1:lock', expect.any(Function))
   })
+
+  it('renders natural Chinese checklist labels rather than internal element keys', () => {
+    const item = (
+      element: string,
+      sourceType: SchemaVerificationChecklistItem['source_type'],
+    ): SchemaVerificationChecklistItem => ({
+      id: `check-${element}`,
+      owning_section_id: 's1',
+      source_type: sourceType,
+      element,
+      state: 'needs_human_check',
+      oral_defense_notes: '',
+      candidate_excerpt: '',
+      source_ids: [],
+      web_candidates: [],
+    })
+    const current = project({
+      phase: 'phase_2_blueprint',
+      checklist: [
+        item('original_journal_page_numbers', 'journal_article'),
+        item('standards', 'standard'),
+        item('data_checks', 'dataset'),
+      ],
+    } as Partial<SchemaWritingProject>)
+    render(<BlueprintPhase controller={controllerFor(current)} />)
+
+    expect(screen.getByText('原刊页码')).toBeInTheDocument()
+    expect(screen.getByText('标准版本与条款')).toBeInTheDocument()
+    expect(screen.getByText('数据表、单位与计算核验')).toBeInTheDocument()
+    expect(document.body.textContent).not.toContain('original_journal_page_numbers')
+    expect(document.body.textContent).not.toContain('standards')
+    expect(document.body.textContent).not.toContain('data_checks')
+  })
+
 })

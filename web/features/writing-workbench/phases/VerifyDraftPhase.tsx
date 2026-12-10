@@ -46,6 +46,7 @@ import {
   updateWritingSectionDraft,
 } from '../api'
 import type { WritingWorkbenchController } from '../state'
+import { checklistElementFromItemId, checklistElementText } from '../checklist-element'
 
 type Translate = (key: string, values?: Record<string, unknown>) => string
 
@@ -205,6 +206,8 @@ function citationKindText(t: Translate, kind: SchemaFootnoteEntry['citation_kind
 function fieldLabel(t: Translate, field: string): string {
   switch (field) {
     case 'locator': return t('ww.verifyDraft.field.locator')
+    case 'state': return t('ww.verifyDraft.field.state')
+    case 'web_candidates': return t('ww.verifyDraft.field.webCandidates')
     case 'verified_excerpt': return t('ww.verifyDraft.field.verifiedExcerpt')
     case 'verification_method': return t('ww.verifyDraft.field.verificationMethod')
     case 'primary_details.required': return t('ww.verifyDraft.field.primaryDetailsRequired')
@@ -696,6 +699,31 @@ function computeGateBlockers(
   return issues
 }
 
+function checklistFieldText(
+  t: Translate,
+  field: string,
+  checklist: readonly SchemaVerificationChecklistItem[],
+): string {
+  const match = /^checklist\.([^.]+)(?:\.(.+))?$/.exec(field)
+  if (!match) return field
+  const itemKey = match[1]
+  const item = checklist.find(row => row.id === itemKey)
+  const element = item?.element ?? checklistElementFromItemId(itemKey)
+  const itemText = checklistElementText(t, element)
+  const detailPath = match[2]
+  if (!detailPath) {
+    return t('ww.verifyDraft.checklistItemReference', { item: itemText })
+  }
+  const detailKey = detailPath === 'primary_details'
+    ? 'primary_details.required'
+    : detailPath.replace(/^primary_details\./, '')
+  const detail = fieldLabel(t, detailKey)
+  if (detail === detailKey) {
+    return t('ww.verifyDraft.checklistItemReference', { item: itemText })
+  }
+  return t('ww.verifyDraft.checklistItemFieldReference', { item: itemText, detail })
+}
+
 function serverReasonEmphasis(reason: SchemaGateMissingReason): 'verification' | 'footnote' | 'draft' | 'other' {
   const text = `${reason.code} ${reason.field}`
   if (text.includes('footnote') || text.includes('citation')) return 'footnote'
@@ -789,11 +817,10 @@ function ChecklistItemCard({
         className="inline-flex min-h-11 min-w-0 flex-1 items-start gap-2 rounded-lg px-1 py-1 text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--ring)]">
         {expanded ? <ChevronDown size={16} aria-hidden className="mt-1 shrink-0" /> : <ChevronRight size={16} aria-hidden className="mt-1 shrink-0" />}
         <span className="min-w-0 flex-1">
-          <span className="block break-words text-sm font-medium leading-6">{item.element}</span>
+          <span className="block break-words text-sm font-medium leading-6">{checklistElementText(t, item.element)}</span>
           <span className="mt-1 flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-[var(--muted-foreground)]">
             <span>{sourceTypeText(t, item.source_type)}</span>
             <span>{t('ww.verifyDraft.owningSection', { section: sectionTitle })}</span>
-            <span>{t('ww.verifyDraft.itemId', { id: item.id })}</span>
           </span>
         </span>
       </button>
@@ -978,7 +1005,7 @@ function FootnoteEditor({
       <label htmlFor={`${idPrefix}-checklist`} className="text-xs font-medium">{t('ww.verifyDraft.linkedChecklistItem')}</label>
       <select id={`${idPrefix}-checklist`} value={row.checklistItemId} disabled={busy} onChange={event => onPatch({ checklistItemId: event.target.value })} className={fieldClass}>
         <option value="">{t('ww.verifyDraft.noLinkedChecklistItem')}</option>
-        {checklist.map(item => <option key={item.id} value={item.id}>{item.id} — {item.element}</option>)}
+        {checklist.map(item => <option key={item.id} value={item.id}>{checklistElementText(t, item.element)}</option>)}
       </select>
     </div>
     <div className="space-y-1.5">
@@ -1295,7 +1322,7 @@ function Gate2Panel({
           {blockers.map((issue, index) => <li key={`${issue.code}-${issue.field}-${index}`} className="rounded-lg border border-[var(--border)] px-2.5 py-1.5">
             <span className="mr-2 inline-block rounded-full border border-[var(--border)] px-1.5 py-0.5 text-xs">{emphasisText(t, issue.emphasis ?? 'other')}</span>
             {gateReasonText(t, issue.code)}
-            {issue.field && <span className="ml-2 break-all text-xs text-[var(--muted-foreground)]">{issue.field}</span>}
+            {issue.field && <span className="ml-2 break-all text-xs text-[var(--muted-foreground)]">{checklistFieldText(t, issue.field, project.checklist ?? [])}</span>}
           </li>)}
         </ul>}
       {serverReasons.length > 0 && <div className="rounded-xl border border-[var(--destructive)]/55 p-3">
@@ -1304,7 +1331,7 @@ function Gate2Panel({
           {serverReasons.map((reason, index) => <li key={`${reason.code}-${reason.field}-${index}`}>
             <span className="mr-2 inline-block rounded-full border border-[var(--border)] px-1.5 py-0.5 text-xs">{emphasisText(t, serverReasonEmphasis(reason))}</span>
             {gateReasonText(t, reason.code)}
-            {reason.field && <span className="ml-2 break-all text-xs text-[var(--muted-foreground)]">{reason.field}</span>}
+            {reason.field && <span className="ml-2 break-all text-xs text-[var(--muted-foreground)]">{checklistFieldText(t, reason.field, project.checklist ?? [])}</span>}
           </li>)}
         </ul>
       </div>}

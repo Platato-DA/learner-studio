@@ -26,6 +26,7 @@ import {
   unlockWritingGate1,
 } from '../api'
 import type { WritingWorkbenchController } from '../state'
+import { checklistElementText } from '../checklist-element'
 
 type Translate = (key: string, values?: Record<string, unknown>) => string
 
@@ -384,7 +385,7 @@ function ChecklistPreview({ items }: { items: readonly SchemaVerificationCheckli
   return <ul className="space-y-2">
     {items.map(item => <li key={item.id} className="rounded-xl border border-[var(--border)] p-3">
       <div className="flex flex-wrap items-center gap-2">
-        <p className="min-w-0 flex-1 text-sm font-medium [overflow-wrap:anywhere]">{item.element}</p>
+        <p className="min-w-0 flex-1 text-sm font-medium [overflow-wrap:anywhere]">{checklistElementText(t, item.element)}</p>
         <span className="rounded-full bg-[var(--muted)] px-2 py-0.5 text-xs text-[var(--muted-foreground)]">{verificationStateText(t, item.state)}</span>
         <span className="rounded-full bg-[var(--muted)] px-2 py-0.5 text-xs text-[var(--muted-foreground)]">{sourceTypeText(t, item.source_type)}</span>
       </div>

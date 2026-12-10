@@ -45,6 +45,7 @@ const copy: Record<string, string> = {
   'ww.verifyDraft.webCandidatesTitle': 'Web-search candidates for human checking',
   'ww.verifyDraft.targetState': 'Target state',
   'ww.verifyDraft.locator': 'Locator',
+  'ww.verifyDraft.field.locator': 'Locator',
   'ww.verifyDraft.verifiedExcerpt': 'Verified excerpt',
   'ww.verifyDraft.field.statuteVersion': 'Statute version',
   'ww.verifyDraft.field.verbatimExcerpt': 'Verbatim excerpt',
@@ -61,6 +62,9 @@ const copy: Record<string, string> = {
   'ww.verifyDraft.gate.confirmLock': 'I confirm the verification evidence, drafts, and footnotes are ready to lock as the Gate 2 snapshot.',
   'ww.verifyDraft.gate.lock': 'Lock Gate 2',
   'ww.verifyDraft.gate.snapshotNote': 'Locking writes the confirmed draft snapshot into this task version history automatically.',
+  'ww.verifyDraft.checklistItemReference': '核验清单「{{item}}」',
+  'ww.verifyDraft.checklistItemFieldReference': '核验清单「{{item}}」· {{detail}}',
+  'ww.checklistElements.current_statute_version': '现行法规版本',
 }
 
 function translate(key: string, values?: Record<string, unknown>): string {
@@ -405,4 +409,23 @@ describe('VerifyDraftPhase', () => {
     )
     expect(screen.getByText(/version history/)).toBeInTheDocument()
   })
+
+  it('renders localized checklist labels instead of internal element or item id keys', () => {
+    const initial = project({
+      checklist: [checklistItem({
+        id: 'check-current_statute_version',
+        element: 'current_statute_version',
+        state: 'verified_primary',
+      })],
+    })
+    const { controller } = createController(initial)
+    render(<VerifyDraftPhase controller={controller} />)
+
+    expect(screen.getByText('现行法规版本')).toBeInTheDocument()
+    expect(screen.getAllByText(/核验清单「现行法规版本」/).length).toBeGreaterThan(0)
+    expect(screen.getAllByText('核验清单「现行法规版本」· Locator').length).toBeGreaterThan(0)
+    expect(document.body.textContent).not.toContain('current_statute_version')
+    expect(document.body.textContent).not.toContain('check-current_statute_version')
+  })
+
 })

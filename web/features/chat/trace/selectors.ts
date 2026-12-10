@@ -39,8 +39,7 @@ export function getTraceGroup(events: StreamEvent[]): string {
 export function isCancelledTurn(events: StreamEvent[]): boolean {
   return events.some((event) => {
     const metadata = (event.metadata ?? {}) as Record<string, unknown>;
-    return event.type === "cancelled" ||
-      ((event.type === "done" || event.type === "error") && metadata.status === "cancelled");
+    return (event.type === "done" || event.type === "error") && metadata.status === "cancelled";
   });
 }
 
