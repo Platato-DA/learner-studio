@@ -595,6 +595,31 @@ describe('student workspace', () => {
     expect(Object.keys(sessionStorage).some(key => key.startsWith('learner-studio.task-prompt.'))).toBe(false)
   })
 
+  it('blocks creation and explains a browser-rejected impossible date without discarding the draft', async () => {
+    fixture.locale = 'zh-CN'
+    render(<TaskComposer board={board()} courses={[]} initialDate="2026-02-20" />)
+    const dateInput = screen.getByLabelText('截止日期（可选）')
+    Object.defineProperty(dateInput, 'validity', { configurable: true, value: { badInput: true } })
+    fireEvent.change(dateInput, { target: { value: '' } })
+    expect(await screen.findByRole('alert')).toHaveTextContent('请选择 2000 至 2100 年之间的有效日期。')
+    fireEvent.change(screen.getByLabelText('今天想推进什么？'), { target: { value: '整理期中复习范围' } })
+    fireEvent.click(screen.getByRole('button', { name: '创建学习任务' }))
+    expect(fixture.create).not.toHaveBeenCalled()
+    expect(fixture.push).not.toHaveBeenCalled()
+    expect(screen.getByLabelText('今天想推进什么？')).toHaveValue('整理期中复习范围')
+    expect(dateInput).toHaveAttribute('aria-invalid', 'true')
+  })
+
+  it('creates a task with a valid deadline', async () => {
+    fixture.create.mockImplementation(async (title: string, changes: Partial<TaskCard>) => ({ ...board([card({ id: 'new-task', title, ...changes })]), created_card_id: 'new-task' }))
+    render(<TaskComposer board={board()} courses={[]} />)
+    fireEvent.change(screen.getByLabelText('What would you like to work on?'), { target: { value: 'Review chapter 4' } })
+    fireEvent.change(screen.getByLabelText('Due date (optional)'), { target: { value: '2026-02-20' } })
+    fireEvent.click(screen.getByRole('button', { name: 'Create a task' }))
+    await waitFor(() => expect(fixture.create).toHaveBeenCalledWith('Review chapter 4', expect.objectContaining({ due_at: expect.any(String) })))
+    expect(screen.queryByRole('alert')).toBeNull()
+  })
+
   it('retains the goal after a save failure and never invents a task', async () => {
     fixture.create.mockRejectedValue(new Error('Unavailable'))
     render(<TaskComposer board={board()} courses={[]} />)
@@ -855,6 +880,22 @@ describe('task workspace', () => {
     expect(await screen.findByRole('heading', { name: 'Contrastive analysis' })).toBeVisible()
     expect(screen.getByRole('heading', { name: 'AI 建议' })).toBeVisible()
     expect(screen.getByRole('heading', { name: '任务资料' })).toBeVisible()
+  })
+
+  it('blocks saving a browser-rejected impossible deadline without overwriting the working draft', async () => {
+    fixture.locale = 'zh-CN'
+    fixture.board = board([card({ due_at: '2026-02-20T12:00:00Z' })])
+    render(<TaskDetail taskId="task-1" />)
+    const dateInput = await screen.findByLabelText('截止日期')
+    Object.defineProperty(dateInput, 'validity', { configurable: true, value: { badInput: true } })
+    fireEvent.change(dateInput, { target: { value: '' } })
+    expect(await screen.findByRole('alert')).toHaveTextContent('请填写 2000 至 2100 年之间的有效本地日期和时间。')
+    const workingDraft = screen.getByRole('textbox', { name: '正在形成的草稿' })
+    fireEvent.change(workingDraft, { target: { value: '先保留这一版分析' } })
+    fireEvent.click(screen.getByRole('button', { name: '保存修改' }))
+    await act(async () => {})
+    expect(fixture.update).not.toHaveBeenCalled()
+    expect(workingDraft).toHaveValue('先保留这一版分析')
   })
 
   it('saves actual progress with a version guard without inventing learning evidence', async () => {

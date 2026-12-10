@@ -111,6 +111,7 @@ function TaskDetailContent({ taskId, onClose }: { taskId: string; onClose?: () =
   const [busy, setBusy] = useState(false)
   const [failure, setFailure] = useState('')
   const [dateRejected, setDateRejected] = useState(false)
+  const [deadlineBadInput, setDeadlineBadInput] = useState(false)
   const [conflict, setConflict] = useState(false)
   const [preview, setPreview] = useState(false)
   const [recovered, setRecovered] = useState(false)
@@ -120,6 +121,7 @@ function TaskDetailContent({ taskId, onClose }: { taskId: string; onClose?: () =
   const workflowBusy = useRef(false)
   const saveButton = useRef<HTMLButtonElement | null>(null)
   const saveStatus = useRef<HTMLParagraphElement | null>(null)
+  const deadlineInput = useRef<HTMLInputElement | null>(null)
   const savedValues = useMemo(() => baseline ? editable(baseline) : null, [baseline])
   const dirty = Boolean(draft && savedValues && (Object.keys(draft) as (keyof Draft)[]).some(key => draft[key] !== savedValues[key]))
 
@@ -182,6 +184,13 @@ function TaskDetailContent({ taskId, onClose }: { taskId: string; onClose?: () =
   }, [dirty, draftStorageFailure])
 
   useEffect(() => {
+    const input = deadlineInput.current
+    if (!input || deadlineBadInput || !draft) return
+    const day = draft.deadline.split('T')[0]
+    if (input.value !== day) input.value = day
+  }, [deadlineBadInput, draft])
+
+  useEffect(() => {
     if (!dirty) return
     const onUnload = (event: BeforeUnloadEvent) => { if (!discardAllowed.current) { event.preventDefault(); event.returnValue = '' } }
     window.addEventListener('beforeunload', onUnload)
@@ -199,6 +208,7 @@ function TaskDetailContent({ taskId, onClose }: { taskId: string; onClose?: () =
   const save = async (extra: TaskCardChanges = {}): Promise<LearnerTask | null> => {
     if (!draft || !baseline || !savedValues || !current || busy || saving.current) return null
     if (!draft.title.trim()) { setFailure(copy.titleRequired); return null }
+    if (deadlineBadInput) return null
     const patch: TaskCardChanges = { ...extra }
     for (const key of Object.keys(draft) as (keyof Draft)[]) {
       if (draft[key] === savedValues[key]) continue
@@ -273,6 +283,7 @@ function TaskDetailContent({ taskId, onClose }: { taskId: string; onClose?: () =
     setRecovered(false)
     setEditingIdea(false)
     setDateRejected(false)
+    setDeadlineBadInput(false)
     setDraftStorageFailure(false)
     clearTaskDraft(account, current.id, current.workspace_id ?? '')
   }
@@ -375,7 +386,7 @@ function TaskDetailContent({ taskId, onClose }: { taskId: string; onClose?: () =
   const workspace = current.workspace_id ?? ''
   const workflowLocked = busy || dirty || current.archived
   const [deadlineDay, deadlineTime = ''] = draft.deadline.split('T')
-  const invalidDeadline = dateRejected || (draft.deadline !== savedValues?.deadline && !validLocalDeadline(draft.deadline))
+  const invalidDeadline = dateRejected || deadlineBadInput || (draft.deadline !== savedValues?.deadline && !validLocalDeadline(draft.deadline))
   const practiceHref = scopedUrl('/learning/today?' + new URLSearchParams({ view: 'practice', task: current.id }), workspace)
   const courseReview = current.course_id && courseState.courses.some(course => course.id === current.course_id)
     ? scopedUrl(`/learning/practice?${new URLSearchParams({ course: current.course_id })}`, workspace)
@@ -459,8 +470,12 @@ function TaskDetailContent({ taskId, onClose }: { taskId: string; onClose?: () =
             {courseState.error && <p role="status" className="text-xs leading-6 text-[var(--muted-foreground)]">{copy.courseFailure}</p>}
             <div className="grid min-w-0 gap-3 sm:grid-cols-2">
               <label className="min-w-0 text-xs font-medium">{ux('截止日期', 'Due date')}
-                <input type="date" min="2000-01-01" max="2100-12-31" value={deadlineDay} aria-invalid={invalidDeadline} aria-describedby={invalidDeadline ? 'deadline-error' : undefined}
-                  onChange={event => change('deadline', event.target.value + (event.target.value && deadlineTime ? 'T' + deadlineTime : ''))} className={`${fieldClass} mt-2`} />
+                <input ref={deadlineInput} type="date" min="2000-01-01" max="2100-12-31" defaultValue={deadlineDay} aria-invalid={invalidDeadline} aria-describedby={invalidDeadline ? 'deadline-error' : undefined}
+                  onChange={event => {
+                    const badInput = event.currentTarget.validity.badInput
+                    setDeadlineBadInput(badInput)
+                    if (!badInput) change('deadline', event.target.value + (event.target.value && deadlineTime ? 'T' + deadlineTime : ''))
+                  }} className={`${fieldClass} mt-2`} />
               </label>
               <label className="min-w-0 text-xs font-medium">{ux('时间（可选）', 'Time (optional)')}
                 <input type="time" value={deadlineTime} disabled={!deadlineDay}
