@@ -170,7 +170,6 @@ class _Registry:
 
 @pytest.fixture(autouse=True)
 def _isolated_runtime(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
-    from deeptutor.capabilities.setup.binding import mark_intro_shown
     from deeptutor.services.path_service import PathService
 
     # Exercise the loop in an initialized install, independent of developer
@@ -179,9 +178,6 @@ def _isolated_runtime(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
     paths = PathService(workspace_root=tmp_path / "data")
     monkeypatch.setattr(PathService, "_instance", paths)
     paths.ensure_all_directories()
-    # First-run onboarding legitimately changes the next turn's system prompt.
-    # Replay tests require stable configuration; setup owns onboarding tests.
-    mark_intro_shown()
     monkeypatch.setattr(
         "deeptutor.agents.loop.pipeline.get_llm_config",
         lambda: SimpleNamespace(

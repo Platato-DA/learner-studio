@@ -502,6 +502,9 @@ class AgentLoop:
             verify_passage=lambda passage: get_course_material_service().verifies_passage(
                 course_id, passage
             ),
+            resolve_passage=lambda point_id: get_course_material_service().passage_for_id(
+                course_id, point_id
+            ),
         )
 
     async def _read_course_seed(self, state: AgentLoopState) -> str:

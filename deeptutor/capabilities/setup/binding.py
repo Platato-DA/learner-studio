@@ -14,9 +14,8 @@ model to sniff intent. An implicitly-mounted capability that activates whenever
 an LLM *feels* configuration might be relevant is the failure mode that makes
 such a feature obnoxious: it surfaces in unrelated conversations, and the tools
 it mounts distract from what was actually asked. Activation here needs one of
-three objective signals — the user picked the capability, the message pairs an
-action word with a configuration object, or this is the user's first
-conversation on an install that still has a real gap (once, ever).
+two objective signals — the user picked the capability, or the message pairs an
+action word with a configuration object.
 
 Everything is cached in a namespaced extension state so the hooks that run per
 turn share one filesystem pass, matching how the other capabilities bind.
@@ -36,11 +35,6 @@ _ACTIVE_CACHE_KEY = "_setup_active"
 # Capability name the user can select explicitly (the settings-page entry point
 # opens a chat with this preselected).
 SETUP_CAPABILITY_NAME = "setup"
-
-# Persisted per user in interface.json: the first-run offer is made once, not
-# at the start of every new conversation.
-INTRO_SHOWN_KEY = "setup_intro_shown"
-
 
 @dataclass(frozen=True, slots=True)
 class SetupGap:
@@ -89,13 +83,18 @@ def setup_gaps() -> tuple[SetupGap, ...]:
             return True
 
     if not _has_selection("catalog.embedding"):
+        # Advisory only, never blocking: course reading, the student's everyday
+        # surface, is indexed and verified without an embedding model, so a
+        # missing one must not trigger the once-ever first-conversation offer
+        # (which only blocking gaps may do). It is still reported here because
+        # inside a setup conversation the row is accurate — knowledge bases do
+        # need one — when the user actually asks about configuration.
         gaps.append(
             SetupGap(
                 key="catalog.embedding",
                 area="models",
                 summary="No embedding model is selected.",
                 remedy=("Knowledge bases cannot be built or searched until one is configured."),
-                blocking=True,
             )
         )
     if not _has_selection("catalog.search"):
@@ -184,44 +183,14 @@ def message_signals_setup(message: str) -> bool:
     return bool(_ACTION_PATTERN.search(text) and _OBJECT_PATTERN.search(text))
 
 
-def _intro_pending(context: UnifiedContext) -> bool:
-    """First-run offer: a real gap, a fresh conversation, and not yet offered."""
-    if context.conversation_history:
-        return False
-    try:
-        from deeptutor.services.settings.interface_settings import get_ui_settings
-
-        if bool(get_ui_settings().get(INTRO_SHOWN_KEY)):
-            return False
-    except Exception:  # noqa: BLE001 - unreadable settings: do not nag
-        return False
-    return any(gap.blocking for gap in cached_gaps(context))
-
-
-def mark_intro_shown() -> None:
-    """Record that the first-run offer has been made, so it is not repeated."""
-    try:
-        from deeptutor.services.settings.interface_settings import set_ui_setting
-
-        set_ui_setting(INTRO_SHOWN_KEY, True)
-    except Exception:  # noqa: BLE001 - best effort
-        pass
-
-
 def setup_activation(context: UnifiedContext) -> str:
-    """Why this turn is a setup turn: ``explicit`` / ``intent`` / ``intro`` / ``""``.
+    """Why this turn is a setup turn: ``explicit`` / ``intent`` / ``""``.
 
-    The reason is carried, not just the boolean, because the three cases are not
-    interchangeable. Only ``intro`` may spend the once-ever first-run offer: an
-    earlier version marked it spent from ``system_block``, which meant the first
-    time a user asked for anything at all ("change the theme") the offer was
-    silently consumed and a genuinely unconfigured install was never proactively
-    helped. ``intro`` also earns an extra prompt note, since opening a
-    conversation the user did not start on this subject calls for a different
-    tone than answering a direct request.
-
-    The check order matters: the two cheap signals are evaluated before
-    ``_intro_pending``, which reads settings and computes the install's gaps.
+    There is no proactive first-conversation activation on purpose: the one
+    gap it ever surfaced was the missing embedding model, and course learning
+    does not depend on one — the offer was noise in a student's first learning
+    conversation. Setup takes part when the user asks, explicitly or in words,
+    and never otherwise.
     """
     state = context.extension("setup")
     cached = state.get(_ACTIVE_CACHE_KEY)
@@ -231,8 +200,6 @@ def setup_activation(context: UnifiedContext) -> str:
         reason = "explicit"
     elif message_signals_setup(context.user_message):
         reason = "intent"
-    elif _intro_pending(context):
-        reason = "intro"
     else:
         reason = ""
     state[_ACTIVE_CACHE_KEY] = reason
@@ -245,12 +212,10 @@ def is_setup_turn(context: UnifiedContext) -> bool:
 
 
 __all__ = [
-    "INTRO_SHOWN_KEY",
     "SETUP_CAPABILITY_NAME",
     "SetupGap",
     "cached_gaps",
     "is_setup_turn",
-    "mark_intro_shown",
     "message_signals_setup",
     "setup_activation",
     "setup_gaps",

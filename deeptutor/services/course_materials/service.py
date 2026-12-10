@@ -948,6 +948,47 @@ class CourseMaterialService:
             and row["quote"] == passage.quote
         )
 
+    def passage_for_id(self, course_id: str, point_id: str) -> Passage | None:
+        """Resolve one citation id against the course as it exists right now.
+
+        Follow-up rounds of a course conversation cite passages an earlier round
+        already read. The passage handed back here is built entirely from live
+        storage — the current material version, the quote re-read and re-verified
+        from the current original — so an answer leaning on it is checked against
+        what the file says now: an edit either makes the point unresolvable or
+        changes the wording it is verified against, and a deletion resolves to
+        nothing at all. ``None`` means the id does not resolve live and the
+        marker stays unknown.
+        """
+        try:
+            if point_id.startswith("span_"):
+                from deeptutor.services.course_source_spans import read_span_evidence
+
+                row = read_span_evidence(course_id, point_id, service=self)
+                page_kind = row.get("page_kind") or self.get_material(
+                    course_id, row["material_id"]
+                ).page_kind
+            elif point_id.startswith(("kp_", "pg_")):
+                row = self.read_evidence(course_id, point_id)
+                page_kind = self.get_material(course_id, row["material_id"]).page_kind
+            else:
+                return None
+        except (CourseMaterialError, OSError, ValueError, KeyError):
+            return None
+        if row["stale"] or row["status"] == "stale" or not row.get("quote"):
+            return None
+        return Passage(
+            point_id=point_id,
+            material_id=str(row["material_id"]),
+            filename=str(row["filename"]),
+            version=str(row["version"]),
+            page=int(row["page"]),
+            page_kind=str(page_kind or "page"),
+            title=str(row.get("title") or row["filename"]),
+            quote=str(row["quote"]),
+            score=0.0,
+        )
+
     def _verify_original(self, material: CourseMaterial) -> dict[str, object]:
         try:
             path = self._validated_original_file(material)

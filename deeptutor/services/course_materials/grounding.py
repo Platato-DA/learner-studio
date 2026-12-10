@@ -42,9 +42,15 @@ MAX_PASSAGES = 6
 #: to be making a claim rather than a heading or a one-word transition.
 CLAIM_PARAGRAPH_CHARS = 40
 #: The marker the answer contract asks the model to write after an in-course claim.
-CITATION_PATTERN = re.compile(r"\[\[kp:([A-Za-z0-9_\-]+)\]\]")
+#: The contract form is ``[[kp:ID]]``, but the offered ids already carry their
+#: ``kp_``/``pg_``/``span_`` prefix, so the model predictably copies them verbatim
+#: as ``[[kp_...]]``, ``[[pg_...]]`` or ``[[span_...]]`` — the same citation in
+#: the shape the id was handed over in. Both forms name one id; neither widens
+#: the acceptable set, since every written body is still resolved against the
+#: passages the turn may cite and anything else stays unknown.
+CITATION_PATTERN = re.compile(r"\[\[(?=kp:|kp_|span_|pg_)(?:kp:)?([A-Za-z0-9_\-]+)\]\]")
 _SOURCE_LOCATOR = re.compile(
-    r"\[\[\s*kp\s*:|\[p\.\s*\d|#dt-(?:locator|material)-"
+    r"\[\[\s*(?:kp\s*:|kp_|span_|pg_)|\[p\.\s*\d|#dt-(?:locator|material)-"
     r"|/courses/[^/\s]+/(?:materials|points)/|\b(?:page\s+|slide\s+|p\.\s*)\d|第\s*\d+\s*[页頁]",
     re.IGNORECASE,
 )
@@ -672,15 +678,182 @@ def _paragraph_body(block: str) -> str:
     return text.strip()
 
 
+#: Punctuation and spacing that may sit between a citation marker and the claim
+#: it closes without breaking the unit.
+_UNIT_PUNCT = " \t\r\n.,!?;:，。！？；：、…）)"
+
+
+def _display_math_len(text: str) -> int:
+    """Length of the ``$$…$$`` display block opening ``text``, else 0."""
+    if not text.startswith("$$"):
+        return 0
+    closing = text.find("$$", 2)
+    if closing < 0:
+        return 0
+    return closing + 2
+
+
+def _table_len(text: str) -> int:
+    """Length of the pipe-table opening ``text`` — at least two rows — else 0."""
+    pos = 0
+    rows = 0
+    for line in text.splitlines(keepends=True):
+        if re.match(r"[ \t]*\|", line):
+            pos += len(line)
+            rows += 1
+        else:
+            break
+    return pos if rows >= 2 else 0
+
+
+def _strip_attachments_and_punct(text: str) -> str:
+    """Drop leading punctuation, whitespace and whole display-math or table blocks,
+    repeatedly. Whatever remains starts with prose: a citation unit may extend over
+    formulas and tables laid out inside it, never over another written claim."""
+    rest = text
+    while True:
+        rest = rest.lstrip(_UNIT_PUNCT)
+        if not rest:
+            return ""
+        consumed = _display_math_len(rest) or _table_len(rest)
+        if not consumed:
+            return rest
+        rest = rest[consumed:]
+
+
+def _block_kind(block: str) -> str:
+    """Whether the whole paragraph is one display attachment: math or table."""
+    stripped = block.strip()
+    if not stripped:
+        return ""
+    if _display_math_len(stripped) and not _strip_attachments_and_punct(stripped):
+        return "math"
+    if _table_len(stripped) and not _strip_attachments_and_punct(stripped):
+        return "table"
+    return ""
+
+
+def _citation_tail(block: str) -> tuple[bool, bool]:
+    """(ends-in-citation, announced) — whether the block closes on a citation
+    marker (trailing display attachments allowed) with only punctuation after it,
+    and whether a colon there announces what follows."""
+    matches = list(CITATION_PATTERN.finditer(block))
+    if not matches:
+        return False, False
+    last = matches[-1]
+    after = block[last.end() :]
+    if _strip_attachments_and_punct(after):
+        return False, False
+    colon = block[: last.start()].rstrip().endswith((":", "：")) or after.strip().startswith(
+        (":", "：")
+    )
+    return True, colon
+
+
+def _merge_direction(blocks: list[str], index: int, kind: str) -> int:
+    prev_cited, prev_colon = _citation_tail(blocks[index - 1]) if index else (False, False)
+    next_cited = index + 1 < len(blocks) and bool(CITATION_PATTERN.search(blocks[index + 1]))
+    if kind == "table":
+        # Data displays follow the sentence that announces them.
+        if prev_cited:
+            return -1
+        if next_cited:
+            return 1
+        return 0
+    # A formula is read into the sentence that interprets it, unless a colon
+    # explicitly introduces it.
+    if prev_cited and prev_colon:
+        return -1
+    if next_cited:
+        return 1
+    if prev_cited:
+        return -1
+    return 0
+
+
+#: A paragraph ending here is a sentence fragment, not a claim: the thought is
+#: continued by what follows (a display formula, a quotation, the rest of the
+#: sentence). Sentences never end in these, so nothing complete can end in one.
+_FRAGMENT_END = re.compile(r"(?:[，,、：:；;]|则|而|且|或|及|和|与|为|是|即|称|把|将|得|以)$")
+
+
+def _is_continuation_fragment(block: str) -> bool:
+    """Whether the paragraph is the opening half of a sentence continued elsewhere."""
+    stripped = block.rstrip()
+    if not stripped or CITATION_PATTERN.search(block):
+        return False
+    if heading_parts(stripped):
+        return False
+    # An approved connector ("In short:", "也就是说：") is meant to stand alone;
+    # folding it into the cited block would only hide it from that machinery.
+    if _approved_connector(stripped) or _exact_connector(stripped):
+        return False
+    return bool(_FRAGMENT_END.search(stripped))
+
+
+def _chain_leads_to_citation(block: str) -> bool:
+    # Only a chain that already holds its marker is a home for the fragment:
+    # merging into a bare attachment first would dissolve the attachment's own
+    # block shape before it found the sentence citing it.
+    return bool(CITATION_PATTERN.search(block))
+
+
+def _merge_attachment_blocks(blocks: list[str]) -> list[str]:
+    """Fold blank-line-separated display math and tables into the citation unit
+    they belong to instead of dropping them as uncited paragraphs of their own.
+
+    A marker closes the claim before it, so a table or formula is evidence for
+    the sentence that cites it: it joins the cited block that introduces it, or
+    the cited continuation that interprets it. The opening half of a sentence the
+    display math interrupts (``设 A、B 为两个事件，且 P(B)>0，则``) rides along
+    with it, since the fragment claims nothing on its own. A block with no cited
+    neighbour stays untouched — it remains a claim the courseware cannot back,
+    and the merged unit still has every sentence and number in it checked
+    against the same passages.
+    """
+    merged = list(blocks)
+    while True:
+        for index, block in enumerate(merged):
+            kind = _block_kind(block)
+            if kind:
+                direction = _merge_direction(merged, index, kind)
+                if direction < 0:
+                    merged[index - 1] = merged[index - 1] + "\n\n" + block
+                    del merged[index]
+                    break
+                if direction > 0:
+                    merged[index + 1] = block + "\n\n" + merged[index + 1]
+                    del merged[index]
+                    break
+            elif (
+                _is_continuation_fragment(block)
+                and index + 1 < len(merged)
+                # A blockquote unit is verified as a verbatim excerpt with its
+                # own shape; folding the lead-in into it would break that.
+                and not merged[index + 1].lstrip().startswith(">")
+                and _chain_leads_to_citation(merged[index + 1])
+            ):
+                merged[index + 1] = block + "\n\n" + merged[index + 1]
+                del merged[index]
+                break
+        else:
+            return merged
+
+
 def _citation_units(answer: str) -> Iterable[str]:
-    """A marker closes the preceding claim. Adjacent markers may cite it jointly."""
-    for paragraph in _paragraphs(answer):
+    """A marker closes the preceding claim. Adjacent markers may cite it jointly.
+
+    Display math and pipe tables are the evidence layout of the claim around
+    them, not claims of their own: they ride on the citation unit they sit
+    inside, and their numbers are checked with the rest of that unit.
+    """
+    for paragraph in _merge_attachment_blocks(_paragraphs(answer)):
         start = 0
         markers = list(CITATION_PATTERN.finditer(paragraph))
         for index, marker in enumerate(markers):
             next_start = markers[index + 1].start() if index + 1 < len(markers) else len(paragraph)
             between = paragraph[marker.end() : next_start]
-            if not between.strip(" \t\r\n.,!?;:，。！？；：、…）)"):
+            if not _strip_attachments_and_punct(between):
                 continue
             yield paragraph[start : marker.end()].strip()
             start = marker.end()
@@ -1409,7 +1582,7 @@ def review_answer(
             citations_in_block = list(CITATION_PATTERN.finditer(block))
             if citations_in_block:
                 tail = block[citations_in_block[-1].end() :]
-            if tail.strip() not in _CITATION_ENDINGS:
+            if tail.strip() not in _CITATION_ENDINGS and _strip_attachments_and_punct(tail):
                 checks.append(ParagraphCheck("unsupported", text, tuple(ids), "uncited_claim"))
                 if "uncited_claim" not in gaps:
                     gaps.append("uncited_claim")

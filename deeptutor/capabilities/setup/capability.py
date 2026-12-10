@@ -28,7 +28,6 @@ from deeptutor.capabilities.setup.binding import (
     SETUP_CAPABILITY_NAME,
     cached_gaps,
     is_setup_turn,
-    mark_intro_shown,
     setup_activation,
 )
 from deeptutor.capabilities.setup.tools import SETUP_TOOL_NAMES
@@ -65,21 +64,6 @@ class SetupCapability:
         else:
             content = f"{content}\n\n## What this install is currently missing\n- Nothing."
 
-        if reason == "intro":
-            # The user did not raise this subject, so the opening has to earn its
-            # place: name the one thing that is missing, offer to fix it, and
-            # drop it if they would rather do something else.
-            content = (
-                f"{content}\n\n## This is the user's first conversation\n"
-                "They have not asked about configuration. Answer whatever they "
-                "actually said first. Then, in one or two sentences at the end, "
-                "mention the single most important gap above and offer to set it "
-                "up. Do not list every gap, do not open with it, and do not "
-                "raise it again if they move on."
-            )
-            # Spent only here: an explicit or intent-driven turn must not consume
-            # the one proactive offer an unconfigured install gets.
-            mark_intro_shown()
         return PromptBlock(SETUP_CAPABILITY_NAME, content)
 
     def augment_kwargs(

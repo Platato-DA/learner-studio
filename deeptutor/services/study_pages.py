@@ -29,6 +29,7 @@ from pydantic import (
 
 from deeptutor.multi_user.learning_access import assert_learning_surface
 from deeptutor.services.course_materials.answer_gate import CourseAnswerGate
+from deeptutor.services.course_materials.grounding import CITATION_PATTERN
 from deeptutor.services.course_materials.service import (
     MaterialConflictError,
     MaterialNotFoundError,
@@ -950,7 +951,7 @@ def _gate_detail(decision, code: str = "study_block_unverified") -> dict:
 def _prose(page: dict, name: BlockName, value: object) -> dict:
     text = _ProseResponse.model_validate(value).text
     if page["knowledge_basis"] == "general":
-        if "[[kp:" in text.lower():
+        if CITATION_PATTERN.search(text):
             detail = {
                 "code": "study_block_unverified",
                 "summary": "A citation marker appeared in a general-knowledge block.",

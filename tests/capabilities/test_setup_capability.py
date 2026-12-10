@@ -580,41 +580,35 @@ async def test_a_hung_endpoint_cannot_hang_the_turn(
     assert _PROBE_TIMEOUT_SECONDS <= 60, "the shipped deadline must stay inside a turn's patience"
 
 
-def test_the_first_run_offer_is_not_spent_by_an_ordinary_request(
-    isolated_settings: Path,
-) -> None:
-    """Only an ``intro`` activation may consume the once-ever proactive offer.
+def test_a_first_conversation_never_activates_setup(isolated_settings: Path) -> None:
+    """V2-BUG-4: no proactive setup offer in a student's first conversation.
 
-    Marking it from every setup turn meant the first time a user asked for
-    anything at all ("change the theme") the offer was silently used up, and an
-    install that genuinely needed help was never offered any.
+    The once-ever first-run offer existed to surface the missing embedding
+    model, but course learning does not depend on one — the guidance only ever
+    leaked internal setup instructions into learning conversations. Activation
+    now needs the user to actually raise configuration.
     """
     from deeptutor.capabilities.setup.binding import setup_activation
 
     capability = SetupCapability()
-    asked = UnifiedContext(
-        user_message="把界面主题换成暗色",
-        conversation_history=[{"role": "user", "content": "hi"}],
-    )
-    assert setup_activation(asked) == "intent"
-    capability.system_block(asked, language="zh", prompts={})
-
     fresh = UnifiedContext(user_message="你好", conversation_history=[])
-    assert setup_activation(fresh) == "intro", "the first-run offer must still be available"
+    assert setup_activation(fresh) == ""
+    assert capability.system_block(fresh, language="en", prompts={}) is None
+    assert not SetupCapability().is_active(fresh)
 
 
-def test_the_first_run_offer_is_spent_once(isolated_settings: Path) -> None:
-    from deeptutor.capabilities.setup.binding import setup_activation
+def test_the_embedding_gap_is_advisory_never_blocking(isolated_settings: Path) -> None:
+    """The embedding row stays accurate inside a setup conversation, but a
+    missing embedding model is not a blocking gap: knowledge bases need one,
+    course reading does not."""
+    from deeptutor.capabilities.setup.binding import setup_gaps
 
-    capability = SetupCapability()
-    first = UnifiedContext(user_message="你好", conversation_history=[])
-    assert setup_activation(first) == "intro"
-    block = capability.system_block(first, language="en", prompts={})
-    assert block is not None
-    assert "first conversation" in block.content
-
-    second = UnifiedContext(user_message="你好", conversation_history=[])
-    assert setup_activation(second) == "", "the offer must not repeat every new chat"
+    embedding = [gap for gap in setup_gaps() if gap.key == "catalog.embedding"]
+    assert embedding, "the row is still reported when nothing is configured"
+    assert not any(gap.blocking for gap in embedding)
+    assert not any(gap.blocking for gap in setup_gaps()), (
+        "no install gap may be blocking — blocking gaps exist nowhere in this product"
+    )
 
 
 def test_concurrent_preference_writes_do_not_lose_updates(isolated_settings: Path) -> None:
