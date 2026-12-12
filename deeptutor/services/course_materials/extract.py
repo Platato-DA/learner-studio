@@ -62,6 +62,8 @@ SLIDE_AVAILABLE_CHARS = 16
 PAGE_PARTIAL_CHARS = 1
 
 TEXT_CHUNK_CHARS = 2600
+# Leave room for watermark layers drawn before the body, while bounding raw layout data.
+MAX_RAW_PDF_CHARS_PER_PAGE = MAX_CHARS_PER_PAGE * 4
 
 #: Wall-clock ceiling for reading one original. Beyond it the remaining pages
 #: are marked with ``time_budget`` so the total stays predictable.
@@ -325,7 +327,7 @@ class _PdfLine:
 def _pdf_lines(data: dict) -> list[_PdfLine]:
     """Retain only bounded text and the layout features used by the filters."""
     lines: list[_PdfLine] = []
-    remaining = MAX_CHARS_PER_PAGE
+    remaining = MAX_RAW_PDF_CHARS_PER_PAGE
     height = data["height"]
     for index, block in enumerate(data["blocks"]):
         if block["type"] != 0:
@@ -333,20 +335,21 @@ def _pdf_lines(data: dict) -> list[_PdfLine]:
         for row in block["lines"]:
             spans = [span for span in row["spans"] if span["text"].strip()]
             text = normalise_text("".join(span["text"] for span in row["spans"]))[:remaining]
-            if not text:
+            if not text or not spans:
                 continue
             line = _PdfLine(text, index, max(span["size"] for span in spans))
             dx, dy = row["dir"]
             if abs(dy) <= 0.05:
-                _, top, _, bottom = row["bbox"]
-                if 2 <= len(text) <= 48:
-                    line.band = int(3 * (top + bottom) / (2 * height))
-                header = 0 <= top and bottom <= height * 0.1
-                footer = top >= height * 0.9 and bottom <= height
-                if header or footer:
-                    template = re.sub(r"\d+", "#", text)
-                    if 2 <= len(template) <= 60:
-                        line.margin = ("top" if header else "bottom", template)
+                if height > 0:
+                    _, top, _, bottom = row["bbox"]
+                    if 2 <= len(text) <= 48:
+                        line.band = int(3 * (top + bottom) / (2 * height))
+                    header = 0 <= top and bottom <= height * 0.1
+                    footer = top >= height * 0.9 and bottom <= height
+                    if header or footer:
+                        template = re.sub(r"\d+", "#", text)
+                        if 2 <= len(template) <= 60:
+                            line.margin = ("top" if header else "bottom", template)
             elif abs(dx) > 0.05 and len(text) <= 48:
                 line.angle = round(math.degrees(math.atan2(dy, dx)), 2)
                 line.light = all(
@@ -529,7 +532,7 @@ def _extract_pdf(
         ocr_deadline = min(deadline, time.monotonic() + OCR_TIME_BUDGET_SECONDS)
         for record, lines in zip(pages, layouts):
             if lines:
-                record.text = "\n".join(line.text for line in lines)
+                record.text = "\n".join(line.text for line in lines)[:MAX_CHARS_PER_PAGE]
                 headings.extend(_page_headings(lines, record.number, body_size))
             if (
                 len(record.text) < PAGE_PARTIAL_CHARS
