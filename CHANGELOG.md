@@ -1,5 +1,31 @@
 # Changelog / 更新日志
 
+## v0.9.0-beta.5 / 0.9.0b5 · 2026-12-12 · Reading PDF pages and asking about images / PDF 原页阅读与带图提问
+
+### PDF text and original pages (PR #21)
+
+- Use text angles, positions and repetition counts to filter diagonal and tiled watermarks and recurring headers and footers before applying the 6,000-character page limit.
+- Show the original page with PDF.js by default in the materials drawer and citation dialog. Switch to extracted text at any time, turn pages without fetching the same PDF again and keep verified citations and their confirmation status when reprocessing the same file.
+
+### Page images in course questions (PR #22, resolves #20)
+
+- Choose **Read page image** and confirm the privacy prompt to send just that page to your configured vision model. Learner Studio saves the transcription as `visual_text` for that material version so course Q&A and **Study this page** can use scans and pages with low-confidence OCR.
+- **Ask with image** attaches the current page to a chat draft. The image goes to the model only when you send the message. `CourseAnswerGate` accepts image-based explanations only if the model received the pixels and rejects fabricated page citations.
+
+### Windows desktop testing (PR #19)
+
+- Cover non-UTF-8 output and paths with Chinese characters and spaces in CI. Test a silent NSIS install, launch, shutdown and uninstall, then exercise five student workflows in Edge against the packaged app. Fix a race in the Windows test that opens the task input.
+
+### 中文摘要
+
+- PDF 提取时先根据文字角度、位置和重复次数过滤斜向水印、网格平铺水印及重复页眉页脚，再按每页 6,000 字符截断，给正文留出空间。
+- 材料抽屉和引文弹窗默认用 PDF.js 展示原页，可随时切换到「提取文本」。在同一份 PDF 内翻页无需重复请求原件，重读同一文件后保留已核实的引文和确认状态。
+- 点击「识别本页画面」并确认隐私提示后，才会把选中的这一页发给你配置的视觉模型。识别结果按材料版本保存到 `visual_text`，纯扫描页和 OCR 置信度低的页面也能用于课程问答和「学习这一页」。
+- 「带画面提问」会将本页图片附到聊天草稿，点击发送后才交给模型。`CourseAnswerGate` 仅在模型确实收到图像时允许依据画面作答，并拦截伪造的页面引文。两项 PDF 改进解决了 #20 反馈的问题。
+- Windows CI 新增三层验证，覆盖非 UTF-8 输出和含中文、空格的路径，实测 NSIS 静默安装、启动、退出和卸载，并用 Edge 在打包版上跑通五条学生流程。同时修复了 Windows 测试中打开任务输入框时的竞态。
+
+---
+
 ## v0.9.0-beta.4 / 0.9.0b4 · 2026-12-10 · Learning-flow repair batch / 学习流程修复批次
 
 ### Learning flow reliability
