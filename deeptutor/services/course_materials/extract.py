@@ -968,6 +968,8 @@ def _extract_note_image(
 def render_pdf_page_jpeg(source: ExtractionSource, *, page_number: int) -> bytes:
     """Render only the selected page, without document or embedded image metadata."""
     fitz = _import_fitz()
+    if fitz is None:
+        raise MaterialExtractionError("unsupported")
     try:
         document = (
             fitz.open(os.fspath(source))
@@ -978,7 +980,10 @@ def render_pdf_page_jpeg(source: ExtractionSource, *, page_number: int) -> bytes
             if not 1 <= page_number <= len(document):
                 raise ValueError("Page out of range")
             page = document[page_number - 1]
-            scale = min(180 / 72, 2048 / max(page.rect.width, page.rect.height))
+            long_edge = max(page.rect.width, page.rect.height)
+            if long_edge <= 0:
+                raise ValueError("Empty page bounds")
+            scale = min(180 / 72, 2048 / long_edge)
             pixels = page.get_pixmap(
                 matrix=fitz.Matrix(scale, scale), colorspace=fitz.csRGB, alpha=False
             )

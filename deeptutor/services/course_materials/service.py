@@ -45,6 +45,7 @@ from .analyze import (
 from .extract import (
     DEFAULT_TIME_BUDGET_SECONDS,
     LEGACY_TARGET,
+    OCR_CONFIDENCE_MIN,
     PAGE_AVAILABLE_CHARS,
     SUPPORTED_SUFFIXES,
     MaterialExtractionError,
@@ -1039,14 +1040,16 @@ class CourseMaterialService:
 
     @staticmethod
     def _apply_visual_text(page: PageRecord, text: str) -> None:
+        if page.reason == REASON_OCR_LOW_CONFIDENCE or (
+            page.ocr and 0 <= page.ocr_confidence < OCR_CONFIDENCE_MIN
+        ):
+            # Retain the OCR score, but never make its rejected guesses citable.
+            page.text = ""
         page.visual_text = text
         page.visual_read = True
         page.characters = len(page.effective_text())
-        if page.reason != REASON_OCR_LOW_CONFIDENCE:
-            page.status = (
-                PAGE_AVAILABLE if page.characters >= PAGE_AVAILABLE_CHARS else PAGE_PARTIAL
-            )
-            page.reason = REASON_VISUAL
+        page.status = PAGE_AVAILABLE if page.characters >= PAGE_AVAILABLE_CHARS else PAGE_PARTIAL
+        page.reason = REASON_VISUAL
 
     def _finish_read(
         self, material: CourseMaterial, pages: list[PageRecord], job: MaterialJob
@@ -1091,10 +1094,13 @@ class CourseMaterialService:
                 page.number == page_number for page in self._read_pages(material)
             ):
                 raise MaterialNotFoundError("PDF page not found")
-            if key in _VISION_READS:
-                raise MaterialConflictError("Page read in progress", code="vision_read_in_progress")
             _, source = self.read_original(course_id, material_id, version=version)
-            _VISION_READS.add(key)
+            with _ACTIVE_LOCK:
+                if key in _VISION_READS:
+                    raise MaterialConflictError(
+                        "Page read in progress", code="vision_read_in_progress"
+                    )
+                _VISION_READS.add(key)
         try:
             text = extract_pdf_page_with_vision(source, page_number=page_number)
             with study_data_lock(self.root.parent), self._lock:
@@ -1114,7 +1120,7 @@ class CourseMaterialService:
                 self._finish_read(current, pages, job)
                 return current, page
         finally:
-            with self._lock:
+            with _ACTIVE_LOCK:
                 _VISION_READS.discard(key)
 
     # -- writes -----------------------------------------------------------
