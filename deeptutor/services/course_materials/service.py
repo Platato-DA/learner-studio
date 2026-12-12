@@ -1313,6 +1313,7 @@ class CourseMaterialService:
                 material_version=material.version,
                 extraction=extraction,
                 units=units or [],
+                previous_points=material.knowledge_points if extraction.parser == "pymupdf" else (),
             )
             # Re-reading the same bytes must never demote a knowledge point the
             # student already checked. Identity is deterministic for identical
@@ -1515,6 +1516,7 @@ class CourseMaterialService:
             material.chapters,
             pages,
             page_kind=material.page_kind,
+            previous_points=material.knowledge_points if material.parser == "pymupdf" else (),
         )
         for point in points:
             old = previous.get(point.id)

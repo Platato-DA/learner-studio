@@ -31,6 +31,7 @@ import {
 import { importMaterialBatch, materialDropHandlers } from '@/lib/course-material-batch'
 import { captureClientBoundary } from '@/lib/client-cache'
 import { ImportPrivacy } from './ImportPrivacy'
+import { MaterialOriginalPdfViewer } from './MaterialOriginalPdfViewer'
 import { RemovedCourseMaterials } from './RemovedCourseMaterials'
 import { VisionReadDialog, awaitingVision, needsVision } from './VisionReadDialog'
 import Modal from '@/components/common/Modal'
@@ -266,6 +267,7 @@ interface PagePanel {
   version: string
   page: number
   text: string
+  images?: number
   quote?: string
   title?: string
   /** Any evidence row for this quote came through OCR. */
@@ -414,11 +416,13 @@ function CourseMaterialsView({
   const selected = materials.find(material => material.id === selectedId) ?? materials[0]
   const displayedMaterial = panel && materials.find(material => material.id === panel.materialId)
   const panelMaterial = displayedMaterial?.version === panel?.version ? displayedMaterial : undefined
+  const panelCanTurnPages = !panel?.title || panelMaterial?.filename.toLowerCase().endsWith('.pdf')
   const lastPage = selected ? viewedPages[selected.id] : undefined
   const selectedPage = lastPage && selected && lastPage.version === selected.version && lastPage.number <= selected.page_count ? lastPage.number : 1
   const longSelected = Boolean(selected && selected.page_count > shortPageListLimit)
   const names = useMemo(() => materialNames(materials, locale), [materials, locale])
   const photoAwaitingConsent = selected && awaitingVision(selected.status, selected.reason)
+  const legacyPdf = selected?.parser === 'pymupdf' && selected.parser_signature.split('|').includes('page-text-v1')
   const selectedName = selected ? names.get(selected.id) ?? selected.filename : ''
 
   const readable = useMemo(() => materials.filter(hasReadablePages), [materials])
@@ -708,7 +712,7 @@ function CourseMaterialsView({
       setPanel(current => {
         if (!current) return current
         if (payload.version !== material.version) return { ...current, stale: true, loading: false }
-        return { ...current, text: payload.page.text, reason: payload.page.reason, loading: false }
+        return { ...current, text: payload.page.text, images: payload.page.images, reason: payload.page.reason, loading: false }
       })
     } catch {
       if (request === pageRequest.current) {
@@ -774,6 +778,7 @@ function CourseMaterialsView({
         version: page?.version ?? material.version,
         page: reading.page,
         text: page?.page.text ?? '',
+        images: page?.page.images,
         loading: false,
         quote: reading.quote,
         title: point.title,
@@ -942,7 +947,7 @@ function CourseMaterialsView({
             ? ux(`已提取 ${selected.knowledge_points.length} 个知识点`, `${selected.knowledge_points.length} knowledge points extracted`)
             : ux('尚未提取出知识点', 'No knowledge points extracted yet')}
         </span>}
-        {!photoAwaitingConsent && (selected.status !== 'ready' || !selected.knowledge_points.length) && (selected.status !== 'failed' || view === 'points') && <Tooltip className="sm:ml-auto" label={copy.courseware.retryHint}>
+        {!photoAwaitingConsent && (legacyPdf || selected.status !== 'ready' || !selected.knowledge_points.length) && (selected.status !== 'failed' || view === 'points') && <Tooltip className="sm:ml-auto" label={copy.courseware.retryHint}>
           <button type="button" onClick={() => void onRetry(selected)} disabled={inFlight(selected) || fileBusy || Boolean(retryingId)} aria-busy={inFlight(selected) || retryingId === selected.id} className={secondaryClass}>
             <RefreshCw className="h-4 w-4" aria-hidden />{retryingId === selected.id ? ux('正在重新读取…', 'Starting another read…') : copy.courseware.retry}
           </button>
@@ -1181,7 +1186,7 @@ function CourseMaterialsView({
       requestAnimationFrame(() => {
         if (document.activeElement === document.body) (pageLauncher.current ?? headingRef.current)?.focus({ preventScroll: true })
       })
-    }} footer={panel && panelMaterial && !panel.title && !panel.stale && panelMaterial.page_count > 1 ? (
+    }} footer={panel && panelMaterial && panelCanTurnPages && !panel.stale && panelMaterial.page_count > 1 ? (
       <div className="flex flex-wrap items-center gap-2">
         <button type="button" aria-disabled={panel.page === 1} className={`${secondaryClass} aria-disabled:opacity-50`}
           onClick={() => { if (panel.page > 1) void openPage(panelMaterial, panel.page - 1) }}>{t('Previous page')}</button>
@@ -1239,15 +1244,19 @@ function CourseMaterialsView({
           </div>}
         </div>}
         <div className="min-h-0 flex-1 overflow-y-auto rounded-xl bg-[var(--muted)]/30 p-3">
-          {panel.loading
-            ? <p className="text-sm text-[var(--muted-foreground)]">{copy.courseware.loading}</p>
-            : panel.failed ? <div role="alert" className="space-y-2 text-sm">
-              <p>{copy.courseware.loadFailure}</p>
-              {panelMaterial && <button type="button" className={secondaryClass} onClick={() => {
-                pagePosition.current?.focus({ preventScroll: true })
-                void openPage(panelMaterial, panel.page)
-              }}>{copy.courseware.loadRetry}</button>}
-            </div> : !panel.stale && <p className="whitespace-pre-wrap break-words text-sm leading-7">{panel.text || (scanPanel ? '' : reasonText(copy.courseware, panel.reason || 'empty_page'))}</p>}
+          <MaterialOriginalPdfViewer courseId={courseId} materialId={panel.materialId} version={panel.version}
+            filename={panel.stale ? undefined : panelMaterial?.filename} workspace={workspace}
+            page={panel.loading || panel.failed ? null : panel.page} images={panel.images}>
+            {panel.loading
+              ? <p className="text-sm text-[var(--muted-foreground)]">{copy.courseware.loading}</p>
+              : panel.failed ? <div role="alert" className="space-y-2 text-sm">
+                <p>{copy.courseware.loadFailure}</p>
+                {panelMaterial && <button type="button" className={secondaryClass} onClick={() => {
+                  pagePosition.current?.focus({ preventScroll: true })
+                  void openPage(panelMaterial, panel.page)
+                }}>{copy.courseware.loadRetry}</button>}
+              </div> : !panel.stale && <p className="whitespace-pre-wrap break-words text-sm leading-7">{panel.text || (scanPanel ? '' : reasonText(copy.courseware, panel.reason || 'empty_page'))}</p>}
+          </MaterialOriginalPdfViewer>
         </div>
       </div>}
     </Modal>
