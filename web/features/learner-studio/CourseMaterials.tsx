@@ -153,6 +153,8 @@ type CitationOcrNotice = {
  * evidence validation: staleness is still decided solely by readPointEvidence.
  */
 function citationOcrNotice(row: PageRow | null | undefined, evidenceOcr: boolean): CitationOcrNotice | null {
+  // The old score still applies to OCR quotes. Page actions use the new transcription.
+  if (row?.reason === 'visual_read' && !evidenceOcr) return null
   const confidence = row?.ocr && typeof row.ocr_confidence === 'number' && row.ocr_confidence >= 0
     ? row.ocr_confidence
     : undefined
@@ -862,7 +864,10 @@ function CourseMaterialsView({
         return { ...current, [material.id]: { version: material.version, rows } }
       })
       if (request === pageRequest.current) {
-        setPanel({ ...target, visualText: page.visual_text, visualRead: page.visual_read, reason: page.reason, reading: false, visionError: undefined })
+        setPanel({
+          ...target, text: page.text, visualText: page.visual_text, visualRead: page.visual_read,
+          reason: page.reason, reading: false, visionError: undefined,
+        })
       }
     } catch (error) {
       if (request !== pageRequest.current) return

@@ -421,6 +421,51 @@ def test_ocr_confidence_is_recorded_and_low_confidence_marks_partial(service, mo
     assert stored["ocr_confidence"] == pytest.approx(0.42, abs=0.001)
 
 
+@pytest.mark.parametrize(
+    ("transcript", "status"),
+    [
+        ("μ = 100", "partial"),
+        ("The sample mean is μ = 100 and the plot has two distinct peaks.", "available"),
+    ],
+)
+def test_vision_replaces_low_confidence_ocr_without_indexing_it(
+    service, monkeypatch, transcript, status
+) -> None:
+    from deeptutor.services.course_source_spans import read_source_page
+
+    garbage = "Misreadcipher is a garbled OCR result containing an incorrect value of 9876."
+    monkeypatch.setattr(extract_module, "_ocr_backend", lambda: "tesseract")
+    monkeypatch.setattr(extract_module, "_tesseract_tsv", lambda image, *, timeout: (garbage, 0.42))
+    monkeypatch.setattr(
+        service_module, "extract_pdf_page_with_vision", lambda source, *, page_number: transcript
+    )
+    material = service.import_material(
+        "course-1", filename="scan.pdf", data=_image_pdf(), background=False
+    )
+    before = service.get_pages("course-1", material.id)[0]
+    assert before.reason == "ocr_low_confidence" and before.text == garbage
+    rejected_point = material.knowledge_points[0]
+    assert not service.search("course-1", "Misreadcipher")["passages"]
+
+    current, page = service.read_page_with_vision(
+        "course-1", material.id, 1, version=material.version
+    )
+    assert page.status == status and page.reason == "visual_read"
+    assert page.visual_read and page.ocr_confidence == pytest.approx(0.42)
+    assert page.effective_text() == transcript and page.characters == len(transcript)
+    assert current.counts[status] == 1
+    assert not service.search("course-1", "Misreadcipher")["passages"]
+    assert service.read_evidence("course-1", rejected_point.id)["stale"]
+    hit = service.search("course-1", "μ=100")["passages"][0]
+    evidence = service.read_evidence("course-1", hit["point_id"])
+    assert not evidence["stale"] and evidence["quote"] == transcript
+    assert evidence["evidence"]["start"] == 0 and evidence["evidence"]["ocr"]
+    source = read_source_page(
+        "course-1", material.id, version=material.version, page=1, service=service
+    )
+    assert source["text"] == transcript
+
+
 def test_confident_ocr_text_is_available(service, monkeypatch) -> None:
     monkeypatch.setattr(extract_module, "_ocr_backend", lambda: "tesseract")
     monkeypatch.setattr(

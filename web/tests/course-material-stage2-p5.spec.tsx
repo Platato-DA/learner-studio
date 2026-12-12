@@ -110,6 +110,31 @@ describe('PDF originals', () => {
     expect(reader.getByRole('link', { name: '学习这一页' })).toBeVisible()
   })
 
+  it('replaces rejected OCR in the open page and restores its course-level prompt', async () => {
+    const blurry = {
+      number: 2, status: 'partial', reason: 'ocr_low_confidence', text: '错误识别的文字',
+      ocr: true, ocr_confidence: 0.42, images: 1, characters: 7,
+    }
+    const rescued = { ...blurry, text: '', reason: 'visual_read', visual_read: true, visual_text: 'μ=100', characters: 5 }
+    fixture.pages.mockResolvedValue({ version: 'v1', pages: [blurry] })
+    fixture.page.mockResolvedValue({ version: 'v1', page: blurry })
+    fixture.vision.mockResolvedValueOnce({ material: material({ updated_at: 1 }), page: rescued })
+    render(<CourseMaterials courseId="course-1" />)
+    fireEvent.click(await screen.findByRole('button', { name: '第 2 页' }))
+    const reader = within(await screen.findByRole('dialog', { name: '原件' }))
+    fireEvent.click(await reader.findByRole('button', { name: '提取文本' }))
+    expect(reader.getByText(blurry.text)).toBeVisible()
+    fixture.pages.mockResolvedValue({ version: 'v1', pages: [rescued] })
+    fixture.page.mockResolvedValue({ version: 'v1', page: rescued })
+    fireEvent.click(reader.getByRole('button', { name: '识别本页画面' }))
+    fireEvent.click(await screen.findByRole('button', { name: '发送并读取' }))
+    expect(await reader.findByText(rescued.visual_text)).toBeVisible()
+    expect(reader.queryByText(blurry.text)).toBeNull()
+    expect(reader.getByRole('button', { name: '就这页提问' }).title).not.toContain(blurry.text)
+    const prompts = await screen.findAllByText('用这一页提问')
+    for (const prompt of prompts) expect(prompt.title).toContain(rescued.visual_text)
+  })
+
   it('keeps both text sources within the default excerpt and includes the full page on request', async () => {
     fixture.page.mockResolvedValue({ version: 'v1', page: {
       number: 2, text: '甲'.repeat(1200), visual_read: true, visual_text: '图例' + '乙'.repeat(1200),
