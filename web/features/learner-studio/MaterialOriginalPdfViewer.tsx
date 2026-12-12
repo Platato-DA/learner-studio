@@ -37,7 +37,7 @@ function openOriginal(url: string) {
     promise,
     destroy() {
       request.abort()
-      void task?.destroy()
+      void task?.destroy().catch(() => undefined)
     },
   }
 }

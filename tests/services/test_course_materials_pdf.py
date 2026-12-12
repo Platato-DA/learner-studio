@@ -14,7 +14,7 @@ from deeptutor.services.course_materials.extract import (
     MaterialExtractionError,
     extract_original,
 )
-from deeptutor.services.course_materials.types import PageSpan
+from deeptutor.services.course_materials.types import MAX_CHARS_PER_PAGE, PageSpan
 
 
 def _diagonal(page, xy, text, angle=45, gray=0.85, size=16):
@@ -89,6 +89,30 @@ def test_tiled_marks_and_clips_never_enter_headings_or_citations(tmp_path):
         assert reading["reason"] == "ok"
         assert reading["quote"] in result.pages[point.page - 1].text
         assert not any(word in point.title + point.summary for word in ("中", "大学", "MOOC"))
+
+
+def test_page_limit_applies_after_removing_watermarks_drawn_before_body():
+    rows = [
+        f"Sample {number:02d}: The sampling interval is the time between consecutive observations."
+        for number in range(90)
+    ]
+    body = "\n".join(rows[:70])
+    overflow = "\n".join(rows)
+    assert len(body) < MAX_CHARS_PER_PAGE < len(overflow)
+
+    with fitz.open() as doc:
+        page = doc.new_page(width=600, height=960)
+        for x in range(20, 550, 40):
+            for y in range(60, 940, 30):
+                _diagonal(page, (x, y), "课程讲义仅供课堂学习使用", size=5)
+        page.insert_text((30, 30), body, fontname="cour", fontsize=7)
+        assert len(page.get_text()) > MAX_CHARS_PER_PAGE
+        page = doc.new_page(width=600, height=960)
+        page.insert_text((30, 30), overflow, fontname="cour", fontsize=7)
+        result = extract_original(doc.tobytes(), filename="dense.pdf")
+
+    assert result.pages[0].text == body
+    assert result.pages[1].text == overflow[:MAX_CHARS_PER_PAGE]
 
 
 def test_rereading_v1_keeps_verified_citations_and_confirmations(tmp_path, monkeypatch):
