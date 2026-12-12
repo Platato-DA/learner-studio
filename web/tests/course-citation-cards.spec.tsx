@@ -443,6 +443,22 @@ describe('CourseCitationCards', () => {
     expect(screen.queryByText('A passage it read and dropped')).not.toBeInTheDocument()
   })
 
+  it('highlights a verified visual quote at its appended code-point offset and warns to check the original', async () => {
+    const quote = 'μ=100'
+    const id = 'pg_12_5_abcdef123456'
+    api.readPointEvidence.mockResolvedValue(reading({ point_id: id, quote,
+      evidence: { page: 12, start: 5, end: 10, quote, ocr: true },
+    }))
+    api.getMaterialPage.mockResolvedValue(page({ text: '📊图表', visual_text: quote, visual_read: true }))
+    render(<CourseCitationCards courseId="statistics" events={events([source(id)])} />)
+    fireEvent.click(screen.getByRole('button', { name: /Confidence intervals/ }))
+    const dialog = within(await screen.findByRole('dialog'))
+    expect(await dialog.findByRole('img', { name: 'Original PDF page 12' })).toBeVisible()
+    expect(dialog.getByRole('note')).toHaveTextContent('Check this visual transcription')
+    fireEvent.click(dialog.getByRole('button', { name: 'Extracted text' }))
+    expect(dialog.getByTestId('citation-context').querySelector('mark')).toHaveTextContent(quote)
+  })
+
   it('shows only the cited context with the hit highlighted and a page anchor on the original', async () => {
     const user = userEvent.setup()
     const quote = reading().quote

@@ -19,7 +19,10 @@ from deeptutor.services.course_materials.types import (
     MAX_CHARS_PER_PAGE,
     MAX_QUOTE_CHARS,
     CourseMaterial,
+    Evidence,
+    PageRecord,
     normalise_text,
+    quote_digest,
 )
 
 READ_SIZE = 4500
@@ -43,19 +46,24 @@ def _verified_reader(
     course_id: str,
     material_id: str,
     version: str,
-) -> Iterator[tuple[CourseMaterial, Callable[[int], tuple[str, bool]]]]:
+) -> Iterator[tuple[CourseMaterial, Callable[[int], tuple[str, bool, int | None]]]]:
     material = service.get_material(course_id, material_id)
     filename, original = service.read_original(course_id, material_id, version=version)
     cached = None
 
-    def parsed(number: int) -> tuple[str, bool]:
+    def stored_page(number: int) -> PageRecord | None:
         nonlocal cached
         if cached is None:
             cached = {page.number: page for page in service.get_pages(course_id, material_id)}
-        page = cached.get(number)
+        return cached.get(number)
+
+    def parsed(number: int) -> tuple[str, bool, int | None]:
+        page = stored_page(number)
         if page is None or page.status == "unavailable" or page.reason == "ocr_low_confidence":
-            return "", False
-        return page.text, len(page.text) >= MAX_CHARS_PER_PAGE
+            return "", False, None
+        text = page.effective_text()
+        limited = max(len(page.text), len(page.visual_text)) >= MAX_CHARS_PER_PAGE
+        return text, limited, len(text) - len(page.visual_text) if page.visual_text else None
 
     if filename.lower().endswith(".pdf"):
         import fitz
@@ -68,7 +76,7 @@ def _verified_reader(
             yield material, parsed
         else:
 
-            def read_pdf(number: int) -> tuple[str, bool]:
+            def read_pdf(number: int) -> tuple[str, bool, int | None]:
                 if not 1 <= number <= len(document):
                     raise MaterialNotFoundError(f"page {number}")
                 if document.needs_pass:
@@ -76,17 +84,23 @@ def _verified_reader(
                 text = normalise_text(document[number - 1].get_text("text", sort=True))
                 # A scanned page may have a trusted OCR transcription from the
                 # import. Never upgrade a low-confidence OCR page here.
-                return (text, False) if text else parsed(number)
+                if not text:
+                    return parsed(number)
+                page = stored_page(number)
+                if page and page.visual_text:
+                    limited = len(page.visual_text) >= MAX_CHARS_PER_PAGE
+                    return f"{text}\n\n{page.visual_text}", limited, len(text) + 2
+                return text, False, None
 
             with document:
                 yield material, read_pdf
     elif material.parser == "text":
         blocks = list(iter_text_blocks(original))
 
-        def read_text_block(number: int) -> tuple[str, bool]:
+        def read_text_block(number: int) -> tuple[str, bool, int | None]:
             if not 1 <= number <= len(blocks):
                 raise MaterialNotFoundError(f"block {number}")
-            return normalise_text("\n".join(blocks[number - 1])), False
+            return normalise_text("\n".join(blocks[number - 1])), False, None
 
         yield material, read_text_block
     else:
@@ -110,7 +124,7 @@ def read_source_page(
     with _verified_reader(service, course_id, material_id, version) as (material, read):
         if page < 1 or page > material.page_count:
             raise MaterialNotFoundError(f"page {page}")
-        text, parsed_limit = read(page)
+        text, parsed_limit, _ = read(page)
         if offset < 0 or offset > len(text):
             raise MaterialNotFoundError("source offset")
         end = min(len(text), offset + READ_SIZE)
@@ -188,7 +202,7 @@ def read_focused_passages(
         # with an explicit list of pages that could not be read.
         stop = min(last, current_page + 7)
         for number in range(current_page, stop + 1):
-            text, parsed_limit = read(number)
+            text, parsed_limit, _ = read(number)
             if parsed_limit:
                 limited.append(number)
             if not text:
@@ -274,12 +288,18 @@ def read_span_evidence(
         return result
     try:
         with _verified_reader(service, course_id, material_id, current.version) as (_, read):
-            text, _limited = read(number)
+            text, _limited, visual_start = read(number)
             quote = text[left:right] if right <= len(text) else ""
             # The id's digest is a prefix of the recomputed fingerprint: twelve
             # hex chars for ids issued now, the full sixty-four for older ones —
             # either way the match is over every character the id carries.
             if quote and _fingerprint(current.version, quote).startswith(digest):
+                if visual_start is not None and right > visual_start:
+                    result["evidence"] = [
+                        Evidence(
+                            number, left, right, quote, quote_digest(quote), ocr=True
+                        ).to_dict()
+                    ]
                 return {**result, "quote": quote, "stale": False, "reason": "ok"}
     except (MaterialConflictError, MaterialNotFoundError):
         pass

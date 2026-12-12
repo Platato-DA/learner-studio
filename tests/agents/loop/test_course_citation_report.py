@@ -272,3 +272,38 @@ async def test_final_result_rechecks_the_material_after_showing_the_round(
         assert report["cited"] == []
         assert row["point_id"] in report["stale"]
         assert loop.stream.content_events[-1][1]["course_grounding"] == "gap"
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("marker", ["", " [[kp_1]]"])
+async def test_current_image_can_explain_values_missing_from_text(service, marker):
+    loop = _finalizing_loop(service)
+    gate = loop._course_gate_for_turn()
+    if marker:
+        gate.record_sources([_source()])
+    explanation = "The attached plot has a mean of 100 and reaches a peak at 2.5 seconds."
+    assert not gate.review(explanation + marker).text
+    gate.set_user_image_delivered(True)
+    outcome = await loop._finalize_finish(explanation + marker)
+    assert outcome.final_text == explanation
+    assert loop.stream.content_events[-1][1]["course_grounding"] == "user_image"
+    assert not loop._course_decision.cited
+    gate.set_user_image_delivered(False)
+    assert not gate.review(explanation + marker).text
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(
+    "marker", ["kp_ghost", "pg_2_0_123456789abc", "span_cm_1_2_0_10_123456789abc"]
+)
+async def test_current_image_does_not_authorize_fabricated_citations(service, marker):
+    loop = _finalizing_loop(service)
+    gate = loop._course_gate_for_turn()
+    gate.set_user_image_delivered(True)
+    gate.record_sources([_source()])
+    outcome = await loop._finalize_finish(
+        f"The attached graph peaks at 100.\n\nA fabricated course fact [[{marker}]]."
+    )
+    assert "peaks at 100" in outcome.final_text
+    assert "fabricated" not in outcome.final_text and marker not in outcome.final_text
+    assert loop._course_decision.unknown == (marker,)

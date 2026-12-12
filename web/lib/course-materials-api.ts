@@ -1,3 +1,4 @@
+import { extractBase64FromDataUrl, readFileAsDataUrl } from "@/lib/file-attachments";
 import { apiFetch, apiUrl } from "@/lib/api";
 import type { StudyCourse } from "@/lib/courses-api";
 import { scopedUrl } from "@/lib/workspace-scope";
@@ -27,6 +28,8 @@ export type AlignmentStatus = "unmatched" | "candidate" | "confirmed";
 export type PageKind = 'page' | 'slide' | 'block';
 
 export interface CourseMaterialPage {
+  visual_text?: string;
+  visual_read?: boolean;
   number: number;
   status: PageStatus;
   /** Machine reason, e.g. `sparse_text` or `image_only`. */
@@ -534,6 +537,7 @@ export async function getCourseMaterial(
 }
 
 export interface PageRow {
+  visual_read?: boolean;
   number: number;
   status: PageStatus;
   reason: string;
@@ -570,6 +574,39 @@ export async function getMaterialPage(
     { cache: "no-store" },
   );
   return expectJson<{ version: string; page: CourseMaterialPage }>(response);
+}
+
+export async function readMaterialPageWithVision(
+  courseId: string,
+  materialId: string,
+  page: number,
+  version: string,
+): Promise<{ material: CourseMaterial; page: CourseMaterialPage }> {
+  const response = await apiFetch(
+    apiUrl(`${base(courseId)}/${encodeURIComponent(materialId)}/pages/${page}/vision-read`),
+    {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ version }),
+    },
+  );
+  return expectJson<{ material: CourseMaterial; page: CourseMaterialPage }>(response);
+}
+
+export async function materialPageAttachment(
+  courseId: string,
+  materialId: string,
+  page: number,
+  version: string,
+) {
+  const url = `${base(courseId)}/${encodeURIComponent(materialId)}/pages/${page}/image`;
+  const response = await apiFetch(apiUrl(`${url}?${new URLSearchParams({ version })}`), { cache: "no-store" });
+  if (!response.ok) return expectJson<never>(response);
+  const filename = `page-${page}.jpg`;
+  const blob = await response.blob();
+  if (blob.type !== "image/jpeg" || !blob.size) throw new Error("Invalid page image");
+  const file = new File([blob], filename, { type: blob.type });
+  return { filename, base64: extractBase64FromDataUrl(await readFileAsDataUrl(file)), mimeType: file.type };
 }
 
 export async function retryCourseMaterial(

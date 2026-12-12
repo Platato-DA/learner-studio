@@ -45,9 +45,11 @@ from .analyze import (
 from .extract import (
     DEFAULT_TIME_BUDGET_SECONDS,
     LEGACY_TARGET,
+    PAGE_AVAILABLE_CHARS,
     SUPPORTED_SUFFIXES,
     MaterialExtractionError,
     extract_original,
+    extract_pdf_page_with_vision,
     ocr_available,
 )
 from .grounding import MAX_PASSAGES, Passage
@@ -65,6 +67,7 @@ from .types import (
     PAGE_PARTIAL,
     PAGE_UNAVAILABLE,
     REASON_OCR_LOW_CONFIDENCE,
+    REASON_VISUAL,
     CourseMaterial,
     KnowledgePoint,
     MaterialJob,
@@ -87,6 +90,7 @@ _IN_FLIGHT = {MATERIAL_QUEUED, MATERIAL_PARSING}
 # Materials this process is currently working on. Anything in flight in a stored
 # record but missing here was interrupted by a restart.
 _ACTIVE: set[str] = set()
+_VISION_READS: set[tuple[Path, str, str, str, int]] = set()
 _ACTIVE_LOCK = threading.Lock()
 
 # Materials whose data was deleted. Held by store root as well as id, so a
@@ -692,7 +696,7 @@ class CourseMaterialService:
                         or any(
                             page.number != number
                             or page.status not in {PAGE_AVAILABLE, PAGE_PARTIAL}
-                            or not page.text.strip()
+                            or not page.effective_text().strip()
                             for number, page in enumerate(pages, 1)
                         )
                     ):
@@ -895,7 +899,7 @@ class CourseMaterialService:
         if checks["original_intact"]:
             page_text = next(
                 (
-                    page.text
+                    page.effective_text() if point_id.startswith("pg_") else page.text
                     for page in self._read_pages(material)
                     if page.number == evidence.page
                     and page.status != PAGE_UNAVAILABLE
@@ -1032,6 +1036,86 @@ class CourseMaterialService:
             if self.get_material(course_id, material_id).version != version:
                 raise MaterialConflictError("The original file has changed.")
             return _safe_filename(material.filename) or "course-material", data
+
+    @staticmethod
+    def _apply_visual_text(page: PageRecord, text: str) -> None:
+        page.visual_text = text
+        page.visual_read = True
+        page.characters = len(page.effective_text())
+        if page.reason != REASON_OCR_LOW_CONFIDENCE:
+            page.status = (
+                PAGE_AVAILABLE if page.characters >= PAGE_AVAILABLE_CHARS else PAGE_PARTIAL
+            )
+            page.reason = REASON_VISUAL
+
+    def _finish_read(
+        self, material: CourseMaterial, pages: list[PageRecord], job: MaterialJob
+    ) -> None:
+        material.counts = summarise_pages(pages)
+        self._write_pages(material, pages)
+
+        readable = material.counts["available"] + material.counts["partial"]
+        job.pages_total = len(pages)
+        job.pages_done = readable
+        if readable == 0:
+            material.status = MATERIAL_FAILED
+            material.reason = next(
+                (page.reason for page in pages if page.status == "unavailable"),
+                "empty_page",
+            )
+            job.state = MATERIAL_FAILED
+            job.message = "No page could be read as text"
+        elif material.counts["unavailable"]:
+            material.status = MATERIAL_PARTIAL
+            material.reason = ""
+            job.state = MATERIAL_PARTIAL
+            job.message = f"{readable} of {len(pages)} pages readable"
+        else:
+            material.status = MATERIAL_READY
+            material.reason = ""
+            job.state = MATERIAL_READY
+            job.message = f"{readable} pages readable"
+        self._write_job(job)
+        self._save(material)
+
+    def read_page_with_vision(
+        self, course_id: str, material_id: str, page_number: int, *, version: str
+    ) -> tuple[CourseMaterial, PageRecord]:
+        """Bind consent to a snapshot. Never hold the workspace lock over model IO."""
+        key = (self.root.resolve(), course_id, material_id, version, page_number)
+        with self._lock:
+            material = self.get_material(course_id, material_id)
+            if material.version != version or material.status in _IN_FLIGHT:
+                raise MaterialConflictError("Check the current original before reading.")
+            if not material.filename.lower().endswith(".pdf") or not any(
+                page.number == page_number for page in self._read_pages(material)
+            ):
+                raise MaterialNotFoundError("PDF page not found")
+            if key in _VISION_READS:
+                raise MaterialConflictError("Page read in progress", code="vision_read_in_progress")
+            _, source = self.read_original(course_id, material_id, version=version)
+            _VISION_READS.add(key)
+        try:
+            text = extract_pdf_page_with_vision(source, page_number=page_number)
+            with study_data_lock(self.root.parent), self._lock:
+                current, job = self.get_material_with_job(course_id, material_id)
+                if (
+                    current.version != version
+                    or current.task_id != material.task_id
+                    or current.status in _IN_FLIGHT
+                    or not self._verify_original(current)["original_intact"]
+                ):
+                    raise MaterialConflictError("The original file has changed.")
+                pages = self._read_pages(current)
+                page = next((p for p in pages if p.number == page_number), None)
+                if page is None:
+                    raise MaterialNotFoundError("PDF page not found")
+                self._apply_visual_text(page, text)
+                self._finish_read(current, pages, job)
+                return current, page
+        finally:
+            with self._lock:
+                _VISION_READS.discard(key)
 
     # -- writes -----------------------------------------------------------
 
@@ -1325,7 +1409,6 @@ class CourseMaterialService:
                 if previous is not None and previous.status == KP_CONFIRMED:
                     point.status = KP_CONFIRMED
                     point.confirmed_at = previous.confirmed_at
-            material.counts = summarise_pages(pages)
             material.chapters = chapters
             material.knowledge_points = points
             material.units = [_recompute_unit_status(view.to_dict(), points) for view in unit_views]
@@ -1340,31 +1423,15 @@ class CourseMaterialService:
                         return self.get_material(course_id, material_id)
                     except MaterialNotFoundError:
                         return material
-                self._write_pages(material, pages)
-
-                readable = material.counts["available"] + material.counts["partial"]
-                job.pages_total = len(pages)
-                job.pages_done = readable
-                if readable == 0:
-                    material.status = MATERIAL_FAILED
-                    material.reason = next(
-                        (page.reason for page in pages if page.status == "unavailable"),
-                        "empty_page",
-                    )
-                    job.state = MATERIAL_FAILED
-                    job.message = "No page could be read as text"
-                elif material.counts["unavailable"]:
-                    material.status = MATERIAL_PARTIAL
-                    material.reason = ""
-                    job.state = MATERIAL_PARTIAL
-                    job.message = f"{readable} of {len(pages)} pages readable"
-                else:
-                    material.status = MATERIAL_READY
-                    material.reason = ""
-                    job.state = MATERIAL_READY
-                    job.message = f"{readable} pages readable"
-                self._write_job(job)
-                self._save(material)
+                # Re-parsing the same original need not spend vision quota again.
+                if material.filename.lower().endswith(".pdf"):
+                    previous_visual = {
+                        p.number: p.visual_text for p in self._read_pages(material) if p.visual_text
+                    }
+                    for page in pages:
+                        if page.number in previous_visual:
+                            self._apply_visual_text(page, previous_visual[page.number])
+                self._finish_read(material, pages, job)
                 return material
         except MaterialExtractionError as exc:
             if not self._claim_current(material, job):

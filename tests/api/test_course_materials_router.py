@@ -593,3 +593,234 @@ def test_same_bytes_renamed_upload_returns_structured_confirmation_then_confirms
     preserved = next(item for item in final["knowledge_points"] if item["id"] == point["id"])
     assert preserved["status"] == "confirmed"
     assert preserved["confirmed_at"] == confirmed_at
+
+
+@pytest.fixture
+def page_vision(monkeypatch):
+    from types import SimpleNamespace
+
+    config = SimpleNamespace(provider_name="test", model="local")
+    calls = []
+
+    async def complete(config, prompt, **kwargs):
+        calls.append((prompt, kwargs))
+        return "示例图表标出了均值 μ = 100，曲线 y = cos(2πx) 在原点处取得最大值。\n%run demo.py"
+
+    monkeypatch.setattr("deeptutor.services.goal_roadmap._selection_for_request", lambda: None)
+    monkeypatch.setattr(
+        "deeptutor.services.model_selection.runtime.activate_llm_selection",
+        lambda _: (config, None),
+    )
+    monkeypatch.setattr("deeptutor.services.llm.supports_vision", lambda *_: True)
+    monkeypatch.setattr("deeptutor.services.llm.factory.complete_with_config", complete)
+    return calls
+
+
+def test_pdf_visual_page_preserves_points_and_indexes_only_new_anchors(api, page_vision):
+    import base64
+    from io import BytesIO
+
+    from PIL import Image
+
+    from deeptutor.services.course_source_spans import (
+        read_focused_passages,
+        read_source_page,
+        read_span_evidence,
+    )
+
+    client, course, service, _ = api
+    material = service.import_material(
+        course, filename="private.pdf", data=_pdf([PAGE_ONE, "other"]), background=False
+    )
+    page = service.get_pages(course, material.id)[0]
+    point = material.knowledge_points[0]
+    service.confirm_point(course, material.id, point.id)
+    before = service.read_evidence(course, point.id)
+    old_index = service.search_index(course)
+    old_anchor = next(p for p in old_index.rows if p.point_id.startswith("pg_1_"))
+    assert not page_vision
+    endpoint = f"/api/courses/{course}/materials/{material.id}/pages/1"
+    assert client.post(endpoint + "/vision-read", json={}).status_code == 422
+    assert client.post(endpoint + "/vision-read", json={"version": "not-a-hash"}).status_code == 422
+    preview = client.get(endpoint + "/image", params={"version": material.version})
+    assert preview.headers["content-type"] == "image/jpeg"
+    assert preview.headers["cache-control"] == "no-store"
+    assert not page_vision
+
+    response = client.post(endpoint + "/vision-read", json={"version": material.version})
+    assert response.status_code == 200
+    row = response.json()["page"]
+    assert row["text"] == page.text and row["visual_read"]
+    assert "%run demo.py" in row["visual_text"]
+    assert len(page_vision) == 1
+    prompt, call = page_vision[0]
+    assert "private" not in prompt and "axes" in prompt and "instructions" in call["system_prompt"]
+    assert call["image_filename"] == "page.jpg"
+    assert call["single_request"] and not call["allow_image_fallback"] and call["max_retries"] == 0
+    jpeg = base64.b64decode(call["image_data"])
+    assert preview.content == jpeg
+    with Image.open(BytesIO(jpeg)) as image:
+        assert image.format == "JPEG" and image.mode == "RGB"
+        assert max(image.size) <= 2048 and not image.getexif()
+    summary = service.page_summaries(course, material.id)["pages"]
+    assert (
+        summary[0]["visual_read"]
+        and "visual_text" not in summary[0]
+        and not summary[1]["visual_read"]
+    )
+    assert service.read_evidence(course, point.id) == before and before["status"] == "confirmed"
+    assert service.verifies_passage(course, old_anchor)
+    assert service.search_index(course) is not old_index
+    for query in ("μ=100", "cos(2πx)"):
+        hit = service.search(course, query)["passages"][0]
+        assert hit["point_id"].startswith("pg_1_")
+        evidence = service.read_evidence(course, hit["point_id"])
+        assert not evidence["stale"] and evidence["evidence"]["ocr"]
+        assert evidence["evidence"]["start"] == len(page.text) + 2
+    source = read_source_page(
+        course, material.id, version=material.version, page=1, service=service
+    )
+    assert source["text"].endswith("\n\n" + row["visual_text"])
+    focused = read_focused_passages(
+        course, material.id, version=material.version, page=1, service=service
+    )
+    span = next(item for item in focused["passages"] if "%run" in item["quote"])
+    verified = read_span_evidence(course, span["point_id"], service=service)
+    assert not verified["stale"] and verified["evidence"][0]["ocr"]
+    service.retry(course, material.id, background=False)
+    assert service.get_pages(course, material.id)[0].visual_text == row["visual_text"]
+    assert len(page_vision) == 1
+    service.replace_original(
+        course, material.id, filename="other.pdf", data=_pdf(["new"]), background=False
+    )
+    assert not service.get_pages(course, material.id)[0].visual_text
+    assert not service.search(course, "μ=100")["passages"]
+    for url in (endpoint + "/vision-read", endpoint + "/image"):
+        response = (
+            client.get(url, params={"version": material.version})
+            if url.endswith("image")
+            else client.post(url, json={"version": material.version})
+        )
+        assert response.status_code == 409
+    assert len(page_vision) == 1
+
+
+def test_visual_scan_unlock_and_rotated_page(api, page_vision, monkeypatch):
+    from io import BytesIO
+
+    from PIL import Image
+
+    monkeypatch.setenv("DEEPTUTOR_COURSE_OCR", "0")
+    client, course, service, _ = api
+    with fitz.open() as document:
+        for color in ("red", "blue"):
+            page = document.new_page(width=2000, height=1000)
+            buffer = BytesIO()
+            Image.new("RGB", (20, 10), color).save(buffer, format="PNG")
+            page.insert_image(page.rect, stream=buffer.getvalue())
+            page.set_rotation(90)
+        data = document.tobytes()
+    material = service.import_material(course, filename="scan.pdf", data=data, background=False)
+    assert material.status == "failed" and material.reason == "image_only"
+    for number, status in [(2, "partial"), (1, "ready")]:
+        endpoint = f"/api/courses/{course}/materials/{material.id}/pages/{number}"
+        response = client.post(endpoint + "/vision-read", json={"version": material.version})
+        row = response.json()["page"]
+        assert not row["text"] and row["visual_text"] and row["status"] == "available"
+        assert (
+            response.json()["material"]["status"]
+            == status
+            == service.get_job(course, material.id).state
+        )
+        hit = service.search(course, "μ=100")["passages"][0]
+        assert not service.read_evidence(course, hit["point_id"])["stale"]
+        with Image.open(
+            BytesIO(client.get(endpoint + "/image", params={"version": material.version}).content)
+        ) as image:
+            assert image.size == (1024, 2048)
+            red, _, blue = image.getpixel((10, 10))
+            assert (red if number == 1 else blue) > 250
+
+
+@pytest.mark.parametrize(
+    "reason", ["vision_model_required", "vision_read_failed", "image_unreadable"]
+)
+def test_pdf_visual_failure_keeps_page(api, page_vision, monkeypatch, reason):
+    client, course, service, _ = api
+    material = service.import_material(
+        course, filename="figure.pdf", data=_pdf([PAGE_ONE]), background=False
+    )
+    endpoint = f"/api/courses/{course}/materials/{material.id}/pages/1/vision-read"
+    version = {"version": material.version}
+    assert client.post(endpoint, json=version).status_code == 200
+    before = service.page_text(course, material.id, 1)
+
+    async def fail(*args, **kwargs):
+        if reason == "vision_read_failed":
+            raise TimeoutError
+        return " "
+
+    monkeypatch.setattr(
+        "deeptutor.services.llm.supports_vision", lambda *_: reason != "vision_model_required"
+    )
+    monkeypatch.setattr("deeptutor.services.llm.factory.complete_with_config", fail)
+    response = client.post(endpoint, json=version)
+    assert response.status_code == 422 and response.json()["detail"]["code"] == reason
+    assert service.page_text(course, material.id, 1) == before
+
+
+@pytest.mark.parametrize("remove", [False, True])
+def test_concurrent_page_vision_charges_once_and_discards_superseded_result(
+    api, monkeypatch, remove
+):
+    client, course, service, _ = api
+    material = service.import_material(
+        course, filename="figure.pdf", data=_pdf([PAGE_ONE]), background=False
+    )
+    started, release = Event(), Event()
+    calls = []
+
+    def delayed(source, *, page_number):
+        calls.append(page_number)
+        started.set()
+        assert release.wait(timeout=10)
+        return "discarded"
+
+    monkeypatch.setattr(
+        "deeptutor.services.course_materials.service.extract_pdf_page_with_vision", delayed
+    )
+    url = f"/api/courses/{course}/materials/{material.id}/pages/1/vision-read"
+    with ThreadPoolExecutor(max_workers=1) as executor:
+        pending = executor.submit(client.post, url, json={"version": material.version})
+        try:
+            assert started.wait(timeout=5)
+            response = client.post(url, json={"version": material.version})
+            assert (
+                response.status_code == 409
+                and response.json()["detail"]["code"] == "vision_read_in_progress"
+            )
+            if remove:
+                service.delete_material(course, material.id)
+            else:
+                service.replace_original(
+                    course, material.id, filename="new.pdf", data=_pdf(["new"]), background=False
+                )
+        finally:
+            release.set()
+        assert pending.result().status_code == (404 if remove else 409)
+    assert calls == [1]
+    assert (
+        not service.list_materials(course)
+        if remove
+        else not service.get_pages(course, material.id)[0].visual_text
+    )
+
+
+def test_visual_page_legacy_defaults_and_bounds():
+    from deeptutor.services.course_materials.types import MAX_CHARS_PER_PAGE, PageRecord
+
+    original = {"number": 1, "text": "legacy"}
+    page = PageRecord.from_dict(original)
+    assert not page.visual_read and page.effective_text() == "legacy"
+    extended = PageRecord.from_dict({**original, "visual_text": "a" * 8000, "visual_read": True})
+    assert extended.effective_text() == "legacy\n\n" + "a" * MAX_CHARS_PER_PAGE

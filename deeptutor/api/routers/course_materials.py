@@ -32,6 +32,10 @@ from deeptutor.services.course_materials import (
     MaterialRejectedError,
     get_course_material_service,
 )
+from deeptutor.services.course_materials.extract import (
+    MaterialExtractionError,
+    render_pdf_page_jpeg,
+)
 from deeptutor.services.course_source_spans import read_source_page, read_span_evidence
 from deeptutor.services.courses import (
     CourseNameConflictError,
@@ -327,6 +331,61 @@ async def read_material_page(
         return get_course_material_service().page_text(course_id, material_id, page_number)
     except MaterialNotFoundError as exc:
         raise HTTPException(status_code=404, detail="Page not found") from exc
+
+
+class PageVisionRequest(BaseModel):
+    version: str = Field(pattern=r"^[0-9a-f]{64}$")
+
+
+@router.post("/{course_id}/materials/{material_id}/pages/{page_number}/vision-read")
+def read_pdf_page_with_vision(
+    course_id: str, material_id: str, page_number: int, body: PageVisionRequest
+) -> dict[str, object]:
+    try:
+        get_course_service().get(course_id)
+        material, page = get_course_material_service().read_page_with_vision(
+            course_id, material_id, page_number, version=body.version
+        )
+    except (CourseNotFoundError, MaterialNotFoundError) as exc:
+        raise HTTPException(status_code=404, detail="PDF page not found") from exc
+    except MaterialConflictError as exc:
+        raise HTTPException(
+            status_code=409, detail={"code": exc.code or "version_conflict"}
+        ) from exc
+    except MaterialExtractionError as exc:
+        raise HTTPException(status_code=422, detail={"code": exc.reason}) from exc
+    return {"material": _material_payload(material), "page": page.to_dict()}
+
+
+@router.get("/{course_id}/materials/{material_id}/pages/{page_number}/image")
+def pdf_page_image(
+    course_id: str,
+    material_id: str,
+    page_number: int,
+    version: str = Query(pattern=r"^[0-9a-f]{64}$"),
+) -> Response:
+    try:
+        get_course_service().get(course_id)
+        filename, source = get_course_material_service().read_original(
+            course_id, material_id, version=version
+        )
+        if not filename.lower().endswith(".pdf"):
+            raise MaterialNotFoundError(material_id)
+        jpeg = render_pdf_page_jpeg(source, page_number=page_number)
+    except (CourseNotFoundError, MaterialNotFoundError) as exc:
+        raise HTTPException(status_code=404, detail="PDF page not found") from exc
+    except MaterialConflictError as exc:
+        raise HTTPException(status_code=409, detail=str(exc)) from exc
+    except MaterialExtractionError as exc:
+        raise HTTPException(status_code=422, detail={"code": exc.reason}) from exc
+    return Response(
+        jpeg,
+        media_type="image/jpeg",
+        headers={
+            **file_headers(f"page-{page_number}.jpg", download=True),
+            "Cache-Control": "no-store",
+        },
+    )
 
 
 @router.get("/{course_id}/humanities/{material_id}/reading")

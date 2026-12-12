@@ -30,13 +30,17 @@ _PAGE_NUMBER = re.compile(r"第\s*(\d{1,3})\s*[页頁张張]|(?:page|slide)\s+(\
 _OVERVIEW = re.compile(
     r"概览|概述|讲了什么|主要内容|总结|复习提纲|总结一下|summari[sz]e|overview|main points", re.I
 )
-_ANCHOR = re.compile(r"pg_(\d{1,3})_(\d{1,4})_([0-9a-f]{12})")
+_ANCHOR = re.compile(r"pg_(\d{1,3})_(\d{1,5})_([0-9a-f]{12})")
 _STRIDE = MAX_QUOTE_CHARS - 40
 _METHOD_HEADINGS = frozenset({"method", "methods", "methodology"})
 
 
 def terms(text: str) -> set[str]:
     words = token_set(text)
+    words.update(
+        re.sub(r"\s", "", pair).casefold()
+        for pair in re.findall(r"[a-zA-Zα-ωΑ-Ωµ]{1,24}\s*=\s*[-+]?\d+(?:\.\d+)?", text)
+    )
     words.update(re.sub(r"\s", "", formula).casefold() for formula in _FORMULA.findall(text))
     words.update(re.findall(r"\b(?:ai|ph|ap|ml|vr|ar|ux|ui)\b", text.casefold()))
     return words
@@ -45,31 +49,45 @@ def terms(text: str) -> set[str]:
 def page_points(material: CourseMaterial, pages: Iterable[PageRecord]):
     """Anchor exact, overlapping substrings, including unpunctuated slide text."""
     for page in pages:
-        if (
-            page.status == PAGE_UNAVAILABLE
-            or page.reason == REASON_OCR_LOW_CONFIDENCE
-            or not page.text.strip()
-        ):
+        if page.status == PAGE_UNAVAILABLE or page.reason == REASON_OCR_LOW_CONFIDENCE:
             continue
-        for start in range(0, len(page.text), _STRIDE):
-            quote = page.text[start : start + MAX_QUOTE_CHARS]
-            if quote.strip():
-                digest = quote_digest(quote)
-                identity = stable_id(
-                    "source", material.id, material.version, str(page.number), str(start), digest
-                ).split("_")[-1]
-                yield KnowledgePoint(
-                    id=f"pg_{page.number}_{start}_{identity}",
-                    chapter_id="",
-                    title=quote.strip().splitlines()[0][:80],
-                    summary=quote,
-                    page=page.number,
-                    evidence=[
-                        Evidence(page.number, start, start + len(quote), quote, digest, page.ocr)
-                    ],
-                )
-            if start + MAX_QUOTE_CHARS >= len(page.text):
-                break
+        text = page.effective_text()
+        # Keep even the last, short text-layer anchor stable when a figure is read.
+        sections = [(0, len(page.text), False)]
+        if page.visual_text:
+            sections.append((len(text) - len(page.visual_text), len(text), True))
+        for left, end, visual in sections:
+            for start in range(left, end, _STRIDE):
+                quote = text[start : min(start + MAX_QUOTE_CHARS, end)]
+                if quote.strip():
+                    digest = quote_digest(quote)
+                    identity = stable_id(
+                        "source",
+                        material.id,
+                        material.version,
+                        str(page.number),
+                        str(start),
+                        digest,
+                    ).split("_")[-1]
+                    yield KnowledgePoint(
+                        id=f"pg_{page.number}_{start}_{identity}",
+                        chapter_id="",
+                        title=quote.strip().splitlines()[0][:80],
+                        summary=quote,
+                        page=page.number,
+                        evidence=[
+                            Evidence(
+                                page.number,
+                                start,
+                                start + len(quote),
+                                quote,
+                                digest,
+                                page.ocr or visual,
+                            )
+                        ],
+                    )
+                if start + MAX_QUOTE_CHARS >= end:
+                    break
 
 
 def page_anchor(

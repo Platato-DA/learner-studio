@@ -126,6 +126,13 @@ class CourseAnswerGate:
         }
         self._passages: dict[str, Passage] = {}
         self._decisions: dict[str, GroundedAnswer] = {}
+        self._user_image = False
+
+    def set_user_image_delivered(self, delivered: bool) -> None:
+        """Never let a prior round's pixels license a text-only fallback."""
+        if delivered != self._user_image:
+            self._user_image = delivered
+            self._decisions.clear()
 
     @property
     def has_evidence(self) -> bool:
@@ -177,6 +184,7 @@ class CourseAnswerGate:
             question=self.question,
             current_versions=self._current_versions(),
             verify_passage=self._verify_passage,
+            user_image=self._user_image,
         )
         self._decisions[text] = decision
         return decision

@@ -5,6 +5,8 @@ import {
   getMaterialPage,
   listCourseMaterials,
   listMaterialPages,
+  materialPageAttachment,
+  readMaterialPageWithVision,
   readPointEvidence,
   replaceCourseMaterial,
   retryCourseMaterial,
@@ -98,4 +100,22 @@ it('sends consent for the confirmed photo version only', async () => {
   fixture.fetch.mockResolvedValue(response({ material: { id: 'cm_1' }, job: { task_id: 'job_2' } }))
   await retryCourseMaterial('course-1', 'cm_1', 'v2/opaque')
   expect(fixture.fetch).toHaveBeenCalledWith('/api/courses/course-1/materials/cm_1/retry?use_vision=true&version=v2%2Fopaque', { method: 'POST' })
+})
+
+it('binds the vision request and metadata-free JPEG draft to the selected version and page', async () => {
+  const version = 'a'.repeat(64)
+  const page = '/api/courses/math/materials/cm_1/pages/3'
+  fixture.fetch.mockResolvedValueOnce(response({ material: { version }, page: { visual_text: 'sin(x)' } }))
+  expect((await readMaterialPageWithVision('math', 'cm_1', 3, version)).page.visual_text).toBe('sin(x)')
+  expect(fixture.fetch).toHaveBeenCalledWith(page + '/vision-read', expect.objectContaining({
+    method: 'POST', body: JSON.stringify({ version }),
+  }))
+  const blob = new Blob([new Uint8Array([255, 216, 255, 217])], { type: 'image/jpeg' })
+  fixture.fetch.mockResolvedValueOnce({ ok: true, blob: async () => blob })
+  expect(await materialPageAttachment('math', 'cm_1', 3, version)).toEqual({
+    filename: 'page-3.jpg', mimeType: 'image/jpeg', base64: '/9j/2Q==',
+  })
+  expect(fixture.fetch).toHaveBeenLastCalledWith(page + '/image?version=' + version, { cache: 'no-store' })
+  fixture.fetch.mockResolvedValueOnce(failure(409, 'changed'))
+  await expect(materialPageAttachment('math', 'cm_1', 3, version)).rejects.toMatchObject({ status: 409 })
 })

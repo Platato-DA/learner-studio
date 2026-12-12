@@ -1,6 +1,7 @@
 import { fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { ApiError } from '@/shared/api/errors'
 import { CourseMaterials } from '@/features/learner-studio/CourseMaterials'
 import { MaterialOriginalPdfViewer } from '@/features/learner-studio/MaterialOriginalPdfViewer'
 import type { CourseMaterial, KnowledgePoint } from '@/lib/course-materials-api'
@@ -12,6 +13,7 @@ const fixture = vi.hoisted(() => ({
   page: vi.fn(),
   evidence: vi.fn(),
   replace: vi.fn(),
+  vision: vi.fn(),
 }))
 
 vi.mock('react-i18next', () => ({
@@ -34,6 +36,7 @@ vi.mock('@/lib/course-materials-api', async original => ({
   confirmKnowledgePoint: vi.fn(),
   deleteCourseMaterial: vi.fn(),
   getMaterialPage: fixture.page,
+  readMaterialPageWithVision: fixture.vision,
   readPointEvidence: fixture.evidence,
   retryCourseMaterial: vi.fn(),
   uploadCourseMaterial: vi.fn(),
@@ -74,6 +77,76 @@ beforeEach(() => {
 })
 
 describe('PDF originals', () => {
+  it.each(['', '图文讲义正文'])('confirms just the selected page, then makes its text available for study and chat (%s)', async text => {
+    const pending = Promise.withResolvers<unknown>()
+    fixture.vision.mockReturnValueOnce(pending.promise)
+    fixture.page.mockResolvedValue({ version: 'v1', page: { number: 2, text, images: text ? 0 : 1, reason: text ? 'text_layer' : 'image_only' } })
+    render(<CourseMaterials courseId="course-1" />)
+    fireEvent.click(await screen.findByRole('button', { name: '第 2 页' }))
+    const reader = within(await screen.findByRole('dialog', { name: '原件' }))
+    const read = await reader.findByRole('button', { name: '识别本页画面' })
+    expect(reader.getByRole('button', { name: '带画面提问' })).toBeEnabled()
+    if (!text) {
+      expect(reader.queryByRole('button', { name: '就这页提问' })).toBeNull()
+      expect(reader.queryByRole('link', { name: '学习这一页' })).toBeNull()
+    }
+    fireEvent.click(reader.getByRole('button', { name: '提取文本' }))
+    fireEvent.click(read)
+    const confirm = await screen.findByRole('alertdialog')
+    expect(confirm).toHaveTextContent('「lecture.pdf」第 2 页')
+    expect(confirm).toHaveTextContent('不含原文件名和其他页面')
+    fireEvent.click(within(confirm).getByRole('button', { name: 'Cancel' }))
+    expect(fixture.vision).not.toHaveBeenCalled()
+    fireEvent.click(read)
+    fireEvent.click(await screen.findByRole('button', { name: '发送并读取' }))
+    expect(fixture.vision).toHaveBeenCalledWith('course-1', 'material-1', 2, 'v1')
+    expect(reader.getByRole('button', { name: '正在识别画面…' })).toBeDisabled()
+    pending.resolve({ material: material(), page: { number: 2, text, visual_text: 'μ=100', visual_read: true, reason: 'visual_read' } })
+    expect(await reader.findByRole('button', { name: '重新识别画面' })).toBeEnabled()
+    if (text) expect(reader.getByText(text)).toBeVisible()
+    expect(reader.getByRole('note')).toHaveTextContent('由视觉模型读取，请对照原页画面核对')
+    expect(reader.getByText('μ=100')).toBeVisible()
+    expect(reader.getByRole('button', { name: '就这页提问' }).title).toContain('[本页画面识别]\nμ=100')
+    expect(reader.getByRole('link', { name: '学习这一页' })).toBeVisible()
+  })
+
+  it('keeps both text sources within the default excerpt and includes the full page on request', async () => {
+    fixture.page.mockResolvedValue({ version: 'v1', page: {
+      number: 2, text: '甲'.repeat(1200), visual_read: true, visual_text: '图例' + '乙'.repeat(1200),
+    } })
+    render(<CourseMaterials courseId="course-1" />)
+    fireEvent.click(await screen.findByRole('button', { name: '第 2 页' }))
+    const reader = within(await screen.findByRole('dialog', { name: '原件' }))
+    const ask = await reader.findByRole('button', { name: '就这页提问' })
+    const excerpt = () => ask.title.split('\n\n').slice(1).join('\n\n')
+    expect(excerpt()).toHaveLength(1000)
+    expect(excerpt()).toContain('甲\n\n[本页画面识别]\n图例')
+    fireEvent.click(reader.getByRole('button', { name: '使用整页原文' }))
+    expect(excerpt()).toContain('甲'.repeat(1200))
+    expect(excerpt()).toContain('乙'.repeat(1200))
+  })
+
+  it.each([
+    ['vision_model_required', 422, '切换到支持图片'],
+    ['vision_read_failed', 422, '请稍后重试'],
+    ['vision_read_in_progress', 409, '本页正在识别'],
+    ['image_unreadable', 422, '无法辨认'],
+    ['version_conflict', 409, '文件已更新'],
+  ] as const)('preserves previously read text after %s', async (code, status, message) => {
+    fixture.page.mockResolvedValue({ version: 'v1', page: { number: 2, text: '正文', visual_text: '旧画面', visual_read: true } })
+    fixture.vision.mockRejectedValueOnce(new ApiError({ code, status, message: code, scope: 'network', retryable: false }))
+    render(<CourseMaterials courseId="course-1" />)
+    fireEvent.click(await screen.findByRole('button', { name: '第 2 页' }))
+    const reader = within(await screen.findByRole('dialog', { name: '原件' }))
+    fireEvent.click(await reader.findByRole('button', { name: '提取文本' }))
+    fireEvent.click(reader.getByRole('button', { name: '重新识别画面' }))
+    fireEvent.click(await screen.findByRole('button', { name: '发送并读取' }))
+    expect(await reader.findByRole('alert')).toHaveTextContent(message)
+    expect(reader.getByText('正文')).toBeVisible()
+    expect(reader.getByText('旧画面')).toBeVisible()
+    if (code === 'vision_model_required') expect(reader.getByRole('link', { name: '模型设置' })).toHaveAttribute('href', expect.stringContaining('/settings/multimodal'))
+  })
+
   it('shares pending bytes across page turns, cancels painting and releases the previous version', async () => {
     const download = Promise.withResolvers<Response>()
     const painting = Promise.withResolvers<void>()
@@ -174,6 +247,8 @@ describe('PDF originals', () => {
     const reader = within(await screen.findByRole('dialog', { name: '原件' }))
     expect(await reader.findByText('已有原文')).toBeVisible()
     expect(reader.queryByRole('button', { name: '原页画面' })).toBeNull()
+    expect(reader.queryByRole('button', { name: '识别本页画面' })).toBeNull()
+    expect(reader.queryByRole('button', { name: '带画面提问' })).toBeNull()
     expect(reader.queryByText(/本页的图片或图表/)).toBeNull()
     expect(pdf.fetch).not.toHaveBeenCalled()
   })
