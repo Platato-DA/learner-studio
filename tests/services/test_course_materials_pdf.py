@@ -40,8 +40,8 @@ def _marked_pdf(*, scan=False):
                 for y in (150, 340, 530, 720):
                     _diagonal(page, (x, y), "中国大学MOOC")
             if number == 1:
-                # Only the first character fits inside the right margin.
-                _diagonal(page, (600, 200), "中国大学MOOC")
+                # Draw the visible fragment in bounds because PDF readers differ on edge clipping.
+                _diagonal(page, (570, 200), "中")
                 _diagonal(page, (10, 490), "大学", angle=41)
                 _diagonal(page, (10, 690), "MOOC", angle=51)
             if not scan:
