@@ -11,6 +11,7 @@ import {
 } from '@/lib/course-materials-api'
 import { useStudioCopy, type StudioCopy } from './copy'
 import { useSpaceCopy } from './space-copy'
+import { CitationOcrWarning } from './CitationOcrWarning'
 import { MaterialOriginalPdfViewer } from './MaterialOriginalPdfViewer'
 import { secondaryClass } from './shared'
 
@@ -31,6 +32,7 @@ type OpenCitation = {
   evidence: MaterialEvidence[]
   pageText: string
   images?: number
+  visualRead?: boolean
   pageReason: string
   pageFailure: string
   loading: boolean
@@ -56,7 +58,8 @@ async function readCitationPage(course: string, panel: OpenCitation, copy: Cours
     return {
       ...result,
       currentVersion: payload.version,
-      pageText: payload.page.text,
+      pageText: [payload.page.text, payload.page.visual_text].filter(Boolean).join('\n\n'),
+      visualRead: payload.page.visual_read,
       images: payload.page.images,
       pageReason: payload.page.status === 'available' ? '' : payload.page.reason,
     }
@@ -306,7 +309,9 @@ export function CourseCitationDialog({ course, citation, citations, exactLocatio
                 {copy.courseware.currentVersion(panel.currentVersion)}
               </p>
             )}
-            <MaterialOriginalPdfViewer courseId={course} workspace={workspace} materialId={original?.materialId ?? ''}
+            {canView && !panel.freshPage && panel.evidence.some(row => row.ocr) && <CitationOcrWarning
+              text={panel.visualRead ? localize('视觉识别内容，请对照原页画面核对。', 'Check this visual transcription against the original page.') : copy.courseware.ocrCheckOriginal} />}
+            <MaterialOriginalPdfViewer visualRead={panel.visualRead} courseId={course} workspace={workspace} materialId={original?.materialId ?? ''}
               version={original?.currentVersion ?? ''} filename={original?.filename} images={panel.images}
               page={canView ? panel.page : null}>
               {panel.pageFailure ? (

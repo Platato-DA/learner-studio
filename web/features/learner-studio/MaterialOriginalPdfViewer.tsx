@@ -15,6 +15,7 @@ type OriginalProps = {
   filename?: string
   page: number | null
   images?: number
+  visualRead?: boolean
   children: ReactNode
 }
 
@@ -52,7 +53,7 @@ export function MaterialOriginalPdfViewer({
   return <PdfViewer key={url} url={url} {...props} />
 }
 
-function PdfViewer({ url, page, images = 0, children }: Pick<OriginalProps, 'page' | 'images' | 'children'> & { url: string }) {
+function PdfViewer({ url, page, images = 0, visualRead, children }: Pick<OriginalProps, 'page' | 'images' | 'visualRead' | 'children'> & { url: string }) {
   const { copy } = useSpaceCopy()
   const [visual, setVisual] = useState(true)
   const [zoom, setZoom] = useState(100)
@@ -96,9 +97,9 @@ function PdfViewer({ url, page, images = 0, children }: Pick<OriginalProps, 'pag
         release()
         setAttempt(attempt + 1)
       }} /> : <>
-      {images > 0 && <p className="text-xs leading-5 text-[var(--muted-foreground)]">
-        {copy('提取和提问只使用文字。本页的图片或图表请切回「原页画面」查看。',
-          'Extraction and questions use text only. Switch to Original view to see images or charts on this page.')}
+      {images > 0 && !visualRead && <p className="text-xs leading-5 text-[var(--muted-foreground)]">
+        {copy('本页的图片或图表可能未包含在文字中，请对照「原页画面」。',
+          'Extracted text may omit images or charts on this page. Compare it with Original view.')}
       </p>}
       {children}
     </>}

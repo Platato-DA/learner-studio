@@ -350,6 +350,7 @@ class AgentLoop:
         # the final answer, and the verdict that rides with the result.
         self._course_gate: CourseAnswerGate | None = None
         self._course_gate_ready = False
+        self._user_image_hashes: set[str] = set()
         self._course_emitted: set[str] = set()
         # The verdict settlement reached on the model's own text. The verdict
         # is what the result carries, so it must describe that text and not the
@@ -391,6 +392,9 @@ class AgentLoop:
                 kb_seed=seed_block,
                 include_tool_manifest=bool(self.tool_schemas),
             )
+            # The builder appends the current user input after history and snapshots.
+            if self._course_gate_for_turn() and has_image_parts(messages[-1:]):
+                self._user_image_hashes = set(image_content_hashes(messages[-1:]))
             if self.context.metadata.get("_course_is_goal") is True:
                 await self._apply_empty_goal_prompt(messages)
             try:
@@ -1741,9 +1745,12 @@ class AgentLoop:
                 )
                 # A declared vision capability is not evidence of delivered
                 # pixels when the provider actually falls back to text.
-                self.context.extension("source_visual_evidence")["image_hashes"] = (
-                    image_content_hashes(kwargs["messages"])
-                )
+                delivered = image_content_hashes(kwargs["messages"])
+                self.context.extension("source_visual_evidence")["image_hashes"] = delivered
+                if self._course_gate and self._user_image_hashes:
+                    self._course_gate.set_user_image_delivered(
+                        bool(self._user_image_hashes.intersection(delivered))
+                    )
                 # Retain an actual provider fallback for later rounds. The
                 # request-only image deduplication must never overwrite history.
                 if sent_had_images and not has_image_parts(kwargs["messages"]):

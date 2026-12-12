@@ -275,6 +275,46 @@ async def test_course_without_native_tools_still_checks_citations(
 
 
 @pytest.mark.asyncio
+@pytest.mark.parametrize("current", [True, False])
+async def test_only_current_course_attachment_can_supply_uncited_values(monkeypatch, current):
+    explanation = "The attached wave peaks at 0.25 seconds and falls to its minimum at 0.75."
+    answer = explanation + "\n\nA made-up claim [[pg_1_0_123456789abc]]."
+    client = _ScriptedChatClient([[_llm_chunk(content=answer, finish_reason="stop")]])
+    pipeline = AgenticChatPipeline(language="en")
+    pipeline.registry = _Registry()
+    monkeypatch.setattr(pipeline, "_compose_enabled_tools", lambda _: ["course_lookup"])
+    monkeypatch.setattr(pipeline, "_build_openai_client", lambda: client)
+    attachment = Attachment(
+        type="image", base64="/9j/2Q==", filename="page-1.jpg", mime_type="image/jpeg"
+    )
+    context = UnifiedContext(
+        user_message="Explain this plot",
+        metadata={"course_id": "course-1"},
+        attachments=[attachment] if current else [],
+    )
+    if not current:
+        context.runtime.model_history = [
+            {
+                "role": "user",
+                "content": [
+                    {"type": "image_url", "image_url": {"url": "data:image/jpeg;base64,/9j/2Q=="}}
+                ],
+            },
+            {"role": "assistant", "content": "Previous turn."},
+        ]
+    events = await _run(pipeline, context)
+    assert agent_loop_mod.has_image_parts(client.calls[0]["messages"])
+    result = pipeline.last_result
+    assert (explanation in result["response"]) is current
+    assert result["metadata"]["course_citations"]["unknown"] == ["pg_1_0_123456789abc"]
+    assert not any(
+        "made-up claim" in event.content
+        for event in events
+        if event.type == StreamEventType.CONTENT
+    )
+
+
+@pytest.mark.asyncio
 @pytest.mark.parametrize("evidence", ["available", "text_only", "missing", "inaccessible"])
 async def test_active_mastery_retrieves_verified_pixels_without_persisting_them(
     monkeypatch, tmp_path, evidence

@@ -36,7 +36,7 @@ beforeEach(() => {
   drafts.save.mockReset();
 });
 
-function Harness({ onSend = () => {} }: { onSend?: (content: string) => void }) {
+function Harness({ onSend = () => {}, onAddFiles = () => {} }: { onSend?: (content: string) => void; onAddFiles?: (files: File[]) => void }) {
   const composerRef = useRef<HTMLDivElement>(null);
   const capMenuRef = useRef<HTMLDivElement>(null);
   const capBtnRef = useRef<HTMLButtonElement>(null);
@@ -104,7 +104,7 @@ function Harness({ onSend = () => {} }: { onSend?: (content: string) => void }) 
       onDragOver={() => {}}
       onDrop={() => {}}
       onPaste={() => {}}
-      onAddFiles={() => {}}
+      onAddFiles={onAddFiles}
       onSelectCapability={() => {}}
       onCancelStreaming={() => {}}
     />
@@ -249,4 +249,19 @@ it("still saves the composer content on workspace switch after a successful rest
     text: "saved on switch",
     attachments: [],
   });
+});
+
+it("restores a page JPEG as a removable file without sending the draft", async () => {
+  const onAddFiles = vi.fn();
+  const onSend = vi.fn();
+  drafts.read.mockResolvedValue({
+    text: "Explain this plot",
+    attachments: [{ filename: "page-2.jpg", mimeType: "image/jpeg", base64: "/9j/2Q==" }],
+  });
+  await act(async () => { render(<Harness onAddFiles={onAddFiles} onSend={onSend} />); });
+  expect(onAddFiles).toHaveBeenCalledOnce();
+  const [file] = onAddFiles.mock.calls[0][0];
+  expect(file).toBeInstanceOf(File);
+  expect(file).toMatchObject({ name: "page-2.jpg", type: "image/jpeg", size: 4 });
+  expect(onSend).not.toHaveBeenCalled();
 });

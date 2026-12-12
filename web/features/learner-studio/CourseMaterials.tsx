@@ -15,6 +15,8 @@ import {
   getMaterialPage,
   listCourseMaterials,
   listMaterialPages,
+  materialPageAttachment,
+  readMaterialPageWithVision,
   precheckCourseMaterialFile,
   readPointEvidence,
   replaceCourseMaterial,
@@ -31,6 +33,7 @@ import {
 import { importMaterialBatch, materialDropHandlers } from '@/lib/course-material-batch'
 import { captureClientBoundary } from '@/lib/client-cache'
 import { ImportPrivacy } from './ImportPrivacy'
+import { CitationOcrWarning } from './CitationOcrWarning'
 import { MaterialOriginalPdfViewer } from './MaterialOriginalPdfViewer'
 import { RemovedCourseMaterials } from './RemovedCourseMaterials'
 import { VisionReadDialog, awaitingVision, needsVision } from './VisionReadDialog'
@@ -173,13 +176,6 @@ function citationOcrWarningText(
   return confidenceLabel ? `${text} · ${confidenceLabel}` : text
 }
 
-function CitationOcrWarning({ text, className = '' }: { text: string; className?: string }) {
-  return <p role="note" className={`flex items-start gap-2 rounded-lg border border-amber-500/30 bg-amber-500/5 px-2.5 py-2 text-xs leading-5 text-amber-900 dark:text-amber-200 ${className}`}>
-    <AlertTriangle className="mt-0.5 h-3.5 w-3.5 shrink-0" aria-hidden />
-    <span>{text}</span>
-  </p>
-}
-
 function PageJump({ page, total, copy, onOpen }: {
   page: number
   total: number
@@ -215,6 +211,17 @@ function PageJump({ page, total, copy, onOpen }: {
 
 type SpaceCopy = (zh: string, en: string) => string
 
+function pagePrompt(text: string, visualText: string | undefined, ux: SpaceCopy, full = false) {
+  if (!visualText) return full ? text : text.slice(0, 1000)
+  const label = ux('[本页画面识别]', '[Page image transcription]') + '\n'
+  const visual = label + visualText
+  if (!text) return full ? visual : visual.slice(0, 1000)
+  if (full) return text + '\n\n' + visual
+  // Keep both sources in the excerpt even on a text-heavy page.
+  const original = text.slice(0, 998 - Math.min(visual.length, 500))
+  return original + '\n\n' + visual.slice(0, 998 - original.length)
+}
+
 /**
  * Page-level study actions for a readable file that produced no knowledge
  * points. The first readable page is discovered from the server's page rows;
@@ -227,7 +234,7 @@ function MaterialPageActions({ courseId, material, workspace, copy, ux }: {
   copy: MaterialsCopy
   ux: SpaceCopy
 }) {
-  const [target, setTarget] = useState<{ page: number; text: string } | null>(null)
+  const [target, setTarget] = useState<{ page: number; text: string; visualText?: string } | null>(null)
   useEffect(() => {
     let current = true
     void listMaterialPages(courseId, material.id)
@@ -238,21 +245,24 @@ function MaterialPageActions({ courseId, material, workspace, copy, ux }: {
         const currentPage = await getMaterialPage(courseId, material.id, row.number)
         const { page } = currentPage
         if (currentPage.version !== material.version || page.number !== row.number ||
-          page.status === 'unavailable' || citationOcrNotice(page, false)?.kind === 'low-confidence' || !page.text.trim()) return null
-        return { page: row.number, text: page.text }
+          page.status === 'unavailable' || citationOcrNotice(page, false)?.kind === 'low-confidence' || !(page.text.trim() || page.visual_text)) return null
+        return { page: row.number, text: page.text, visualText: page.visual_text }
       })
       .then(result => { if (current && result) setTarget(result) })
       .catch(() => undefined)
     return () => { current = false }
-  }, [courseId, material.id, material.version])
+  }, [courseId, material.id, material.version, material.updated_at])
   if (!target) return null
   const reference = copy.pageRef(material.page_kind, target.page)
-  const truncated = target.text.length > 1000
-  const excerpt = truncated ? target.text.slice(0, 1000) : target.text
+  const excerpt = pagePrompt(target.text, target.visualText, ux)
+  const truncated = excerpt.length < pagePrompt(target.text, target.visualText, ux, true).length
+  const limitNotice = target.visualText
+    ? ux('\n\n（已截取1000字，含画面识别内容）', '\n\n(The 1000-character excerpt includes the visual transcription.)')
+    : ux('\n\n（已截取前1000字）', '\n\n(Only the first 1000 characters are included.)')
   const prompt = ux(
     `请用「${material.filename}」的${reference}解释这段原文：`,
     `Explain this passage from “${material.filename}”, ${reference}:`,
-  ) + '\n\n' + excerpt + (truncated ? ux('\n\n（已截取前1000字）', '\n\n(Only the first 1000 characters are included.)') : '')
+  ) + '\n\n' + excerpt + (truncated ? limitNotice : '')
   return <div className="mt-2 flex flex-wrap gap-2">
     <SourceConversationAction courseId={courseId} workspace={workspace}
       returnTo={`/courses/${encodeURIComponent(courseId)}?${new URLSearchParams({ material: material.id, version: material.version, page: String(target.page) })}#materials`}
@@ -267,6 +277,10 @@ interface PagePanel {
   version: string
   page: number
   text: string
+  visualText?: string
+  visualRead?: boolean
+  visionError?: string
+  reading?: boolean
   images?: number
   quote?: string
   title?: string
@@ -327,6 +341,7 @@ function CourseMaterialsView({
   const [uploading, setUploading] = useState(false)
   const [batchProgress, setBatchProgress] = useState({ imported: 0, total: 0 })
   const [batchProblems, setBatchProblems] = useState<{ file: File; message: string }[]>([])
+  const [confirmPage, setConfirmPage] = useState(false)
   const [visionTarget, setVisionTarget] = useState<CourseMaterial | null>(null)
   const [replacement, setReplacement] = useState<Replacement | null>(null)
   const [replacing, setReplacing] = useState(false)
@@ -712,7 +727,8 @@ function CourseMaterialsView({
       setPanel(current => {
         if (!current) return current
         if (payload.version !== material.version) return { ...current, stale: true, loading: false }
-        return { ...current, text: payload.page.text, images: payload.page.images, reason: payload.page.reason, loading: false }
+        const { text, visual_text, visual_read, images, reason } = payload.page
+        return { ...current, text, visualText: visual_text, visualRead: visual_read, images, reason, loading: false }
       })
     } catch {
       if (request === pageRequest.current) {
@@ -779,6 +795,8 @@ function CourseMaterialsView({
         page: reading.page,
         text: page?.page.text ?? '',
         images: page?.page.images,
+        visualText: page?.page.visual_text,
+        visualRead: page?.page.visual_read,
         loading: false,
         quote: reading.quote,
         title: point.title,
@@ -828,16 +846,53 @@ function CourseMaterialsView({
     }
   }
 
+  async function readPage(target: PagePanel) {
+    setConfirmPage(false)
+    const request = pageRequest.current
+    setPanel({ ...target, reading: true, visionError: undefined })
+    try {
+      const { material, page } = await readMaterialPageWithVision(courseId, target.materialId, target.page, target.version)
+      setMaterials(current => current.map(item => item.id === material.id && item.version === material.version ? material : item))
+      setPageRows(current => {
+        const entry = current[material.id]
+        if (entry?.version !== material.version || !entry.rows) return current
+        const rows = entry.rows.map(row => row.number === page.number
+          ? { ...row, status: page.status, reason: page.reason, characters: page.characters, visual_read: page.visual_read }
+          : row)
+        return { ...current, [material.id]: { version: material.version, rows } }
+      })
+      if (request === pageRequest.current) {
+        setPanel({ ...target, visualText: page.visual_text, visualRead: page.visual_read, reason: page.reason, reading: false, visionError: undefined })
+      }
+    } catch (error) {
+      if (request !== pageRequest.current) return
+      const code = error instanceof ApiError ? error.code : ''
+      const changed = error instanceof ApiError && error.status === 409 && code !== 'vision_read_in_progress'
+      setPanel({ ...target, reading: false, visionError: changed ? 'version_conflict' : code || 'vision_read_failed' })
+    }
+  }
+
+  const isPdf = panelMaterial?.filename.toLowerCase().endsWith('.pdf')
+  const pageErrors: Record<string, string> = {
+    vision_model_required: ux('请在模型设置中连接或切换到支持图片的视觉模型后重试。', 'Connect or switch to a vision-capable model in settings, then try again.'),
+    vision_read_failed: ux('画面识别失败，原有文字已保留。请稍后重试。', 'Could not read the page image. Your text is unchanged. Try again later.'),
+    vision_read_in_progress: ux('本页正在识别，请稍后重新打开查看。', 'This page is already being read. Reopen it shortly.'),
+    image_unreadable: ux('无法辨认本页画面，请检查原件或换用更清晰的文件。', 'This page was illegible. Check the original or try a clearer file.'),
+    version_conflict: ux('文件已更新，请刷新并查看当前原件后再确认。', 'The file changed. Refresh and check the current original before confirming again.'),
+  }
+  const pageReturnTo = panel ? `/courses/${encodeURIComponent(courseId)}?${new URLSearchParams({ material: panel.materialId, version: panel.version, page: String(panel.page) })}#materials` : undefined
   const scanPanel = panel?.reason === 'image_only'
   const panelPageRows = panel ? pageRows[panel.materialId] : undefined
   const panelRows = panel && panelPageRows?.version === panel.version ? panelPageRows.rows : undefined
   const panelRow = panel ? panelRows?.find(row => row.number === panel.page) ?? null : null
   const panelOcrNotice = panel?.quote ? citationOcrNotice(panelRow, panel.evidenceOcr === true) : null
   const panelOcrWarning = panelOcrNotice ? citationWarningText(panelOcrNotice) : null
-  const panelTextExceedsPromptLimit = Boolean(panel && panel.text.length > 1000)
-  const panelPromptText = panel
-    ? (includeFullPage ? panel.text : panel.text.slice(0, 1000))
-    : ''
+  const panelText = pagePrompt(panel?.text ?? '', panel?.visualText, ux, true)
+  const panelTextExceedsPromptLimit = panelText.length > 1000
+  const panelPromptText = includeFullPage ? panelText : pagePrompt(panel?.text ?? '', panel?.visualText, ux)
+  const excerptLabel = panel?.visualText
+    ? ux('只截取1000字', 'Use 1000 characters')
+    : ux('只截取前1000字', 'Use only the first 1000 characters')
 
   return <>
   <section hidden={!visible} {...(view !== 'points' && materialDropHandlers(files => { void onBatchUpload(files) }, fileBusy))} className="rounded-2xl border border-[var(--border)] bg-[var(--card)] p-4 sm:p-5">
@@ -1179,7 +1234,9 @@ function CourseMaterialsView({
       </div>}
     </ConfirmDialog>
 
-    <Modal isOpen={Boolean(panel)} title={copy.courseware.originalPage} width="xl" suspended={Boolean(practice) || Boolean(replacement)} onClose={() => {
+    {confirmPage && panel && panelMaterial && <VisionReadDialog filename={panelMaterial.filename} page={panel.page}
+      onCancel={() => setConfirmPage(false)} onConfirm={() => void readPage(panel)} />}
+    <Modal isOpen={Boolean(panel)} title={copy.courseware.originalPage} width="xl" suspended={confirmPage || Boolean(practice) || Boolean(replacement)} onClose={() => {
       pageRequest.current++
       setPanel(null)
       setIncludeFullPage(false)
@@ -1202,7 +1259,7 @@ function CourseMaterialsView({
             {displayedMaterial?.filename} · {panelMaterial
               ? copy.courseware.pagePosition(copy.courseware.pageRef(panelMaterial.page_kind, panel.page), panelMaterial.page_count)
               : copy.courseware.pageRef('page', panel.page)}
-            {panel.loading ? ` · ${copy.courseware.loading}` : !panel.text && !panel.stale && !panel.failed
+            {panel.loading ? ` · ${copy.courseware.loading}` : !panelText && !panel.stale && !panel.failed
               ? ` · ${copy.courseware.pageState.unavailable}` : null}
           </p>
         </div>
@@ -1223,9 +1280,19 @@ function CourseMaterialsView({
           <a className={secondaryClass} href={courseMaterialOriginalUrl(courseId, panel.materialId, panel.version, workspace, panel.page)}>
             {ux('下载原件', 'Download original')}
           </a>
-          {panel.text && <>
-          <SourceConversationAction courseId={courseId} workspace={workspace}
-            returnTo={`/courses/${encodeURIComponent(courseId)}?${new URLSearchParams({ material: panel.materialId, version: panel.version, page: String(panel.page) })}#materials`}
+          {isPdf && <>
+            <button type="button" className={secondaryClass} disabled={panel.reading || panel.visionError === 'version_conflict'}
+              aria-busy={panel.reading} onClick={() => setConfirmPage(true)}>
+              {panel.reading ? ux('正在识别画面…', 'Reading image…') : panel.visualRead
+                ? ux('重新识别画面', 'Read image again') : ux('识别本页画面', 'Read page image')}
+            </button>
+            <SourceConversationAction courseId={courseId} workspace={workspace} returnTo={pageReturnTo}
+              label={ux('带画面提问', 'Ask with image')}
+              prompt={ux(`请解释所附第 ${panel.page} 页画面中的内容。`, `Explain the attached image of page ${panel.page}.`)}
+              pageImage={() => materialPageAttachment(courseId, panel.materialId, panel.page, panel.version)} />
+          </>}
+          {panelText && <>
+          <SourceConversationAction courseId={courseId} workspace={workspace} returnTo={pageReturnTo}
             label={ux('就这页提问', 'Ask about this page')}
             prompt={ux(`请用「${panelMaterial?.filename}」的${copy.courseware.pageRef(panelMaterial?.page_kind ?? 'page', panel.page)}解释这段原文：`, `Explain this excerpt from “${panelMaterial?.filename}”, ${copy.courseware.pageRef(panelMaterial?.page_kind ?? 'page', panel.page)}:`) + '\n\n' + panelPromptText} />
           <StudyFromSource courseId={courseId} materialId={panel.materialId} version={panel.version} workspace={workspace} page={panel.page} />
@@ -1233,20 +1300,30 @@ function CourseMaterialsView({
             .slice(0, 1).map(({ point, material }) => <button key={point.id} type="button" className={secondaryClass}
               onClick={() => setPractice({ point, materialId: material.id })}>{ux('练一道', 'Practise one question')}</button>)}
           </>}
+          {isPdf && <p className="basis-full text-xs text-[var(--muted-foreground)]">
+            {ux('带画面提问会将本页图片附到草稿，点击发送后才会发给模型。', 'Ask with image attaches this page to your draft. It goes to the model only when you send.')}
+          </p>}
+          {panel.visionError && <div role="alert" className="basis-full text-sm text-[var(--destructive)]">
+            {pageErrors[panel.visionError] ?? pageErrors.vision_read_failed}
+            {panel.visionError === 'vision_model_required' && <a className="ml-2 underline" href={scopedUrl('/settings/multimodal', workspace)}>
+              {ux('模型设置', 'Model settings')}
+            </a>}
+          </div>}
           {panelTextExceedsPromptLimit && <div className="flex basis-full flex-wrap items-center gap-2 text-xs text-[var(--muted-foreground)]">
             <span role="status">{includeFullPage
               ? ux('提问将使用整页原文。', 'The question will use the full page.')
+              : panel.visualText ? ux('已截取1000字，含画面识别内容。', 'The 1000-character excerpt includes the visual transcription.')
               : ux('已截取前1000字。', 'Only the first 1000 characters will be used.')}</span>
             <button type="button" className={secondaryClass} aria-pressed={includeFullPage}
               onClick={() => setIncludeFullPage(current => !current)}>
-              {includeFullPage ? ux('只截取前1000字', 'Use only the first 1000 characters') : ux('使用整页原文', 'Use the full page')}
+              {includeFullPage ? excerptLabel : ux('使用整页原文', 'Use the full page')}
             </button>
           </div>}
         </div>}
         <div className="min-h-0 flex-1 overflow-y-auto rounded-xl bg-[var(--muted)]/30 p-3">
           <MaterialOriginalPdfViewer courseId={courseId} materialId={panel.materialId} version={panel.version}
             filename={panel.stale ? undefined : panelMaterial?.filename} workspace={workspace}
-            page={panel.loading || panel.failed ? null : panel.page} images={panel.images}>
+            page={panel.loading || panel.failed ? null : panel.page} images={panel.images} visualRead={panel.visualRead}>
             {panel.loading
               ? <p className="text-sm text-[var(--muted-foreground)]">{copy.courseware.loading}</p>
               : panel.failed ? <div role="alert" className="space-y-2 text-sm">
@@ -1255,7 +1332,14 @@ function CourseMaterialsView({
                   pagePosition.current?.focus({ preventScroll: true })
                   void openPage(panelMaterial, panel.page)
                 }}>{copy.courseware.loadRetry}</button>}
-              </div> : !panel.stale && <p className="whitespace-pre-wrap break-words text-sm leading-7">{panel.text || (scanPanel ? '' : reasonText(copy.courseware, panel.reason || 'empty_page'))}</p>}
+              </div> : panel.stale ? null : panel.visualText ? <div className="space-y-2 text-sm leading-7">
+                {panel.text && <>
+                  <h4 className="font-medium">{ux('原文文字', 'Original text')}</h4>
+                  <p className="whitespace-pre-wrap break-words">{panel.text}</p>
+                </>}
+                <CitationOcrWarning text={ux('视觉识别内容（由视觉模型读取，请对照原页画面核对）', 'Visual transcription (read by a vision model, check against the original page)')} />
+                <p className="whitespace-pre-wrap break-words">{panel.visualText}</p>
+              </div> : <p className="whitespace-pre-wrap break-words text-sm leading-7">{panel.text || (scanPanel ? '' : reasonText(copy.courseware, panel.reason || 'empty_page'))}</p>}
           </MaterialOriginalPdfViewer>
         </div>
       </div>}

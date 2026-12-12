@@ -64,11 +64,16 @@ export async function saveWorkspaceDraft(
             const priorText = prior?.text ?? ''
             const hasPrompt = options.append && priorText.replace(/\r\n?/g, '\n')
               .includes(draft.text.replace(/\r\n?/g, '\n'))
-            if (prior && hasPrompt && !draft.attachments.length) return
+            // A repeat hand-off of the same page is idempotent. Different documents
+            // can both have a page-1.jpg, so never discard a different image.
+            const additions = draft.attachments.filter(file => !file.base64 || !prior?.attachments.some(
+              existing => existing.filename === file.filename && existing.base64 === file.base64,
+            ))
+            if (prior && hasPrompt && !additions.length) return
             store.put(
               {
                 text: hasPrompt ? priorText : [priorText, draft.text].filter(Boolean).join('\n\n'),
-                attachments: [...(prior?.attachments ?? []), ...draft.attachments],
+                attachments: [...(prior?.attachments ?? []), ...additions],
               },
               draftKey
             )

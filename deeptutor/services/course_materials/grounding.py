@@ -56,7 +56,7 @@ CITATION_PATTERN = re.compile(r"\[\[(?=kp:|kp_|span_|pg_)(?:kp:)?([A-Za-z0-9_\-]
 #: it — a pair two materials share stays unknown, exactly like a fabricated id.
 _PAGE_START_SHORTHAND = re.compile(r"\d{1,8}_\d{1,8}")
 _SPAN_ID_SHAPE = re.compile(r"span_cm_[a-z0-9]{1,32}_(\d{1,8})_(\d{1,8})_\d{1,8}_[0-9a-f]{12,64}")
-_PG_ID_SHAPE = re.compile(r"pg_(\d{1,3})_(\d{1,4})_[0-9a-f]{12}")
+_PG_ID_SHAPE = re.compile(r"pg_(\d{1,3})_(\d{1,5})_[0-9a-f]{12}")
 _SOURCE_LOCATOR = re.compile(
     r"\[\[\s*(?:kp\s*:|kp_|span_|pg_)|\[p\.\s*\d|#dt-(?:locator|material)-"
     r"|/courses/[^/\s]+/(?:materials|points)/|\b(?:page\s+|slide\s+|p\.\s*)\d|第\s*\d+\s*[页頁]",
@@ -504,12 +504,18 @@ class GroundedAnswer:
     @property
     def ok(self) -> bool:
         """Whether every claim in the answer is backed by a passage of this turn."""
-        if self.unknown or self.stale or self.paragraphs_without_citation:
+        if self.unknown or self.stale or self.paragraphs_without_citation or self.uses_user_image:
             return False
         return not any(check.kind == "unsupported" for check in self.checks)
 
     @property
+    def uses_user_image(self) -> bool:
+        return any(check.reason == "user_image" for check in self.checks)
+
+    @property
     def content_metadata(self) -> dict[str, object]:
+        if self.uses_user_image:
+            return {"course_grounding": "user_image", "answer_segments": self.answer_segments}
         interpreted = any(check.kind == "interpretation" for check in self.checks)
         return {
             "course_grounding": "source_anchored" if interpreted else "verified",
@@ -1574,6 +1580,7 @@ def review_answer(
     question: str = "",
     current_versions: dict[str, str] | None = None,
     verify_passage: Callable[[Passage], bool] | None = None,
+    user_image: bool = False,
 ) -> GroundedAnswer:
     """Split a course answer into what may be shown and what may not.
 
@@ -1641,6 +1648,9 @@ def review_answer(
             if citations_in_block:
                 tail = block[citations_in_block[-1].end() :]
             if tail.strip() not in _CITATION_ENDINGS and _strip_attachments_and_punct(tail):
+                if user_image:
+                    checks.append(ParagraphCheck("interpretation", text, (), "user_image"))
+                    continue
                 checks.append(ParagraphCheck("unsupported", text, tuple(ids), "uncited_claim"))
                 if "uncited_claim" not in gaps:
                     gaps.append("uncited_claim")
@@ -1650,6 +1660,10 @@ def review_answer(
                 (passages[point_id].quote for point_id in ids),
                 pages={passages[point_id].page for point_id in ids},
             ):
+                if user_image:
+                    # The image can supply values, but the cited text cannot vouch for them.
+                    checks.append(ParagraphCheck("interpretation", text, (), "user_image"))
+                    continue
                 checks.append(ParagraphCheck("unsupported", text, tuple(ids), "numeric_mismatch"))
                 if "numeric_mismatch" not in gaps:
                     gaps.append("numeric_mismatch")
@@ -1696,6 +1710,9 @@ def review_answer(
                 )
             continue
 
+        if user_image:
+            checks.append(ParagraphCheck("interpretation", block, (), "user_image"))
+            continue
         supplement = _supplement_body(block)
         if supplement is not None:
             checks.append(ParagraphCheck("supplementary", supplement, (), "supplementary"))
@@ -1742,7 +1759,7 @@ def review_answer(
         elif check.kind == "connector":
             visible.add(index)
     body = [check.text for index, check in enumerate(checks) if index in visible]
-    if not rows:
+    if not rows and not user_image:
         # Nothing the turn read backs any of this, so none of it is course
         # teaching: connectors included, since there is no cited answer for
         # them to connect.

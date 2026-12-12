@@ -111,3 +111,20 @@ it('keeps each page prompt once through concurrent clicks, edits and revisits, p
     ]]],
   })
 })
+
+it('appends a JPEG only once and preserves other draft files even with a matching filename', async () => {
+  installDraftStore()
+  history.replaceState(null, '', '/courses/course?dt_workspace=study')
+  const slot = studioDraftSlot(courseScope('course'))
+  const image = { filename: 'page-2.jpg', mimeType: 'image/jpeg', base64: '/9j/2Q==' }
+  const prior = { ...image, base64: 'YWJj' }
+  await saveWorkspaceDraft({ text: '原问题', attachments: [prior] }, 'study', slot)
+  const view = render(<SourceConversationAction workspace="study" courseId="course" label="带画面提问"
+    prompt="讲解正弦曲线" pageImage={async () => image} />)
+  for (let index = 0; index < 2; index++) {
+    await act(async () => { fireEvent.click(view.getByRole('button', { name: '带画面提问' })) })
+  }
+  expect(await readWorkspaceDraft('study', slot)).toEqual({
+    text: '原问题\n\n讲解正弦曲线', attachments: [prior, image],
+  })
+})

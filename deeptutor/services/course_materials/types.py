@@ -27,6 +27,7 @@ PAGE_STATUSES: tuple[str, ...] = (PAGE_AVAILABLE, PAGE_PARTIAL, PAGE_UNAVAILABLE
 #: Why a page is partial or unavailable. The code is stable; the sentence shown
 #: to a student is built from it in the API layer so both languages can render
 #: the same fact.
+REASON_VISUAL = "visual_read"
 REASON_TEXT_LAYER = "text_layer"
 REASON_SPARSE_TEXT = "sparse_text"
 REASON_NO_POINTS = "no_points"
@@ -41,6 +42,7 @@ REASON_FORMULA_TEXT_INCOMPLETE = "formula_text_incomplete"
 
 PAGE_REASONS: tuple[str, ...] = (
     REASON_TEXT_LAYER,
+    REASON_VISUAL,
     REASON_SPARSE_TEXT,
     REASON_NO_POINTS,
     REASON_IMAGE_ONLY,
@@ -394,6 +396,15 @@ class PageRecord:
     #: measurement was taken (text layer, or OCR never ran on this machine).
     ocr_confidence: float = -1.0
 
+    visual_text: str = ""
+    visual_read: bool = False
+
+    def effective_text(self) -> str:
+        """Keep all original quote offsets stable across visual reads."""
+        if self.text and self.visual_text:
+            return f"{self.text}\n\n{self.visual_text}"
+        return self.text or self.visual_text
+
     def summary(self) -> dict[str, object]:
         """Page row without the text: what the page strip needs to render."""
         row = {
@@ -403,13 +414,14 @@ class PageRecord:
             "characters": self.characters,
             "ocr": self.ocr,
             "images": self.images,
+            "visual_read": self.visual_read,
         }
         if self.ocr_confidence >= 0.0:
             row["ocr_confidence"] = round(min(1.0, self.ocr_confidence), 3)
         return row
 
     def to_dict(self) -> dict[str, object]:
-        return {**self.summary(), "text": self.text}
+        return {**self.summary(), "text": self.text, "visual_text": self.visual_text}
 
     @classmethod
     def from_dict(cls, raw: object) -> "PageRecord | None":
@@ -435,6 +447,8 @@ class PageRecord:
             images=max(0, _as_int(raw.get("images"))),
             text=text,
             ocr_confidence=ocr_confidence,
+            visual_text=str(raw.get("visual_text") or "")[:MAX_CHARS_PER_PAGE],
+            visual_read=_as_bool(raw.get("visual_read")),
         )
 
 
