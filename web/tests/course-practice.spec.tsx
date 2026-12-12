@@ -4,6 +4,7 @@ import { beforeEach, expect, it, vi } from "vitest";
 
 import { CoursePractice } from "@/features/learner-studio/CoursePractice";
 import type { PracticeAttemptResult, PracticeSet } from "@/lib/course-practice-api";
+import { mockMaterialPdf } from "./setup/material-pdf";
 
 const fixture = vi.hoisted(() => ({
   getPracticeSet: vi.fn(),
@@ -112,6 +113,7 @@ beforeEach(() => {
 
 it("returns from the result source and assigns a new receipt only to an explicit redo", async () => {
   const user = userEvent.setup();
+  mockMaterialPdf();
   fixture.getPracticeSet.mockResolvedValue(practiceSet({
     title: "Example average",
     items: [{ ...practiceSet().items[0], kind: "numeric", grading: "numeric" }],
@@ -134,7 +136,10 @@ it("returns from the result source and assigns a new receipt only to an explicit
   await user.click(screen.getByRole("button", { name: "Submit answer" }));
   const source = await screen.findByRole("button", { name: "View source" });
   await user.click(source);
-  expect(await within(screen.getByRole("dialog", { name: "Original page" })).findByText("The original values produce 16.0.")).toBeVisible();
+  const original = within(screen.getByRole("dialog", { name: "Original page" }));
+  expect(await original.findByRole("img", { name: "Original PDF page 3" })).toBeVisible();
+  await user.click(original.getByRole("button", { name: "Extracted text" }));
+  expect(await original.findByText("The original values produce 16.0.")).toBeVisible();
   await user.keyboard("{Escape}");
   await waitFor(() => expect(source).toHaveFocus());
   expect(screen.getByText("Not this one.")).toBeVisible();

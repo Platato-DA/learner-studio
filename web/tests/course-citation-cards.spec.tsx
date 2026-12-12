@@ -7,6 +7,7 @@ import {
 } from '@/features/chat/messages/CourseCitationCards'
 import { courseCitationInstanceKey } from '@/lib/course-citations'
 import { citationQuoteContext } from '@/features/learner-studio/CourseCitationDialog'
+import { mockMaterialPdf } from './setup/material-pdf'
 
 const api = vi.hoisted(() => ({ readPointEvidence: vi.fn(), getMaterialPage: vi.fn() }))
 
@@ -77,7 +78,10 @@ const page = (changes: Record<string, unknown> = {}) => ({
   },
 })
 
+let pdf: ReturnType<typeof mockMaterialPdf>
+
 beforeEach(() => {
+  pdf = mockMaterialPdf()
   api.readPointEvidence.mockReset()
   api.getMaterialPage.mockReset()
   api.readPointEvidence.mockResolvedValue(reading())
@@ -116,6 +120,7 @@ describe('CourseCitationCards', () => {
     expect(await within(dialog).findByRole('alert')).toHaveTextContent('The page read timed out.')
     expect(within(dialog).getByText(reading().quote)).toBeVisible()
     await user.click(within(dialog).getByRole('button', { name: 'Try again' }))
+    await user.click(await within(dialog).findByRole('button', { name: 'Extracted text' }))
     expect(await within(dialog).findByText(page().page.text)).toBeVisible()
     expect(within(dialog).getByText(reading().quote)).toBeVisible()
     expect(api.readPointEvidence).toHaveBeenCalledTimes(1)
@@ -141,6 +146,7 @@ describe('CourseCitationCards', () => {
     const second = screen.getByRole('button', { name: /Sampling error/ })
     await user.click(second)
     const dialog = screen.getByRole('dialog', { name: 'Original page' })
+    await user.click(await within(dialog).findByRole('button', { name: 'Extracted text' }))
     expect(await within(dialog).findByText('Second page text.')).toBeVisible()
     await act(async () => { finishFirst(page({ text: 'Late first page text.' })) })
     expect(within(dialog).getByText('Second page text.')).toBeVisible()
@@ -256,6 +262,7 @@ describe('CourseCitationCards', () => {
     expect(
       within(dialog).getByText('A 95% interval covers the true value in 95% of samples.')
     ).toBeInTheDocument()
+    await user.click(within(dialog).getByRole('button', { name: 'Extracted text' }))
     expect(
       within(dialog).getByText('Sampling distribution of the mean, and why the interval widens.')
     ).toBeInTheDocument()
@@ -290,6 +297,7 @@ describe('CourseCitationCards', () => {
     expect(
       within(dialog).queryByText('A quote lifted from an older version of the file.')
     ).not.toBeInTheDocument()
+    expect(pdf.fetch).not.toHaveBeenCalled()
     expect(api.getMaterialPage).not.toHaveBeenCalled()
     expect(within(dialog).queryByRole('link', { name: 'Download original file' })).not.toBeInTheDocument()
     expect(
@@ -305,6 +313,7 @@ describe('CourseCitationCards', () => {
     expect(api.getMaterialPage).toHaveBeenCalledWith('statistics', 'cm_1', 12)
     expect(await within(dialog).findByText('Current version v2')).toBeInTheDocument()
     expect(within(dialog).getByRole('link', { name: 'Download original file' })).toHaveAttribute('href', expect.stringContaining('version=v2'))
+    await user.click(within(dialog).getByRole('button', { name: 'Extracted text' }))
     expect(
       within(dialog).getByText('Sampling distribution of the mean, and why the interval widens.')
     ).toBeInTheDocument()
@@ -439,12 +448,16 @@ describe('CourseCitationCards', () => {
     const quote = reading().quote
     const prefix = 'p'.repeat(100)
     const suffix = 's'.repeat(100)
-    api.getMaterialPage.mockResolvedValue(page({ text: `${prefix}${quote}${suffix}` }))
+    api.getMaterialPage.mockResolvedValue(page({ text: `${prefix}${quote}${suffix}`, images: 1 }))
     render(<CourseCitationCards courseId='statistics' events={events([source('kp_1')])} />)
 
     await user.click(screen.getByRole('button', { name: /Confidence intervals/ }))
     const dialog = await screen.findByRole('dialog')
+    expect(await within(dialog).findByRole('img', { name: 'Original PDF page 12' })).toBeVisible()
+    expect(dialog.querySelector('blockquote')).toHaveTextContent(quote)
+    await user.click(within(dialog).getByRole('button', { name: 'Extracted text' }))
     const context = within(dialog).getByTestId('citation-context')
+    expect(within(dialog).getByText(/images or charts on this page/)).toBeVisible()
     expect(context.querySelector('mark')).toHaveTextContent(quote)
     expect(context.textContent).toBe(`…${'p'.repeat(80)}${quote}${'s'.repeat(80)}…`)
     const download = within(dialog).getByRole('link', { name: 'Download original file' })
@@ -468,11 +481,14 @@ describe('CourseCitationCards', () => {
     await user.click(screen.getByRole('button', { name: /Confidence intervals/ }))
     const dialog = await screen.findByRole('dialog')
     expect(await within(dialog).findByText('1 / 2')).toBeInTheDocument()
+    expect(await within(dialog).findByRole('img', { name: 'Original PDF page 12' })).toBeVisible()
     await user.click(within(dialog).getByRole('button', { name: 'Next citation' }))
 
     expect(await within(dialog).findByText('2 / 2')).toBeInTheDocument()
     expect(api.readPointEvidence).toHaveBeenLastCalledWith('statistics', 'kp_2', { version: 'v1' })
     expect((await within(dialog).findAllByText('Second exact quote.')).length).toBeGreaterThan(0)
+    expect(await within(dialog).findByRole('img', { name: 'Original PDF page 3' })).toBeVisible()
+    expect(pdf.fetch).toHaveBeenCalledTimes(1)
     expect(within(dialog).getByRole('button', { name: 'Next citation' })).toBeDisabled()
     await user.click(within(dialog).getByRole('button', { name: 'Previous citation' }))
     expect(await within(dialog).findByText('1 / 2')).toBeInTheDocument()

@@ -11,6 +11,7 @@ import {
 } from '@/lib/course-materials-api'
 import { useStudioCopy, type StudioCopy } from './copy'
 import { useSpaceCopy } from './space-copy'
+import { MaterialOriginalPdfViewer } from './MaterialOriginalPdfViewer'
 import { secondaryClass } from './shared'
 
 type OpenCitation = {
@@ -29,6 +30,7 @@ type OpenCitation = {
   page: number | null
   evidence: MaterialEvidence[]
   pageText: string
+  images?: number
   pageReason: string
   pageFailure: string
   loading: boolean
@@ -55,6 +57,7 @@ async function readCitationPage(course: string, panel: OpenCitation, copy: Cours
       ...result,
       currentVersion: payload.version,
       pageText: payload.page.text,
+      images: payload.page.images,
       pageReason: payload.page.status === 'available' ? '' : payload.page.reason,
     }
   } catch (error) {
@@ -258,6 +261,9 @@ export function CourseCitationDialog({ course, citation, citations, exactLocatio
 
   const actionClass = 'inline-flex min-h-8 items-center gap-1.5 rounded-lg border border-[var(--border)] px-2.5 text-xs hover:bg-[var(--muted)]'
   const context = panel ? citationQuoteContext(panel.pageText, panel.quote, panel.evidence, panel.page) : null
+  const original = panel?.loading ? loaded : panel
+  const canView = panel && !panel.loading && !panel.pageFailure &&
+    (panel.freshPage || (!panel.stale && !panel.notice))
   const navigateGroup = (next: CourseCitation) => {
     panelBody.current?.focus({ preventScroll: true })
     onNavigate?.(next)
@@ -295,37 +301,41 @@ export function CourseCitationDialog({ course, citation, citations, exactLocatio
             {panel.loading && <p role='status' className='text-sm text-[var(--muted-foreground)]'>
               {copy.courseware.loading}
             </p>}
-            {panel.pageFailure ? (
-              <div className='space-y-2 rounded-xl border border-[var(--border)] px-3 py-2'>
-                <p role='alert' className='text-sm leading-6 text-[var(--muted-foreground)]'>{panel.pageFailure}</p>
-                {panel.materialId && panel.page && <button type='button' className={actionClass}
-                  disabled={panel.loading} onClick={() => void reloadPage(panel.freshPage)}>{copy.courseware.loadRetry}</button>}
-              </div>
-            ) : panel.loading ? null : panel.freshPage || !panel.stale ? (
-              <div className='rounded-xl bg-[var(--muted)]/30 p-3'>
-                {panel.freshPage && panel.currentVersion ? (
-                  <p className='mb-2 text-[11px] font-medium uppercase tracking-wide text-[var(--muted-foreground)]'>
-                    {copy.courseware.currentVersion(panel.currentVersion)}
+            {canView && panel.freshPage && panel.currentVersion && (
+              <p className='text-[11px] font-medium uppercase tracking-wide text-[var(--muted-foreground)]'>
+                {copy.courseware.currentVersion(panel.currentVersion)}
+              </p>
+            )}
+            <MaterialOriginalPdfViewer courseId={course} workspace={workspace} materialId={original?.materialId ?? ''}
+              version={original?.currentVersion ?? ''} filename={original?.filename} images={panel.images}
+              page={canView ? panel.page : null}>
+              {panel.pageFailure ? (
+                <div className='space-y-2 rounded-xl border border-[var(--border)] px-3 py-2'>
+                  <p role='alert' className='text-sm leading-6 text-[var(--muted-foreground)]'>{panel.pageFailure}</p>
+                  {panel.materialId && panel.page && <button type='button' className={actionClass}
+                    disabled={panel.loading} onClick={() => void reloadPage(panel.freshPage)}>{copy.courseware.loadRetry}</button>}
+                </div>
+              ) : panel.loading ? null : panel.freshPage || !panel.stale ? (
+                <div className='rounded-xl bg-[var(--muted)]/30 p-3'>
+                  <p className='whitespace-pre-wrap break-words text-sm leading-7' data-testid='citation-context'>
+                    {panel.pageText && context ? <>
+                      {context.before}
+                      {context.hit ? <mark className='rounded bg-amber-300/60 px-0.5 text-inherit'>{context.hit}</mark> : null}
+                      {context.after}
+                    </> : pageReasonText(copy.courseware, panel.pageReason || 'empty_page')}
                   </p>
-                ) : null}
-                <p className='whitespace-pre-wrap break-words text-sm leading-7' data-testid='citation-context'>
-                  {panel.pageText && context ? <>
-                    {context.before}
-                    {context.hit ? <mark className='rounded bg-amber-300/60 px-0.5 text-inherit'>{context.hit}</mark> : null}
-                    {context.after}
-                  </> : pageReasonText(copy.courseware, panel.pageReason || 'empty_page')}
-                </p>
-              </div>
-            ) : panel.materialId && panel.page ? (
-              <button
-                type='button'
-                onClick={() => void reloadPage(true)}
-                className='inline-flex min-h-9 items-center gap-1.5 self-start rounded-full border border-[var(--border)] bg-[var(--card)] px-3 py-1.5 text-[12px] leading-5 text-[var(--foreground)] transition-colors hover:border-[var(--ring)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--ring)]'
-              >
-                <FileText className='h-3.5 w-3.5 shrink-0' aria-hidden />
-                {copy.courseware.viewCurrent(panel.currentVersion)}
-              </button>
-            ) : null}
+                </div>
+              ) : panel.materialId && panel.page ? (
+                <button
+                  type='button'
+                  onClick={() => void reloadPage(true)}
+                  className='inline-flex min-h-9 items-center gap-1.5 self-start rounded-full border border-[var(--border)] bg-[var(--card)] px-3 py-1.5 text-[12px] leading-5 text-[var(--foreground)] transition-colors hover:border-[var(--ring)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--ring)]'
+                >
+                  <FileText className='h-3.5 w-3.5 shrink-0' aria-hidden />
+                  {copy.courseware.viewCurrent(panel.currentVersion)}
+                </button>
+              ) : null}
+            </MaterialOriginalPdfViewer>
             {onPractise && !panel.loading && !panel.stale && !panel.pageFailure && !panel.notice && (
               <button type="button" className={secondaryClass} onClick={event => {
                 onPractise(panel.citation, event.currentTarget)

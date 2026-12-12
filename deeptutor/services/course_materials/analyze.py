@@ -780,6 +780,7 @@ def derive_knowledge_points(
     pages: Sequence[PageRecord],
     *,
     page_kind: str = "page",
+    previous_points: Sequence[KnowledgePoint] = (),
 ) -> list[KnowledgePoint]:
     """Derive candidate points from headings, falling back to leading sentences.
 
@@ -902,6 +903,23 @@ def derive_knowledge_points(
             if len(chapter_points) >= MAX_POINTS_PER_CHAPTER:
                 break
         points.extend(chapter_points)
+    if previous_points:
+        # A cleaned PDF heading changes the chapter-derived ID and quote offsets.
+        # Keep references to the same passage, using only newly extracted evidence.
+        previous_ids = {
+            (old.page, old.title, old.evidence[0].quote_hash): old.id
+            for old in previous_points
+            if old.evidence
+        }
+        reserved = set(previous_ids.values())
+        for point in points:
+            digest = point.evidence[0].quote_hash
+            previous_id = previous_ids.get((point.page, point.title, digest))
+            if previous_id:
+                point.id = previous_id
+            elif point.id in reserved:
+                # A matching title alone must not inherit another passage's confirmation.
+                point.id = stable_id("kp", point.id, str(point.page), digest)
     return points
 
 
@@ -1098,6 +1116,7 @@ def build_analysis(
     extraction: ExtractionResult,
     units: Sequence[dict[str, object]],
     page_kind: str | None = None,
+    previous_points: Sequence[KnowledgePoint] = (),
 ) -> tuple[list[PageRecord], list[Chapter], list[KnowledgePoint], list[SyllabusUnitView], str]:
     pages = classify_pages(extraction)
     chapters = build_chapters(pages, extraction.headings, extraction.toc)
@@ -1106,6 +1125,7 @@ def build_analysis(
         chapters,
         pages,
         page_kind=page_kind or extraction.page_kind,
+        previous_points=previous_points,
     )
     views = align_syllabus(points, units)
     version = alignment_version(units, material_version)

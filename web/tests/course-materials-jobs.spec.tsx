@@ -172,6 +172,7 @@ describe('CourseMaterials page rows and alignment', () => {
     const trigger = pages.getByRole('button', { name: 'Page 1 of 400' })
     await user.click(trigger)
     const reader = within(screen.getByRole('dialog', { name: 'Original page' }))
+    await user.click(await reader.findByRole('button', { name: 'Extracted text' }))
     expect(await reader.findByText('Original text 1')).toBeVisible()
     const input = reader.getByRole('textbox', { name: 'Page number' })
     async function enter(value: string) {

@@ -14,9 +14,12 @@ timed out" rather than a request that never returns.
 from __future__ import annotations
 
 import codecs
+from collections import Counter, defaultdict
 from collections.abc import Callable, Iterable, Iterator
 from dataclasses import dataclass, field
+from itertools import chain, groupby
 import logging
+import math
 import os
 from pathlib import Path
 import re
@@ -162,7 +165,7 @@ def _import_fitz():
 
 def _pdf_signature(fitz) -> str:
     version = str(getattr(fitz, "VersionBind", "") or getattr(fitz, "__version__", "") or "x")
-    return f"pymupdf-{version}|page-text-v1"
+    return f"pymupdf-{version}|page-text-v2"
 
 
 def _median(values: list[float]) -> float:
@@ -308,53 +311,148 @@ def _looks_like_heading(text: str) -> bool:
     return bool(_NUMBERED_HEADING.match(text)) or len(text.split()) <= 12
 
 
-def _body_size(doc, sample_pages: int = 30) -> float:
-    sizes: list[float] = []
-    for index in range(min(doc.page_count, sample_pages)):
-        try:
-            data = doc[index].get_text("dict")
-        except Exception:
+@dataclass(slots=True)
+class _PdfLine:
+    text: str
+    block: int
+    size: float
+    angle: float | None = None
+    light: bool = False
+    band: int | None = None
+    margin: tuple[str, str] | None = None
+
+
+def _pdf_lines(data: dict) -> list[_PdfLine]:
+    """Retain only bounded text and the layout features used by the filters."""
+    lines: list[_PdfLine] = []
+    remaining = MAX_CHARS_PER_PAGE
+    height = data["height"]
+    for index, block in enumerate(data["blocks"]):
+        if block["type"] != 0:
             continue
-        for block in data.get("blocks", []):
-            if block.get("type") != 0:
+        for row in block["lines"]:
+            spans = [span for span in row["spans"] if span["text"].strip()]
+            text = normalise_text("".join(span["text"] for span in row["spans"]))[:remaining]
+            if not text:
                 continue
-            for line in block.get("lines", []):
-                for span in line.get("spans", []):
-                    text = str(span.get("text") or "").strip()
-                    if text:
-                        sizes.extend([float(span.get("size") or 0.0)] * min(len(text), 40))
+            line = _PdfLine(text, index, max(span["size"] for span in spans))
+            dx, dy = row["dir"]
+            if abs(dy) <= 0.05:
+                _, top, _, bottom = row["bbox"]
+                if 2 <= len(text) <= 48:
+                    line.band = int(3 * (top + bottom) / (2 * height))
+                header = 0 <= top and bottom <= height * 0.1
+                footer = top >= height * 0.9 and bottom <= height
+                if header or footer:
+                    template = re.sub(r"\d+", "#", text)
+                    if 2 <= len(template) <= 60:
+                        line.margin = ("top" if header else "bottom", template)
+            elif abs(dx) > 0.05 and len(text) <= 48:
+                line.angle = round(math.degrees(math.atan2(dy, dx)), 2)
+                line.light = all(
+                    ((span["color"] >> shift) & 255) >= 190
+                    for span in spans
+                    for shift in (16, 8, 0)
+                )
+            lines.append(line)
+            remaining -= len(text) + 1
+            if remaining <= 0:
+                return lines
+    return lines
+
+
+def _body_size(lines: Iterable[_PdfLine]) -> float:
+    sizes: list[float] = []
+    for line in lines:
+        sizes.extend([line.size] * min(len(line.text), 40))
     return _median(sizes)
 
 
-def _page_headings(page, body_size: float) -> list[PageSpan]:
+def _watermark_fragments(
+    angles: dict[str, list[float]], confirmed: dict[str, float]
+) -> set[tuple[str, float]]:
+    # Search each short mark, not every pair of labels in the document.
+    fragments = angles.keys() - confirmed.keys()
+    lengths = {len(text) for text in fragments}
+    clips: set[tuple[str, float]] = set()
+    for mark, angle in confirmed.items():
+        for length in lengths:
+            for start in range(len(mark) - length + 1):
+                part = mark[start : start + length]
+                if part not in fragments:
+                    continue
+                for vote in angles[part]:
+                    if abs(math.remainder(vote - angle, 360)) <= 6:
+                        clips.add((part, vote))
+    return clips
+
+
+def _clean_pdf_lines(pages: list[list[_PdfLine]], page_count: int) -> None:
+    angles: dict[str, list[float]] = defaultdict(list)
+    repeated: set[str] = set()
+    margins: Counter[tuple[str, str]] = Counter()
+    for lines in pages:
+        diagonal: set[str] = set()
+        bands: dict[str, list[int]] = defaultdict(list)
+        for line in lines:
+            if line.angle is not None:
+                angles[line.text].append(line.angle)
+                if line.text in diagonal:
+                    repeated.add(line.text)
+                diagonal.add(line.text)
+            if line.band is not None:
+                bands[line.text].append(line.band)
+        margins.update({line.margin for line in lines if line.margin})
+        tiled = {text for text, rows in bands.items() if len(rows) >= 4 and len(set(rows)) >= 2}
+        lines[:] = [line for line in lines if line.band is None or line.text not in tiled]
+
+    # Unless a page already contained duplicates, occurrences count distinct pages.
+    min_pages = max(2, min(3, math.ceil(page_count / 2)))
+    confirmed = {
+        text: Counter(votes).most_common(1)[0][0]
+        for text, votes in angles.items()
+        if text in repeated or len(votes) >= min_pages
+    }
+    clips = _watermark_fragments(angles, confirmed)
+    templates = {
+        key
+        for key, count in margins.items()
+        if page_count >= 5 and count >= 4 and count * 10 >= page_count * 7
+    }
+    oversized = math.inf
+    if page_count == 1:
+        # A single oversized diagonal must not inflate its own reference size.
+        oversized = 1.8 * _body_size(line for line in pages[0] if line.angle is None)
+
+    def is_noise(line: _PdfLine) -> bool:
+        if line.angle is None:
+            return line.margin in templates
+        return (
+            line.text in confirmed
+            or (line.light and line.size >= oversized)
+            or (line.text, line.angle) in clips
+        )
+
+    for lines in pages:
+        lines[:] = [line for line in lines if not is_noise(line)]
+
+
+def _page_headings(lines: list[_PdfLine], number: int, body_size: float) -> list[PageSpan]:
     spans: list[PageSpan] = []
-    try:
-        data = page.get_text("dict")
-    except Exception:
-        return spans
-    for block in data.get("blocks", []):
-        if block.get("type") != 0:
-            continue
-        lines = block.get("lines", [])
-        if len(lines) > 3:
+    for _, group in groupby(lines, key=lambda line: line.block):
+        block = list(group)
+        if len(block) > 3:
             # Long paragraphs are body text however they are styled.
             continue
-        for line in lines[:2]:
-            text = " ".join(str(span.get("text") or "") for span in line.get("spans", []))
-            text = " ".join(text.split()).strip()
-            if not text:
-                continue
-            biggest = max(
-                (float(span.get("size") or 0.0) for span in line.get("spans", [])),
-                default=0.0,
-            )
-            if biggest >= body_size * 1.12 or _looks_like_heading(text):
-                if _looks_like_heading(text) or biggest >= body_size * 1.25:
-                    spans.append(
-                        PageSpan(page=page.number + 1, text=text[:MAX_TITLE_CHARS], size=biggest)
-                    )
-                    break
-    return spans[:3]
+        for line in block[:2]:
+            if _looks_like_heading(line.text) or line.size >= body_size * 1.25:
+                spans.append(
+                    PageSpan(page=number, text=line.text[:MAX_TITLE_CHARS], size=line.size)
+                )
+                break
+        if len(spans) == 3:
+            break
+    return spans
 
 
 def _extract_pdf(
@@ -391,45 +489,58 @@ def _extract_pdf(
                 total_pages=0,
             )
         page_count = int(doc.page_count)
-        body_size = _body_size(doc)
         deadline = time.monotonic() + max(1.0, time_budget)
         ocr_backend = _ocr_backend()
         ocr_left = MAX_OCR_PAGES if ocr_backend else 0
-        ocr_deadline = time.monotonic() + OCR_TIME_BUDGET_SECONDS
         ocr_engine_used = ""
         pages: list[ExtractedPage] = []
         headings: list[PageSpan] = []
         truncated = page_count > MAX_PAGES
+        layouts: list[list[_PdfLine]] = []
+        flags = fitz.TEXTFLAGS_DICT & ~fitz.TEXT_PRESERVE_IMAGES
         for index in range(min(page_count, MAX_PAGES)):
-            page = doc[index]
+            record = ExtractedPage(number=index + 1)
+            pages.append(record)
+            layouts.append([])
             if time.monotonic() > deadline:
-                pages.append(ExtractedPage(number=index + 1, failure="time_budget"))
-                emit(index + 1, page_count)
+                record.failure = "time_budget"
+                emit(record.number, page_count)
                 continue
             try:
-                raw_text = page.get_text("text") or ""
+                page = doc[index]
+                try:
+                    layouts[index] = _pdf_lines(page.get_text("dict", flags=flags))
+                except Exception:
+                    logger.debug("PDF layout unavailable on page %s", record.number, exc_info=True)
+                    record.text = normalise_text(page.get_text("text"))[:MAX_CHARS_PER_PAGE]
+                try:
+                    record.images = len(page.get_images(full=True))
+                except Exception:
+                    logger.debug("PDF image count unavailable on page %s", record.number)
             except Exception as exc:
-                logger.warning("Page %s of a course material failed to extract: %s", index + 1, exc)
-                pages.append(ExtractedPage(number=index + 1, failure="corrupt"))
-                emit(index + 1, page_count)
-                continue
-            text = normalise_text(raw_text)[:MAX_CHARS_PER_PAGE]
-            try:
-                images = len(page.get_images(full=True))
-            except Exception:
-                images = 0
-            used_ocr = False
-            ocr_confidence = -1.0
+                logger.warning(
+                    "Page %s of a course material failed to extract: %s", record.number, exc
+                )
+                record.failure = "corrupt"
+            emit(record.number, page_count)
+
+        _clean_pdf_lines(layouts, page_count)
+        body_size = _body_size(chain.from_iterable(layouts[:30]))
+        ocr_deadline = min(deadline, time.monotonic() + OCR_TIME_BUDGET_SECONDS)
+        for record, lines in zip(pages, layouts):
+            if lines:
+                record.text = "\n".join(line.text for line in lines)
+                headings.extend(_page_headings(lines, record.number, body_size))
             if (
-                len(text) < PAGE_PARTIAL_CHARS
-                and images
+                len(record.text) < PAGE_PARTIAL_CHARS
+                and record.images
                 and ocr_left > 0
                 and time.monotonic() < ocr_deadline
             ):
                 ocr_left -= 1
                 try:
                     zoom = 150 / 72
-                    pix = page.get_pixmap(matrix=fitz.Matrix(zoom, zoom))
+                    pix = doc[record.number - 1].get_pixmap(matrix=fitz.Matrix(zoom, zoom))
                     if ocr_backend == "rapidocr":
                         ocr_text, ocr_confidence = _rapidocr_text(pix.tobytes("png"))
                     else:
@@ -440,24 +551,13 @@ def _extract_pdf(
                                 max(1.0, ocr_deadline - time.monotonic()),
                             ),
                         )
-                    text = normalise_text(ocr_text)[:MAX_CHARS_PER_PAGE]
-                    used_ocr = bool(text)
-                    if used_ocr:
+                    record.text = normalise_text(ocr_text)[:MAX_CHARS_PER_PAGE]
+                    record.ocr_confidence = ocr_confidence
+                    record.ocr = bool(record.text)
+                    if record.ocr:
                         ocr_engine_used = ocr_backend
                 except Exception as exc:
-                    logger.info("OCR unavailable for page %s: %s", index + 1, exc)
-            pages.append(
-                ExtractedPage(
-                    number=index + 1,
-                    text=text,
-                    images=images,
-                    ocr=used_ocr,
-                    ocr_confidence=ocr_confidence,
-                )
-            )
-            if text:
-                headings.extend(_page_headings(page, body_size))
-            emit(index + 1, page_count)
+                    logger.info("OCR unavailable for page %s: %s", record.number, exc)
         toc_rows: list[tuple[int, str, int]] = []
         try:
             for level, title, page_no in doc.get_toc(simple=True):

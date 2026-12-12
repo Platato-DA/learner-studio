@@ -1,7 +1,10 @@
 import { fireEvent, render, screen, waitFor, within } from '@testing-library/react'
+import userEvent from '@testing-library/user-event'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { CourseMaterials } from '@/features/learner-studio/CourseMaterials'
+import { MaterialOriginalPdfViewer } from '@/features/learner-studio/MaterialOriginalPdfViewer'
 import type { CourseMaterial, KnowledgePoint } from '@/lib/course-materials-api'
+import { mockMaterialPdf } from './setup/material-pdf'
 
 const fixture = vi.hoisted(() => ({
   list: vi.fn(),
@@ -19,7 +22,10 @@ vi.mock('react-i18next', () => ({
 }))
 vi.mock('@/features/learner-studio/CoursePractice', () => ({ CoursePractice: () => null }))
 vi.mock('@/features/learner-studio/CourseGlossary', () => ({ CourseGlossary: () => null }))
-vi.mock('@/features/learner-studio/SourceConversationAction', () => ({ SourceConversationAction: () => null }))
+vi.mock('@/features/learner-studio/SourceConversationAction', () => ({
+  SourceConversationAction: ({ label, prompt }: { label: string; prompt: string }) =>
+    <button title={prompt}>{label}</button>,
+}))
 vi.mock('@/lib/course-materials-api', async original => ({
   ...await original<typeof import('@/lib/course-materials-api')>(),
   listCourseMaterials: fixture.list,
@@ -49,7 +55,10 @@ const material = (changes: Partial<CourseMaterial> = {}): CourseMaterial => ({
   alignment_updated_at: 0, resource_id: '', ...changes,
 })
 
+let pdf: ReturnType<typeof mockMaterialPdf>
+
 beforeEach(() => {
+  pdf = mockMaterialPdf()
   window.history.replaceState({}, "", "/")
   vi.clearAllMocks()
   fixture.list.mockResolvedValue({ materials: [material()], capability: null })
@@ -61,6 +70,112 @@ beforeEach(() => {
   fixture.evidence.mockResolvedValue({
     point_id: 'kp-1', title: '置信区间的含义', material_id: 'material-1', filename: 'lecture.pdf', version: 'v1',
     status: 'candidate', page: 2, quote: '第一行原文\n第二行原文\n第三行原文', evidence: [], reason: 'ok', stale: false,
+  })
+})
+
+describe('PDF originals', () => {
+  it('shares pending bytes across page turns, cancels painting and releases the previous version', async () => {
+    const download = Promise.withResolvers<Response>()
+    const painting = Promise.withResolvers<void>()
+    const cancel = vi.fn(() => painting.resolve())
+    pdf.fetch.mockReturnValueOnce(download.promise)
+    pdf.render.mockReturnValueOnce({ promise: painting.promise, cancel })
+    const viewer = (page: number, version: string) => (
+      <MaterialOriginalPdfViewer courseId="course-1" materialId="material-1" version={version}
+        workspace="mine" filename="notes.PDF" page={page}>文字</MaterialOriginalPdfViewer>
+    )
+    const view = render(viewer(1, 'v1'))
+    await waitFor(() => expect(pdf.fetch).toHaveBeenCalledTimes(1))
+    expect(pdf.fetch.mock.calls[0][0]).toContain('dt_workspace=mine')
+    view.rerender(viewer(2, 'v1'))
+    download.resolve(new Response('%PDF-1.7'))
+    await waitFor(() => expect(pdf.render).toHaveBeenCalledTimes(1))
+    expect(pdf.fetch).toHaveBeenCalledTimes(1)
+    expect(pdf.getPage.mock.calls).toEqual([[2]])
+    view.rerender(viewer(3, 'v2'))
+    expect(await screen.findByRole('img', { name: 'PDF 原件第 3 页' })).toBeVisible()
+    expect(cancel).toHaveBeenCalledOnce()
+    expect(pdf.destroy).toHaveBeenCalledOnce()
+    expect(pdf.fetch.mock.calls[1][0]).toContain('version=v2')
+  })
+
+  it('renders the original once for the modal and keeps study actions and the text limit', async () => {
+    const user = userEvent.setup()
+    fixture.list.mockResolvedValue({ materials: [material({
+      page_count: 14, knowledge_points: [point({ page: 1 })], parser: 'pymupdf', parser_signature: 'pymupdf-1.26.7|page-text-v1',
+    })], capability: null })
+    fixture.page.mockImplementation((_course, _material, number) => Promise.resolve({
+      version: 'v1', page: { number, text: '采'.repeat(1000) + '末尾', images: 1, status: 'available' },
+    }))
+    render(<CourseMaterials courseId="course-1" />)
+    expect(await screen.findByRole('button', { name: '重新读取' })).toBeEnabled()
+    const pages = within(screen.getByRole('group', { name: '页面' }))
+    await user.click(pages.getByRole('button', { name: /第 1 页/ }))
+    const reader = within(await screen.findByRole('dialog', { name: '原件' }))
+    const button = (name: string) => reader.getByRole('button', { name })
+    const image = (number: number) => reader.findByRole('img', { name: `PDF 原件第 ${number} 页` })
+    expect(await image(1)).toHaveAttribute('width', '640')
+    expect(button('原页画面')).toHaveAttribute('aria-pressed', 'true')
+    expect(reader.getByRole('link', { name: '下载原件' })).toHaveAttribute('href', expect.stringContaining('#page=1'))
+    expect(reader.getByRole('link', { name: '学习这一页' })).toBeVisible()
+    expect(button('练一道')).toBeEnabled()
+    expect(button('就这页提问').title).not.toContain('末尾')
+    fireEvent.click(button('使用整页原文'))
+    expect(button('就这页提问').title).toContain('末尾')
+    fireEvent.click(button('放大'))
+    await waitFor(() => expect(reader.getByRole('img')).toHaveAttribute('width', '800'))
+    fireEvent.click(button('适应宽度，当前 125%'))
+    fireEvent.click(button('提取文本'))
+    expect(reader.getByText(/本页的图片或图表/)).toBeVisible()
+    expect(reader.getByText(/采+末尾/)).toBeVisible()
+    fireEvent.click(button('原页画面'))
+    for (const number of [2, 3]) {
+      fireEvent.click(button('Next page'))
+      expect(await image(number)).toBeVisible()
+    }
+    const jump = reader.getByRole('textbox')
+    await user.clear(jump)
+    await user.type(jump, '1{Enter}')
+    expect(await image(1)).toBeVisible()
+    expect(pdf.fetch).toHaveBeenCalledTimes(1)
+    const [url, options] = pdf.fetch.mock.calls[0]
+    expect(url).toContain('/original?version=v1')
+    expect(url).not.toContain('#')
+    expect(options?.cache).toBe('no-store')
+    expect(pdf.getDocument).toHaveBeenCalledTimes(1)
+    await user.click(button('Close'))
+    expect(pdf.destroy).toHaveBeenCalledTimes(1)
+  })
+
+  it.each(['render', 'invalid bytes', 'expired version'])('recovers from %s while keeping text and download available', async failure => {
+    if (failure === 'render') pdf.render.mockImplementationOnce(() => { throw new Error('canvas failed') })
+    else pdf.fetch.mockResolvedValueOnce(new Response('no PDF', { status: failure === 'expired version' ? 409 : 200 }))
+    fixture.page.mockResolvedValue({ version: 'v1', page: { text: '正常正文', images: 0 } })
+    render(<CourseMaterials courseId="course-1" />)
+    fireEvent.click(await screen.findByRole('button', { name: '第 2 页' }))
+    const reader = within(await screen.findByRole('dialog', { name: '原件' }))
+    expect(await reader.findByRole('alert')).toHaveTextContent('无法显示 PDF')
+    expect(reader.getByRole('link', { name: '下载原件' })).toBeVisible()
+    if (failure !== 'render') expect(pdf.getDocument).not.toHaveBeenCalled()
+    if (failure === 'render') {
+      fireEvent.click(reader.getByRole('button', { name: '提取文本' }))
+      expect(reader.getByText('正常正文')).toBeVisible()
+    } else {
+      fireEvent.click(reader.getByRole('button', { name: '重试' }))
+      expect(await reader.findByRole('img')).toBeVisible()
+    }
+  })
+
+  it.each(['pptx', 'docx', 'txt', 'md', 'png'])('keeps %s in the existing text reader', async extension => {
+    fixture.list.mockResolvedValue({ materials: [material({ filename: `notes.${extension}` })], capability: null })
+    fixture.page.mockResolvedValue({ version: 'v1', page: { text: '已有原文', images: 2 } })
+    render(<CourseMaterials courseId="course-1" />)
+    fireEvent.click(await screen.findByRole('button', { name: '第 2 页' }))
+    const reader = within(await screen.findByRole('dialog', { name: '原件' }))
+    expect(await reader.findByText('已有原文')).toBeVisible()
+    expect(reader.queryByRole('button', { name: '原页画面' })).toBeNull()
+    expect(reader.queryByText(/本页的图片或图表/)).toBeNull()
+    expect(pdf.fetch).not.toHaveBeenCalled()
   })
 })
 
