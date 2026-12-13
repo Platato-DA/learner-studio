@@ -101,9 +101,15 @@ def start_harness(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> dict[str, 
     )
     monkeypatch.setattr(launcher, "_complete_restarted_update", lambda _home: False)
 
-    def spawn(command, *, cwd, env, name):
+    def spawn(command, *, cwd, env, name, share_process_group=False):
         pid = 5101 if name == "backend" else 5102
-        harness["spawned"][name] = {"command": command, "cwd": cwd, "env": env, "pid": pid}
+        harness["spawned"][name] = {
+            "command": command,
+            "cwd": cwd,
+            "env": env,
+            "pid": pid,
+            "share_process_group": share_process_group,
+        }
         return launcher.ManagedProcess(name, _FakeChild(pid), None)
 
     monkeypatch.setattr(launcher, "_spawn", spawn)
@@ -160,6 +166,8 @@ def test_desktop_ready_payload_file_and_stdin_shutdown(
     assert payload["backend_port"] == 8123
     assert payload["launcher_pid"] == os.getpid()
     assert payload["pids"] == {"backend": 5101, "frontend": 5102}
+    assert start_harness["spawned"]["backend"]["share_process_group"] is True
+    assert start_harness["spawned"]["frontend"]["share_process_group"] is True
     assert Path(payload["home"]) == tmp_path.resolve()
 
     bootstrap = payload["bootstrap_url"]
@@ -252,6 +260,8 @@ def test_non_desktop_no_browser_start_keeps_existing_contract(
     assert "LEARNER_STUDIO_DESKTOP_READY " not in output
     assert start_harness["stdin_callbacks"] == []
     assert start_harness["browser_opened"] == []
+    assert start_harness["spawned"]["backend"]["share_process_group"] is False
+    assert start_harness["spawned"]["frontend"]["share_process_group"] is False
     assert all(call.get("interactive") is True for call in start_harness["port_conflict_calls"])
 
 

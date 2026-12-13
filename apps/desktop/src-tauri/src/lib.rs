@@ -41,17 +41,32 @@ fn fail(window: &tauri::WebviewWindow, message: impl AsRef<str>) {
     ));
 }
 
-fn ready_timeout() -> Duration {
-    std::env::var("LEARNER_STUDIO_READY_TIMEOUT_SECS")
-        .ok()
+fn ready_timeout_from_value(value: Option<String>) -> Duration {
+    value
         .and_then(|value| value.parse::<u64>().ok())
         .filter(|seconds| *seconds > 0)
         .map(Duration::from_secs)
-        .unwrap_or_else(|| Duration::from_secs(180))
+        .unwrap_or_else(|| Duration::from_secs(210))
+}
+
+fn ready_timeout() -> Duration {
+    ready_timeout_from_value(std::env::var("LEARNER_STUDIO_READY_TIMEOUT_SECS").ok())
 }
 
 fn take_sidecar(app: &AppHandle) -> Option<SharedSidecar> {
     app.state::<ShellState>().sidecar.lock().unwrap().take()
+}
+
+fn take_matching_arc<T>(slot: &Mutex<Option<Arc<T>>>, captured: &Arc<T>) -> Option<Arc<T>> {
+    let mut slot = slot.lock().unwrap();
+    let matches = slot
+        .as_ref()
+        .is_some_and(|current| Arc::ptr_eq(current, captured));
+    if matches {
+        slot.take()
+    } else {
+        None
+    }
 }
 
 pub(crate) fn stop_current_sidecar(app: &AppHandle) {
@@ -124,6 +139,11 @@ fn start_runtime_locked(app: AppHandle) -> Result<(), String> {
             }
             Err(error) => {
                 logging::append_log(&log_path, &format!("startup failed: {error}"));
+                let shell_state = handle.state::<ShellState>();
+                if let Some(failed_sidecar) = take_matching_arc(&shell_state.sidecar, &sidecar) {
+                    logging::append_log(&log_path, "stopping sidecar after startup failure");
+                    stop_sidecar(failed_sidecar);
+                }
                 fail(&window, format!("{error}\nLog: {}", log_path.display()));
             }
         }
@@ -487,6 +507,47 @@ pub fn run() {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn ready_timeout_defaults_to_210_seconds_and_honours_positive_override() {
+        assert_eq!(ready_timeout_from_value(None), Duration::from_secs(210));
+        assert_eq!(
+            ready_timeout_from_value(Some("240".into())),
+            Duration::from_secs(240)
+        );
+    }
+
+    #[test]
+    fn ready_timeout_rejects_empty_zero_and_non_numeric_override() {
+        for input in ["", "0", "soon"] {
+            assert_eq!(
+                ready_timeout_from_value(Some(input.into())),
+                Duration::from_secs(210),
+                "{input}"
+            );
+        }
+    }
+
+    #[test]
+    fn take_matching_arc_takes_only_the_captured_sidecar_identity() {
+        let slot = Mutex::new(None);
+        let captured = Arc::new(1_u8);
+        let newer_retry = Arc::new(2_u8);
+
+        assert!(take_matching_arc(&slot, &captured).is_none());
+
+        slot.lock().unwrap().replace(newer_retry.clone());
+        assert!(take_matching_arc(&slot, &captured).is_none());
+        assert!(Arc::ptr_eq(
+            slot.lock().unwrap().as_ref().unwrap(),
+            &newer_retry
+        ));
+
+        slot.lock().unwrap().replace(captured.clone());
+        let taken = take_matching_arc(&slot, &captured).unwrap();
+        assert!(Arc::ptr_eq(&taken, &captured));
+        assert!(slot.lock().unwrap().is_none());
+    }
 
     #[test]
     fn native_window_theme_accepts_light_and_dark() {

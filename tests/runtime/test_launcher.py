@@ -1107,8 +1107,9 @@ def test_start_uses_ipv4_loopback_for_frontend_proxy(
         lambda process: termination_order.append(process.name) if process else None,
     )
 
-    def _capture_spawn(command, *, cwd, env, name):
+    def _capture_spawn(command, *, cwd, env, name, share_process_group=False):
         assert cwd == tmp_path
+        assert share_process_group is False
         captured_envs[name] = dict(env)
         captured_commands[name] = command
         if name == "backend":
@@ -1360,7 +1361,13 @@ def test_windows_children_and_console_tools_allocate_no_console(
     monkeypatch.setattr(launcher.threading, "Thread", lambda **_kwargs: _NoopThread())
     monkeypatch.setattr(launcher.shutil, "which", lambda name: name)
 
-    launcher._spawn(["node", "server.js"], cwd=tmp_path, env={}, name="frontend")
+    launcher._spawn(
+        ["node", "server.js"],
+        cwd=tmp_path,
+        env={},
+        name="frontend",
+        share_process_group=True,
+    )
     launcher._send_tree_signal(4242, None, launcher.KILL_SIGNAL)
     launcher._port_listeners_windows(3782)
     launcher._ensure_web_dependencies(tmp_path, "npm")
@@ -1374,6 +1381,52 @@ def test_windows_children_and_console_tools_allocate_no_console(
 class _NoopThread:
     def start(self) -> None:
         return None
+
+
+@pytest.mark.parametrize(
+    ("extra_kwargs", "expect_new_session"),
+    [
+        ({}, True),
+        ({"share_process_group": False}, True),
+        ({"share_process_group": True}, False),
+    ],
+)
+def test_spawn_controls_posix_process_group_membership(
+    monkeypatch: pytest.MonkeyPatch,
+    tmp_path: Path,
+    extra_kwargs: dict[str, bool],
+    expect_new_session: bool,
+) -> None:
+    captured: dict[str, object] = {}
+
+    class _Process:
+        pid = 4242
+        stdout = None
+
+    def fake_popen(command, **kwargs):
+        captured["command"] = command
+        captured["kwargs"] = kwargs
+        return _Process()
+
+    monkeypatch.setattr(launcher.os, "name", "posix")
+    monkeypatch.setattr(launcher.subprocess, "Popen", fake_popen)
+    monkeypatch.setattr(launcher.threading, "Thread", lambda **_kwargs: _NoopThread())
+    monkeypatch.setattr(launcher, "_get_pgid", lambda _pid: 4242)
+
+    launcher._spawn(
+        ["python", "-m", "uvicorn"],
+        cwd=tmp_path,
+        env={},
+        name="backend",
+        **extra_kwargs,
+    )
+
+    kwargs = captured["kwargs"]
+    assert isinstance(kwargs, dict)
+    if expect_new_session:
+        assert kwargs["start_new_session"] is True
+    else:
+        assert "start_new_session" not in kwargs
 
 
 def test_spawn_detaches_child_stdin_from_launcher_control_pipe(
