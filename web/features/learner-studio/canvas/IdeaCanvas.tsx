@@ -14,7 +14,7 @@ import {
   type ReactNode,
 } from 'react'
 import { clampScale, useCamera, reducedMotion, type CamTarget } from './use-camera'
-import { cardSize, nodeKind, scatterLayout, groupPositions, homeCamera } from './scatter-layout'
+import { cardSize, nodeKind, stableScatterLayout, clampToStage, groupPositions, homeCamera } from './scatter-layout'
 import { releasedDrags, type CanvasItem } from './canvas-store'
 import styles from './canvas.module.css'
 
@@ -94,14 +94,33 @@ export function IdeaCanvas({ items, related, captured, hero, persistedCamera, re
   const layoutKey = items
     .map(item => `${item.ref}:${item.pos ? `${item.pos.x},${item.pos.y},${item.pos.r}` : ''}:${item.createdAt}`)
     .join('|')
+  // Positions the scatter assigned to unpositioned cards, pinned across
+  // renders so a new card can never rearrange the ones already on screen.
+  // Only a stage resize reopens the layout; the hero's own content can grow
+  // during capture without moving cards that were already placed.
+  const assignedScatter = useRef<{ key: string; positions: Record<string, LaidPos> }>({ key: '', positions: {} })
   const layout = useMemo(() => {
-    return scatterLayout(items.map(item => ({
+    const viewportKey = `${dimensions.w}x${dimensions.h}`
+    const prior = assignedScatter.current.key === viewportKey ? assignedScatter.current.positions : {}
+    const laid = stableScatterLayout(items.map(item => ({
       id: item.ref,
       createdAt: item.createdAt,
       kind: nodeKind(item.entity),
       height: dimensions.cardHeights[item.ref],
       pos: item.pos,
-    })), dimensions)
+    })), prior, dimensions)
+    // Pin only a measured layout: the first pass falls back to a default
+    // viewport that must not become permanent. Rebuilding from the current
+    // items drops entries for removed cards; user-positioned cards are
+    // fixed by their own pos and need no pin.
+    if (dimensions.w) {
+      const assigned: Record<string, LaidPos> = {}
+      for (const item of items) {
+        if (!item.pos && laid[item.ref]) assigned[item.ref] = laid[item.ref]
+      }
+      assignedScatter.current = { key: viewportKey, positions: assigned }
+    }
+    return laid
     // layoutKey already encodes every input the memo uses (ref:pos:createdAt);
     // depending on `items` would re-scatter on unrelated card edits.
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -264,7 +283,16 @@ export function IdeaCanvas({ items, related, captured, hero, persistedCamera, re
           // must not release this drag's transient mid-gesture.
           pendingMoves.current.add(ref)
         }
-        const next = { x: origin.x + dx, y: origin.y + dy, r: origin.r, d: 0 }
+        // The drop must stay inside the visible stage: a card released under
+        // the floating dock or past the margins is unreachable. Clamping
+        // here means the persisted position is already inside the bounds.
+        const dragged = clampToStage(
+          { x: origin.x + dx, y: origin.y + dy },
+          { w: cardEl.offsetWidth, h: cardEl.offsetHeight },
+          stageBox(),
+          { x: c.x, y: c.y, s: c.s },
+        )
+        const next = { x: dragged.x, y: dragged.y, r: origin.r, d: 0 }
         latest = next
         dragPos.current[ref] = next
         cardEl.style.left = `${next.x}px`

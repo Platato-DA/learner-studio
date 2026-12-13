@@ -16,6 +16,7 @@ afterEach(() => vi.unstubAllGlobals())
 
 // jsdom has no IndexedDB. Run each transaction's requests in order, including
 // writes queued by a read's success handler, before the next transaction.
+// Returns the raw records so a test can assert what actually persisted.
 function installDraftStore() {
   const records = new Map<string, WorkspaceDraft>()
   function transaction() {
@@ -46,6 +47,7 @@ function installDraftStore() {
       return request
     },
   })
+  return records
 }
 
 it('keeps each page prompt once through concurrent clicks, edits and revisits, preserving attachments and draft ownership', async () => {
@@ -112,7 +114,7 @@ it('keeps each page prompt once through concurrent clicks, edits and revisits, p
   })
 })
 
-it('appends a JPEG only once and preserves other draft files even with a matching filename', async () => {
+it('keeps one page snapshot per filename, replacing the stale one instead of accumulating base64-less duplicates', async () => {
   installDraftStore()
   history.replaceState(null, '', '/courses/course?dt_workspace=study')
   const slot = studioDraftSlot(courseScope('course'))
@@ -124,7 +126,30 @@ it('appends a JPEG only once and preserves other draft files even with a matchin
   for (let index = 0; index < 2; index++) {
     await act(async () => { fireEvent.click(view.getByRole('button', { name: '带画面提问' })) })
   }
+  // The same filename cannot accumulate copies: the newest click wins, and
+  // the in-session read still carries its image for the current turn.
   expect(await readWorkspaceDraft('study', slot)).toEqual({
-    text: '原问题\n\n讲解正弦曲线', attachments: [prior, image],
+    text: '原问题\n\n讲解正弦曲线', attachments: [image],
   })
+})
+
+it('persists the draft text but never the page image base64, while ordinary user images persist in full', async () => {
+  const records = installDraftStore()
+  history.replaceState(null, '', '/courses/course?dt_workspace=study')
+  const slot = studioDraftSlot(courseScope('course'))
+  const image = { filename: 'page-2.jpg', mimeType: 'image/jpeg', base64: '/9j/2Q==' }
+  const own = { filename: 'whiteboard.jpg', mimeType: 'image/jpeg', base64: 'c2hvdA==' }
+  await saveWorkspaceDraft({ text: '看图提问', attachments: [image, own] }, 'study', slot)
+
+  const stored = [...records.values()].find(record => record.text === '看图提问')
+  expect(stored).toBeDefined()
+  // The write boundary strips only the material page snapshot.
+  expect(stored?.attachments).toEqual([
+    { filename: 'page-2.jpg', mimeType: 'image/jpeg' },
+    own,
+  ])
+  // In the same session the image still restores for the current turn…
+  expect(await readWorkspaceDraft('study', slot)).toEqual({ text: '看图提问', attachments: [image, own] })
+  // …but the persisted record is all a refresh has, and it carries no base64.
+  expect(stored?.attachments[0].base64).toBeUndefined()
 })

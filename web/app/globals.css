@@ -482,6 +482,22 @@
   }
 }
 
+/* Solid primary buttons keep a high-contrast inner edge in the
+   primary-foreground colour under the outer focus ring, so keyboard focus
+   reads on the primary fill itself in every theme. Deliberately unlayered:
+   Tailwind ring/shadow utilities draw with box-shadow from the utilities
+   layer, and a layered rule here would lose to them silently. The outer
+   indication stays on the global :focus-visible outline. */
+.btn-primary:focus-visible,
+.primary-solid:focus-visible {
+  box-shadow: inset 0 0 0 2px var(--primary-foreground);
+}
+
+.theme-glass .btn-primary:focus-visible,
+.theme-glass .primary-solid:focus-visible {
+  box-shadow: inset 0 0 0 2px var(--primary-foreground), 0 0 15px rgba(157, 80, 187, 0.4);
+}
+
 /* ─── Scrollbar ─── */
 ::-webkit-scrollbar {
   width: 6px;

@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import fc from "fast-check";
 
-import { HERO, cardSize, groupPositions, homeCamera, scatterLayout } from "../features/learner-studio/canvas/scatter-layout";
+import { CANVAS_DOCK_CLEARANCE, HERO, cardSize, groupPositions, homeCamera, scatterLayout, stableScatterLayout } from "../features/learner-studio/canvas/scatter-layout";
 
 const mk = (id: string, createdAt: string, pos?: { x: number; y: number; r: number }) =>
   ({ id, createdAt, kind: "idea", pos });
@@ -62,6 +62,61 @@ test("scatterLayout is deterministic for the same input", () => {
     mk("c", "2026-11-14T00:00:00Z"),
   ];
   assert.deepEqual(scatterLayout(items), scatterLayout(items));
+});
+
+test("stableScatterLayout keeps every existing coordinate when a new unpositioned card arrives", () => {
+  const viewport = { w: 1050, h: 840, heroW: 440, heroH: 240 };
+  const first = [
+    mk("a", "2026-11-16T00:00:00Z"),
+    mk("b", "2026-11-15T00:00:00Z"),
+    mk("c", "2026-11-14T00:00:00Z"),
+  ];
+  const assigned = stableScatterLayout(first, {}, viewport);
+  const grown = stableScatterLayout([mk("new", "2026-11-17T00:00:00Z"), ...first], assigned, viewport);
+  for (const item of first) {
+    assert.deepEqual(grown[item.id], assigned[item.id], `${item.id} must not move`);
+  }
+  assert.ok(grown.new, "the new card still receives a position");
+});
+
+test("stableScatterLayout is a fixed point once positions are assigned", () => {
+  const viewport = { w: 1050, h: 840, heroW: 440, heroH: 240 };
+  const items = [
+    mk("a", "2026-11-16T00:00:00Z"),
+    mk("b", "2026-11-15T00:00:00Z"),
+    mk("c", "2026-11-14T00:00:00Z"),
+    mk("d", "2026-11-13T00:00:00Z"),
+  ];
+  const assigned = stableScatterLayout(items, {}, viewport);
+  assert.deepEqual(stableScatterLayout(items, assigned, viewport), assigned);
+});
+
+test("stableScatterLayout leaves manually positioned cards to their saved pos", () => {
+  const viewport = { w: 1050, h: 840, heroW: 440, heroH: 240 };
+  const pinned = mk("pinned", "2026-11-16T00:00:00Z", { x: 500, y: 300, r: 0 });
+  const assigned = stableScatterLayout([pinned], {}, viewport);
+  const grown = stableScatterLayout([mk("new", "2026-11-17T00:00:00Z"), pinned], assigned, viewport);
+  assert.deepEqual(
+    { x: grown.pinned.x, y: grown.pinned.y, r: grown.pinned.r },
+    { x: 500, y: 300, r: 0 },
+  );
+});
+
+test("scatter placement keeps card bottoms above the dock when the viewport is known", () => {
+  const viewport = { w: 1050, h: 840, heroW: 440, heroH: 240 };
+  const items = [
+    mk("a", "2026-11-16T00:00:00Z"),
+    mk("b", "2026-11-15T00:00:00Z"),
+    mk("c", "2026-11-14T00:00:00Z"),
+  ];
+  const home = homeCamera(viewport);
+  const layout = scatterLayout(items, viewport);
+  for (const item of items) {
+    const pos = layout[item.id];
+    const visibleY = pos.y + home.y / home.s * (pos.d ?? 0);
+    const bottom = visibleY * home.s + home.y + cardSize(item.kind).h * home.s / 2;
+    assert.ok(bottom <= viewport.h - CANVAS_DOCK_CLEARANCE + 1, `${item.id} bottom ${bottom}`);
+  }
 });
 
 test("groups as many related cards as fit without covering the capture or dock", () => {

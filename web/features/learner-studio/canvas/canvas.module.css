@@ -121,6 +121,10 @@
 .root *, .root *::before, .root *::after { box-sizing: border-box; }
 .root :where(h1, h2, h3, p, ul, ol) { margin: 0; padding: 0; }
 .root :focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+/* Solid primary controls keep a high-contrast inner edge in the on-primary
+   colour under the outer ring, so keyboard focus reads on the primary fill
+   itself in every theme. */
+.root :is(.send, .round.primary, .primaryAction):focus-visible { box-shadow: inset 0 0 0 2px var(--on-primary); }
 
 .home { position: absolute; inset: 0; }
 
