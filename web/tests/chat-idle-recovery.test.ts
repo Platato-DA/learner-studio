@@ -4,6 +4,7 @@ import { readFileSync } from "node:fs";
 
 import {
   decideIdleTurnRecovery,
+  NETWORK_FAILURE_IDLE_TIMEOUT_MS,
   resolveLoadedRunStatus,
 } from "../lib/chat-idle-recovery";
 
@@ -57,6 +58,123 @@ test("a stale stream without a server turn id requests reconciliation", () => {
   });
 
   assert.equal(decision.kind, "reconcile");
+});
+
+test("a connected quiet turn is not failed as offline", () => {
+  const decision = decideIdleTurnRecovery({
+    isStreaming: true,
+    hasPendingUserInput: false,
+    activeTurnId: "turn_research",
+    lastSeq: 42,
+    updatedAt: 1_000,
+    now: 31_000,
+    idleTimeoutMs: 180_000,
+    transportConnected: true,
+    browserOnline: true,
+  });
+
+  assert.equal(decision.kind, "none");
+});
+
+test("a disconnected transport with brief no-progress waits", () => {
+  const decision = decideIdleTurnRecovery({
+    isStreaming: true,
+    hasPendingUserInput: false,
+    activeTurnId: "turn_research",
+    lastSeq: 42,
+    updatedAt: 1_000,
+    now: 1_000 + NETWORK_FAILURE_IDLE_TIMEOUT_MS - 1,
+    idleTimeoutMs: 180_000,
+    transportConnected: false,
+    browserOnline: true,
+  });
+
+  assert.equal(decision.kind, "none");
+});
+
+test("a disconnected transport with sustained no-progress fails as network offline", () => {
+  assert.deepEqual(
+    decideIdleTurnRecovery({
+      isStreaming: true,
+      hasPendingUserInput: false,
+      activeTurnId: "turn_research",
+      lastSeq: 42,
+      updatedAt: 1_000,
+      now: 1_000 + NETWORK_FAILURE_IDLE_TIMEOUT_MS,
+      idleTimeoutMs: 180_000,
+      transportConnected: false,
+      browserOnline: true,
+    }),
+    { kind: "fail", errorCode: "network_offline" },
+  );
+});
+
+test("a browser offline turn fails as network offline even if the socket still looks open", () => {
+  assert.deepEqual(
+    decideIdleTurnRecovery({
+      isStreaming: true,
+      hasPendingUserInput: false,
+      activeTurnId: "turn_research",
+      lastSeq: 42,
+      updatedAt: 1_000,
+      now: 1_000 + NETWORK_FAILURE_IDLE_TIMEOUT_MS,
+      idleTimeoutMs: 180_000,
+      transportConnected: true,
+      browserOnline: false,
+    }),
+    { kind: "fail", errorCode: "network_offline" },
+  );
+});
+
+test("an unadmitted submission is not mislabelled as an offline assistant failure", () => {
+  const decision = decideIdleTurnRecovery({
+    isStreaming: true,
+    hasPendingUserInput: false,
+    activeTurnId: null,
+    lastSeq: 0,
+    updatedAt: 1_000,
+    now: 1_000 + NETWORK_FAILURE_IDLE_TIMEOUT_MS,
+    idleTimeoutMs: 180_000,
+    transportConnected: false,
+    browserOnline: true,
+  });
+
+  assert.notEqual(decision.kind, "fail");
+});
+
+test("a resubscribe touch does not masquerade as stream progress while offline", () => {
+  assert.deepEqual(
+    decideIdleTurnRecovery({
+      isStreaming: true,
+      hasPendingUserInput: false,
+      activeTurnId: "turn_research",
+      lastSeq: 42,
+      updatedAt: 20_000,
+      streamProgressAt: 1_000,
+      now: 20_000,
+      idleTimeoutMs: 180_000,
+      transportConnected: false,
+      browserOnline: true,
+    }),
+    { kind: "fail", errorCode: "network_offline" },
+  );
+});
+
+test("a connected quiet turn still uses the ordinary resubscribe backoff", () => {
+  const decision = decideIdleTurnRecovery({
+    isStreaming: true,
+    hasPendingUserInput: false,
+    activeTurnId: "turn_research",
+    lastSeq: 42,
+    updatedAt: 20_000,
+    streamProgressAt: 1_000,
+    now: 20_000,
+    idleTimeoutMs: 180_000,
+    transportConnected: true,
+    browserOnline: true,
+  });
+
+  assert.equal(decision.kind, "none");
 });
 
 /* ── Opening a conversation the backend never closed out ────────────────

@@ -264,7 +264,7 @@ describe('chat message feature', () => {
 describe('empty reply outcomes', () => {
   it.each([
     ['cancelled', 'Turn cancelled', 'Stopped'],
-    ['failed', 'Provider quota exceeded', 'The model quota was reached. Check model settings.'],
+    ['failed', 'Provider quota exceeded', 'The model provider quota was reached. Check model settings or the provider plan.'],
     ['legacy', 'Connection timed out', 'The model provider timed out. Retry.'],
     ['empty', '', 'No response was generated. Please try again.'],
   ])('renders %s replies with an explanation', (status, content, expected) => {
@@ -281,6 +281,62 @@ describe('empty reply outcomes', () => {
     />);
     expect(screen.getByText(expected)).toBeVisible();
     if (status === 'cancelled') expect(screen.queryByRole('alert')).toBeNull();
+  });
+
+  it.each([
+    [
+      'provider_unavailable',
+      'The model provider is temporarily unavailable. Please try again in a moment.',
+      false,
+    ],
+    [
+      'provider_transport',
+      'The connection to the model provider was interrupted. Please try again.',
+      false,
+    ],
+    [
+      'quota_exceeded',
+      'The model provider quota was reached. Check model settings or the provider plan.',
+      false,
+    ],
+    [
+      'rate_limited',
+      'The model provider is rate limiting requests. Retry in a moment.',
+      false,
+    ],
+    [
+      'auth_failed',
+      'The model provider rejected the configured credentials. Check Settings.',
+      true,
+    ],
+    [
+      'network_offline',
+      'The connection was interrupted. Check your network and try again.',
+      false,
+    ],
+  ])('renders %s as a safe actionable failure', (errorCode, expected, expectsSettingsLink) => {
+    const raw = '/private/provider-key.json: secret backend traceback';
+    render(<ChatMessageList
+      messages={[
+        { id: 1, role: 'user', content: 'hi' },
+        { id: 2, role: 'assistant', content: '', events: [{
+          type: 'error', source: 'chat', stage: '', content: raw, timestamp: 0,
+          metadata: { turn_terminal: true, status: 'failed', error_code: errorCode, retryable: errorCode !== 'auth_failed' },
+        }] },
+      ]}
+      isStreaming={false}
+      onCopyAssistantMessage={async () => undefined}
+      onRegenerateMessage={() => undefined}
+    />);
+
+    const alert = screen.getByRole('alert');
+    expect(alert).toHaveTextContent(expected);
+    expect(alert).not.toHaveTextContent('secret backend traceback');
+    if (expectsSettingsLink) {
+      expect(screen.getByRole('link', { name: 'Configure model' })).toHaveAttribute('href', '/settings/llm');
+    } else {
+      expect(screen.queryByRole('link', { name: 'Configure model' })).toBeNull();
+    }
   });
 });
 

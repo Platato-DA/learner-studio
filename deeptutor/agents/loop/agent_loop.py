@@ -673,6 +673,11 @@ class AgentLoop:
         gate = self._course_gate_for_turn()
         if gate is None:
             return None
+        if not answer.strip():
+            # An interrupted empty answer never entered the gate, so re-reading
+            # it here would invent a citation mismatch the model never had the
+            # chance to commit. The honest failure kind already carries why.
+            return None
         gate.record_sources(sources)
         # The answer handed here is already the gated text, so re-reading it
         # would describe the paraphrase instead of what the model wrote. The
@@ -1331,6 +1336,19 @@ class AgentLoop:
             )
         else:
             final_text = cleaned_text
+        if not final_text and not allow_empty:
+            # A successful-looking fallback sentence would still be an empty
+            # model answer wearing product copy. Leave the turn incomplete so
+            # the durable runtime fails it honestly instead of persisting a
+            # completed synthetic assistant reply. This check must precede the
+            # course gate: an interrupted empty answer is not an unverified
+            # course claim, and asking the gate would manufacture that mismatch.
+            return LoopOutcome(
+                final_text="",
+                completed=False,
+                provider_response_state=provider_response_state,
+                failure_kind="empty_visible_answer",
+            )
         gate = self._course_gate_for_turn()
         if gate is not None:
             # A course answer becomes the gated text and nothing else: withheld
@@ -1401,17 +1419,6 @@ class AgentLoop:
                 completed=False,
                 failure_kind=kind,
                 provider_response_state=provider_response_state,
-            )
-        if not final_text and not allow_empty:
-            # A successful-looking fallback sentence would still be an empty
-            # model answer wearing product copy. Leave the turn incomplete so
-            # the durable runtime fails it honestly instead of persisting a
-            # completed synthetic assistant reply.
-            return LoopOutcome(
-                final_text="",
-                completed=False,
-                provider_response_state=provider_response_state,
-                failure_kind="empty_visible_answer",
             )
         return LoopOutcome(
             final_text=final_text,

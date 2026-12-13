@@ -7,14 +7,20 @@ import pytest
 from deeptutor.services.llm.error_mapping import (
     map_error,
     parse_retry_after_seconds,
+    public_turn_error,
     retry_after_seconds,
+    user_error_summary,
 )
 from deeptutor.services.llm.exceptions import (
     LLMAPIError,
     LLMAuthenticationError,
+    LLMModelNotFoundError,
     LLMProviderTransportError,
+    LLMProviderUnavailableError,
     LLMRateLimitError,
+    LLMTimeoutError,
     ProviderContextWindowError,
+    ProviderQuotaExceededError,
 )
 
 
@@ -24,6 +30,138 @@ class DummyError(Exception):
     def __init__(self, message: str, status_code: int | None = None) -> None:
         super().__init__(message)
         self.status_code = status_code
+
+
+SECRET_DETAIL = "/Users/learner/private/provider-key.json"
+
+
+def _status_error_factory(status: int):
+    return lambda: DummyError(f"provider traceback at {SECRET_DETAIL}", status_code=status)
+
+
+@pytest.mark.parametrize(
+    ("raw_factory", "expected_type", "expected_code", "retryable", "summary_fragment"),
+    [
+        (
+            lambda: DummyError(f"bad key at {SECRET_DETAIL}", status_code=401),
+            LLMAuthenticationError,
+            "auth_failed",
+            False,
+            "rejected the configured credentials",
+        ),
+        (
+            lambda: DummyError(f"forbidden key at {SECRET_DETAIL}", status_code=403),
+            LLMAuthenticationError,
+            "auth_failed",
+            False,
+            "rejected the configured credentials",
+        ),
+        (
+            lambda: DummyError(f"too many requests at {SECRET_DETAIL}", status_code=429),
+            LLMRateLimitError,
+            "rate_limited",
+            True,
+            "rate limiting requests",
+        ),
+        (
+            lambda: DummyError(f"insufficient_quota at {SECRET_DETAIL}"),
+            ProviderQuotaExceededError,
+            "quota_exceeded",
+            True,
+            "quota was reached",
+        ),
+        (
+            lambda: DummyError(f"insufficient_quota at {SECRET_DETAIL}", status_code=429),
+            ProviderQuotaExceededError,
+            "quota_exceeded",
+            True,
+            "quota was reached",
+        ),
+        (
+            lambda: DummyError(f"model does not exist at {SECRET_DETAIL}", status_code=404),
+            LLMModelNotFoundError,
+            "model_not_found",
+            False,
+            "model was not found",
+        ),
+        (
+            lambda: TimeoutError(f"slow socket at {SECRET_DETAIL}"),
+            LLMTimeoutError,
+            "timeout",
+            True,
+            "timed out",
+        ),
+        *[
+            (
+                _status_error_factory(status),
+                LLMProviderUnavailableError,
+                "provider_unavailable",
+                True,
+                "temporarily unavailable",
+            )
+            for status in (500, 502, 503)
+        ],
+        (
+            lambda: DummyError(f"Error calling LLM: Error code: 503 - {SECRET_DETAIL}"),
+            LLMProviderUnavailableError,
+            "provider_unavailable",
+            True,
+            "temporarily unavailable",
+        ),
+        (
+            lambda: LLMAPIError(f"service down at {SECRET_DETAIL}", status_code=503),
+            LLMProviderUnavailableError,
+            "provider_unavailable",
+            True,
+            "temporarily unavailable",
+        ),
+        (
+            lambda: LLMProviderTransportError(f"dropped connection at {SECRET_DETAIL}"),
+            LLMProviderTransportError,
+            "provider_transport",
+            True,
+            "connection to the model provider was interrupted",
+        ),
+        (
+            lambda: ConnectionError(f"socket reset at {SECRET_DETAIL}"),
+            LLMProviderTransportError,
+            "provider_transport",
+            True,
+            "connection to the model provider was interrupted",
+        ),
+    ],
+)
+def test_map_error_table_preserves_public_semantics(
+    raw_factory,
+    expected_type: type[Exception],
+    expected_code: str,
+    retryable: bool,
+    summary_fragment: str,
+) -> None:
+    raw = raw_factory()
+    mapped = map_error(raw, provider="fixture")
+
+    assert isinstance(mapped, expected_type)
+    assert mapped.error_code == expected_code
+    assert mapped.retryable is retryable
+    assert summary_fragment in user_error_summary(mapped)
+    assert user_error_summary(mapped) == public_turn_error(mapped)
+    assert SECRET_DETAIL not in user_error_summary(mapped)
+    assert SECRET_DETAIL not in public_turn_error(mapped)
+
+
+def test_unknown_mapping_never_echoes_provider_internals() -> None:
+    mapped = map_error(
+        DummyError(f"traceback with sensitive path {SECRET_DETAIL}"),
+        provider="fixture",
+    )
+
+    assert isinstance(mapped, LLMAPIError)
+    assert mapped.error_code == "llm_error"
+    assert user_error_summary(mapped) == "The model request failed. Please try again."
+    assert public_turn_error(mapped) == "The answer could not be generated. Please try again."
+    assert SECRET_DETAIL not in user_error_summary(mapped)
+    assert SECRET_DETAIL not in public_turn_error(mapped)
 
 
 def test_map_error_status_code_auth() -> None:
@@ -81,9 +219,9 @@ def test_map_error_message_context_window() -> None:
 
 def test_map_error_falls_back_to_api_error() -> None:
     """Unknown errors should fall back to generic API error mapping."""
-    mapped = map_error(DummyError("boom", status_code=500), provider="openai")
+    mapped = map_error(DummyError("boom"), provider="openai")
     assert isinstance(mapped, LLMAPIError)
-    assert mapped.status_code == 500
+    assert mapped.error_code == "llm_error"
 
 
 def test_map_error_preserves_structured_transport_error() -> None:

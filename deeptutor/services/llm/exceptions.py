@@ -62,8 +62,14 @@ class LLMProviderTransportError(LLMProviderError):
     error_code = "provider_transport"
     retryable = True
 
-    def __init__(self, message: str, *, partial_response: bool = False):
-        super().__init__(message)
+    def __init__(
+        self,
+        message: str,
+        *,
+        partial_response: bool = False,
+        provider: str | None = None,
+    ):
+        super().__init__(message, provider=provider)
         self.partial_response = partial_response
 
 
@@ -161,6 +167,21 @@ class LLMModelNotFoundError(LLMAPIError):
         self.model = model
 
 
+class LLMProviderUnavailableError(LLMAPIError):
+    """Raised when the provider itself reports a retryable 5xx failure."""
+
+    error_code = "provider_unavailable"
+    retryable = True
+
+    def __init__(
+        self,
+        message: str = "The model provider is temporarily unavailable",
+        status_code: int = 503,
+        provider: str | None = None,
+    ):
+        super().__init__(message, status_code=status_code, provider=provider)
+
+
 class LLMParseError(LLMError):
     """Raised when parsing LLM output fails."""
 
@@ -175,7 +196,17 @@ class LLMParseError(LLMError):
 
 # Multi-provider specific aliases for mapping rules
 class ProviderQuotaExceededError(LLMRateLimitError):
-    pass
+    """Quota exhaustion stays rate-limit compatible but is not mere throttling."""
+
+    error_code = "quota_exceeded"
+
+    def __init__(
+        self,
+        message: str = "Provider quota exceeded",
+        retry_after: float | None = None,
+        provider: str | None = None,
+    ):
+        super().__init__(message, retry_after=retry_after, provider=provider)
 
 
 class ProviderContextWindowError(LLMAPIError):
@@ -194,6 +225,7 @@ __all__ = [
     "LLMRateLimitError",
     "LLMAuthenticationError",
     "LLMModelNotFoundError",
+    "LLMProviderUnavailableError",
     "LLMParseError",
     "ProviderQuotaExceededError",
     "ProviderContextWindowError",

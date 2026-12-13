@@ -12,6 +12,7 @@ from datetime import datetime, timezone
 from email.utils import parsedate_to_datetime
 import logging
 import math
+import re
 
 # Import unified exceptions from exceptions.py
 from .exceptions import (
@@ -20,12 +21,36 @@ from .exceptions import (
     LLMConfigError,
     LLMError,
     LLMModelNotFoundError,
+    LLMProviderTransportError,
+    LLMProviderUnavailableError,
     LLMRateLimitError,
     LLMTimeoutError,
     ProviderContextWindowError,
+    ProviderQuotaExceededError,
 )
+from .request_compat import is_transient_transport_error
 
 logger = logging.getLogger(__name__)
+
+# Keep these explicit-status patterns aligned with the retry classifier in
+# ``provider_core/base.py``: providers often collapse an SDK exception into
+# its display text before the unified mapper sees it.
+_HTTP_STATUS_PATTERNS = (
+    re.compile(r"\bHTTP(?:/\d+(?:\.\d+)?)?\s+(?P<code>[1-5]\d{2})\b", re.IGNORECASE),
+    re.compile(
+        r"\b(?:error\s+code|http_status|status(?:\s+code)?|status_code)\s*[:=]\s*['\"]?"
+        r"(?P<code>[1-5]\d{2})\b|"
+        r"['\"](?:code|status|status_code|http_status)['\"]\s*:\s*['\"]?"
+        r"(?P<json_code>[1-5]\d{2})\b",
+        re.IGNORECASE,
+    ),
+    re.compile(
+        r"^\s*(?:Error(?: calling LLM)?[: ]\s*)?(?P<code>[1-5]\d{2})\s+"
+        r"(?:Bad Request|Unauthorized|Forbidden|Not Found|Too Many Requests|"
+        r"Internal Server Error|Bad Gateway|Service Unavailable|Gateway Timeout)\b",
+        re.IGNORECASE,
+    ),
+)
 
 
 ErrorClassifier = Callable[[Exception], bool]
@@ -122,13 +147,61 @@ def _rate_limit_error(exc: Exception, provider: str | None) -> LLMRateLimitError
     )
 
 
+def _quota_exceeded(exc: Exception) -> bool:
+    """Quota exhaustion is billing/capacity state, not ordinary throttling."""
+    return "quota" in str(exc).lower()
+
+
+def _quota_exceeded_error(exc: Exception, provider: str | None) -> ProviderQuotaExceededError:
+    return ProviderQuotaExceededError(
+        str(exc),
+        retry_after=retry_after_seconds(exc),
+        provider=provider,
+    )
+
+
+def _provider_unavailable_error(
+    exc: Exception, provider: str | None
+) -> LLMProviderUnavailableError:
+    return LLMProviderUnavailableError(
+        str(exc),
+        status_code=_status_code(exc) or 503,
+        provider=provider,
+    )
+
+
+def _provider_transport_error(exc: Exception, provider: str | None) -> LLMProviderTransportError:
+    return LLMProviderTransportError(str(exc), provider=provider)
+
+
 def _status_code(exc: Exception) -> int | None:
-    value = getattr(exc, "status_code", None)
-    if isinstance(value, int):
-        return value
     response = getattr(exc, "response", None)
-    value = getattr(response, "status_code", None)
-    return value if isinstance(value, int) else None
+    for value in (getattr(exc, "status_code", None), getattr(response, "status_code", None)):
+        if isinstance(value, bool):
+            continue
+        if isinstance(value, int):
+            status_code = value
+        elif isinstance(value, str) and value.strip().isdigit():
+            status_code = int(value.strip())
+        else:
+            continue
+        if 100 <= status_code <= 599:
+            return status_code
+
+    # Provider retry wrappers can collapse the SDK exception into display
+    # text (``Error calling LLM: Error code: 503 - ...``). Parse only explicit
+    # status fields or conventional status lines; a random number in prose is
+    # not an HTTP status.
+    text = str(exc)
+    matches: list[tuple[int, int]] = []
+    for pattern in _HTTP_STATUS_PATTERNS:
+        match = pattern.search(text)
+        if match is None:
+            continue
+        raw_code = match.groupdict().get("code") or match.groupdict().get("json_code")
+        if raw_code is not None:
+            matches.append((match.start(), int(raw_code)))
+    return min(matches)[1] if matches else None
 
 
 def _model_not_found(exc: Exception) -> bool:
@@ -162,11 +235,15 @@ _GLOBAL_RULES: list[MappingRule] = [
         factory=lambda exc, provider: LLMAuthenticationError(str(exc), provider=provider),
     ),
     MappingRule(
+        classifier=_quota_exceeded,
+        factory=_quota_exceeded_error,
+    ),
+    MappingRule(
         classifier=_class_named("RateLimitError"),
         factory=_rate_limit_error,
     ),
     MappingRule(
-        classifier=_message_contains("rate limit", "429", "quota"),
+        classifier=_message_contains("rate limit", "429"),
         factory=_rate_limit_error,
     ),
     MappingRule(
@@ -177,6 +254,10 @@ _GLOBAL_RULES: list[MappingRule] = [
         classifier=_model_not_found,
         factory=_model_not_found_error,
     ),
+    MappingRule(
+        classifier=is_transient_transport_error,
+        factory=_provider_transport_error,
+    ),
 ]
 
 
@@ -184,6 +265,8 @@ def user_error_summary(exc: Exception) -> str:
     """Short, credential-free operator-facing summary for one mapped failure."""
     if isinstance(exc, LLMConfigError):
         return "No usable chat model is configured. Open Settings → Model to connect one."
+    if isinstance(exc, ProviderQuotaExceededError):
+        return "The model provider quota was reached. Check the model settings or provider plan."
     if isinstance(exc, LLMRateLimitError):
         return "The model provider is rate limiting requests. Wait a moment, then retry."
     if isinstance(exc, LLMAuthenticationError):
@@ -196,8 +279,11 @@ def user_error_summary(exc: Exception) -> str:
         )
     if isinstance(exc, LLMTimeoutError):
         return "The model provider timed out. Retry, or check the provider endpoint."
-    text = str(exc)
-    return text[:1] + text[1:] if text else "The model request failed."
+    if isinstance(exc, LLMProviderUnavailableError):
+        return "The model provider is temporarily unavailable. Please try again in a moment."
+    if isinstance(exc, LLMProviderTransportError):
+        return "The connection to the model provider was interrupted. Please try again."
+    return "The model request failed. Please try again."
 
 
 def public_turn_error(exc: LLMError) -> str:
@@ -210,6 +296,8 @@ def public_turn_error(exc: LLMError) -> str:
             LLMAuthenticationError,
             LLMModelNotFoundError,
             LLMTimeoutError,
+            LLMProviderUnavailableError,
+            LLMProviderTransportError,
         ),
     ):
         return user_error_summary(exc)
@@ -219,17 +307,29 @@ def public_turn_error(exc: LLMError) -> str:
 def map_error(exc: Exception, provider: str | None = None) -> LLMError:
     """Map provider-specific errors to unified internal exceptions.
 
-    An exception that is already an ``LLMError`` is returned *itself*, not a
-    replacement: re-running the rules would re-classify a precise error into a
-    vaguer one (an ``LLMTimeoutError`` fell out as a bare ``LLMAPIError``), and
-    callers such as the LightRAG adapter re-raise the terminal error and
-    compare identity. Filling in ``provider`` when the raiser did not know it is
-    therefore an in-place write on the caller's exception — deliberate, and the
-    only field this function mutates.
+    A precise ``LLMError`` subclass is returned *itself*, not a replacement:
+    re-running the rules would re-classify it into a vaguer one (an
+    ``LLMTimeoutError`` fell out as a bare ``LLMAPIError``), and callers such
+    as the LightRAG adapter re-raise the terminal error and compare identity.
+    A bare ``LLMAPIError`` is only the generic carrier, though, so an explicit
+    5xx status can still upgrade it to the precise provider-unavailable type.
+    Filling in ``provider`` when the raiser did not know it is therefore an
+    in-place write on the caller's exception — deliberate, and the only field
+    this function mutates on precise errors.
     """
     if isinstance(exc, LLMError):
         if exc.provider is None:
             exc.provider = provider
+        if type(exc) is LLMAPIError:
+            status_code = _status_code(exc)
+            if status_code is not None and status_code >= 500:
+                mapped = _provider_unavailable_error(exc, exc.provider)
+                mapped.details = {
+                    **exc.details,
+                    "technical_detail": str(exc),
+                }
+                mapped.message = user_error_summary(mapped)
+                return mapped
         if type(exc) is not LLMError and "technical_detail" not in exc.details:
             detail = str(exc)
             if detail and detail != exc.message:
@@ -242,9 +342,15 @@ def map_error(exc: Exception, provider: str | None = None) -> LLMError:
     if status_code in {401, 403}:
         mapped = LLMAuthenticationError(str(exc), provider=provider)
     elif status_code == 429:
-        mapped = _rate_limit_error(exc, provider)
+        mapped = (
+            _quota_exceeded_error(exc, provider)
+            if _quota_exceeded(exc)
+            else _rate_limit_error(exc, provider)
+        )
     elif _model_not_found(exc):
         mapped = _model_not_found_error(exc, provider)
+    elif status_code is not None and status_code >= 500:
+        mapped = _provider_unavailable_error(exc, provider)
     else:
         mapped = None
     if mapped is not None:
