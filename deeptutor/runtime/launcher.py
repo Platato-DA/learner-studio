@@ -388,7 +388,14 @@ def _stream_output(prefix: str, process: subprocess.Popen[str]) -> None:
             relaying = False
 
 
-def _spawn(command: list[str], *, cwd: Path, env: dict[str, str], name: str) -> ManagedProcess:
+def _spawn(
+    command: list[str],
+    *,
+    cwd: Path,
+    env: dict[str, str],
+    name: str,
+    share_process_group: bool = False,
+) -> ManagedProcess:
     kwargs: dict[str, object] = {
         "cwd": str(cwd),
         "env": env,
@@ -405,7 +412,7 @@ def _spawn(command: list[str], *, cwd: Path, env: dict[str, str], name: str) -> 
             subprocess.CREATE_NEW_PROCESS_GROUP  # type: ignore[attr-defined]
             | subprocess.CREATE_NO_WINDOW  # type: ignore[attr-defined]
         )
-    else:
+    elif not share_process_group:
         kwargs["start_new_session"] = True
     process = subprocess.Popen(command, **kwargs)  # type: ignore[arg-type,call-overload]
     thread = threading.Thread(target=_stream_output, args=(name, process), daemon=True)
@@ -2045,7 +2052,13 @@ def start(
 
     try:
         _log(_t("start.starting_backend"))
-        backend = _spawn(backend_cmd, cwd=runtime_home, env=common_env, name="backend")
+        backend = _spawn(
+            backend_cmd,
+            cwd=runtime_home,
+            env=common_env,
+            name="backend",
+            share_process_group=desktop,
+        )
         processes.append(backend)
         _wait_for_http(
             name=_t("start.backend"),
@@ -2071,7 +2084,13 @@ def start(
             )
         else:
             _log(_t("start.starting_frontend"))
-            web = _spawn(frontend.command, cwd=frontend.cwd, env=common_env, name="frontend")
+            web = _spawn(
+                frontend.command,
+                cwd=frontend.cwd,
+                env=common_env,
+                name="frontend",
+                share_process_group=desktop,
+            )
             processes.append(web)
             _wait_for_http(
                 name=_t("start.frontend"),

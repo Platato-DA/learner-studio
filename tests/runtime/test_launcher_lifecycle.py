@@ -209,6 +209,17 @@ def test_terminate_swallows_signal_errors_and_still_reaps(monkeypatch) -> None:
     assert waited == [8]
 
 
+def test_terminate_uses_a_shared_launcher_process_group(monkeypatch) -> None:
+    """Desktop children may share the launcher pgid rather than lead their own."""
+    signals = _SignalRecorder()
+    monkeypatch.setattr(launcher, "_send_tree_signal", signals)
+    monkeypatch.setattr(launcher, "_log", lambda _message: None)
+
+    launcher._terminate(_managed(5101, pgid=5100))
+
+    assert signals.calls == [(5101, 5100, signal.SIGTERM)]
+
+
 # --------------------------------------------------------------------------
 # _kill_port_listeners — SIGTERM, wait for the port, escalate to KILL
 # --------------------------------------------------------------------------

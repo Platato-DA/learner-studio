@@ -208,7 +208,90 @@ mod tests {
     use super::*;
     use crate::runtime::{spawn_plan, RuntimeResolution, RuntimeSource};
     use std::ffi::{OsStr, OsString};
+    #[cfg(unix)]
+    use std::fs;
     use std::path::{Path, PathBuf};
+
+    #[cfg(unix)]
+    fn unix_pid_alive(pid: u32) -> bool {
+        unsafe {
+            libc::kill(pid as libc::pid_t, 0) == 0
+                || io::Error::last_os_error().raw_os_error() == Some(libc::EPERM)
+        }
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn process_group_signal_reaches_shell_descendants() {
+        use std::os::unix::process::CommandExt;
+
+        let unique = std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .map(|duration| duration.as_nanos())
+            .unwrap_or_default();
+        let pid_path = std::env::temp_dir().join(format!(
+            "learner-studio-process-group-{}-{unique}.pid",
+            std::process::id()
+        ));
+        let mut command = Command::new("sh");
+        command
+            .arg("-c")
+            .arg("sleep 30 & echo $! > \"$LEARNER_STUDIO_TEST_PID_FILE\"; wait")
+            .env("LEARNER_STUDIO_TEST_PID_FILE", &pid_path)
+            .stdin(Stdio::null())
+            .stdout(Stdio::null())
+            .stderr(Stdio::null())
+            .process_group(0);
+        let mut child = command.spawn().expect("spawn shell process-group fixture");
+
+        let mut sleep_pid = None;
+        let pid_deadline = Instant::now() + Duration::from_secs(2);
+        while Instant::now() < pid_deadline {
+            if let Ok(raw) = fs::read_to_string(&pid_path) {
+                if let Ok(pid) = raw.trim().parse::<u32>() {
+                    sleep_pid = Some(pid);
+                    break;
+                }
+            }
+            thread::sleep(Duration::from_millis(10));
+        }
+        let Some(sleep_pid) = sleep_pid else {
+            signal_process_group(child.id(), libc::SIGKILL);
+            let _ = child.kill();
+            let _ = child.wait();
+            let _ = fs::remove_file(&pid_path);
+            panic!("shell process-group fixture did not report its sleep child");
+        };
+
+        signal_process_group(child.id(), libc::SIGTERM);
+        let term_deadline = Instant::now() + Duration::from_secs(2);
+        let mut exited_by_term = false;
+        while Instant::now() < term_deadline {
+            match child.try_wait() {
+                Ok(Some(_)) => {
+                    exited_by_term = true;
+                    break;
+                }
+                Ok(None) => thread::sleep(Duration::from_millis(10)),
+                Err(_) => break,
+            }
+        }
+        if !exited_by_term {
+            signal_process_group(child.id(), libc::SIGKILL);
+            let _ = child.kill();
+            let _ = child.wait();
+        }
+
+        let descendant_deadline = Instant::now() + Duration::from_secs(2);
+        while unix_pid_alive(sleep_pid) && Instant::now() < descendant_deadline {
+            thread::sleep(Duration::from_millis(10));
+        }
+        let descendant_alive = unix_pid_alive(sleep_pid);
+        let _ = fs::remove_file(&pid_path);
+
+        assert!(exited_by_term, "shell did not exit after SIGTERM");
+        assert!(!descendant_alive, "sleep descendant survived SIGTERM");
+    }
 
     #[test]
     fn command_uses_pipes_and_working_directory() {
