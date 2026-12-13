@@ -394,17 +394,29 @@ def _clean_pdf_lines(pages: list[list[_PdfLine]], page_count: int) -> None:
     angles: dict[str, list[float]] = defaultdict(list)
     repeated: set[str] = set()
     margins: Counter[tuple[str, str]] = Counter()
-    for lines in pages:
+    margin_texts: dict[tuple[str, str], set[str]] = defaultdict(set)
+    margin_repeat_pages: Counter[tuple[str, str]] = Counter()
+    horizontal_pages: dict[str, set[int]] = defaultdict(set)
+    for page_index, lines in enumerate(pages):
         diagonal: set[str] = set()
         bands: dict[str, list[int]] = defaultdict(list)
+        page_margins: Counter[tuple[str, str]] = Counter()
         for line in lines:
             if line.angle is not None:
                 angles[line.text].append(line.angle)
                 if line.text in diagonal:
                     repeated.add(line.text)
                 diagonal.add(line.text)
+            elif len(line.text) <= 4:
+                horizontal_pages[line.text].add(page_index)
             if line.band is not None:
                 bands[line.text].append(line.band)
+            if line.margin:
+                margin_texts[line.margin].add(line.text)
+                page_margins[line.margin] += 1
+        for key, count in page_margins.items():
+            if count > 1:
+                margin_repeat_pages[key] += 1
         margins.update({line.margin for line in lines if line.margin})
         tiled = {text for text, rows in bands.items() if len(rows) >= 4 and len(set(rows)) >= 2}
         lines[:] = [line for line in lines if line.band is None or line.text not in tiled]
@@ -417,10 +429,48 @@ def _clean_pdf_lines(pages: list[list[_PdfLine]], page_count: int) -> None:
         if text in repeated or len(votes) >= min_pages
     }
     clips = _watermark_fragments(angles, confirmed)
+
+    def short_document_template(key: tuple[str, str], count: int) -> bool:
+        # A document below five pages never reaches the document-frequency
+        # evidence the long-file rule needs, so repetition has to be stronger:
+        # on *every* page, and either varying only in its digits ("Page 1 of
+        # 3" vs "Page 2 of 3") or repeating the identical line several times
+        # inside the same margin band. Several raw forms prove a running page
+        # number; a byte-identical line appearing once per page — a table
+        # header repeated on every continuation page, say — carries no such
+        # evidence and stays.
+        return (
+            2 <= page_count < 5
+            and count == page_count
+            and (len(margin_texts[key]) > 1 or margin_repeat_pages[key] == page_count)
+        )
+
     templates = {
         key
         for key, count in margins.items()
-        if page_count >= 5 and count >= 4 and count * 10 >= page_count * 7
+        if (page_count >= 5 and count >= 4 and count * 10 >= page_count * 7)
+        or short_document_template(key, count)
+    }
+
+    # Clipped watermark fragments can lose the original rotation and arrive as
+    # horizontal one- or two-character rows ("中" and "国" beside a repeated
+    # "中国大学MOOC" mark). They are removable only when a confirmed rotated
+    # watermark — or a horizontal mark already condemned as repeated margin
+    # noise — contains the exact short row, and that row recurs across pages.
+    # The full horizontal mark itself is never condemned this way: a body line
+    # naming the watermark text can be legitimate prose.
+    repeated_margin_texts = {
+        text
+        for key in templates
+        if margin_repeat_pages[key] == page_count
+        for text in margin_texts[key]
+    }
+    noise_marks = set(confirmed) | repeated_margin_texts
+    horizontal_clips = {
+        text
+        for text, occurrences in horizontal_pages.items()
+        if len(occurrences) >= min_pages
+        and any(len(text) < len(mark) and text in mark for mark in noise_marks)
     }
     oversized = math.inf
     if page_count == 1:
@@ -429,7 +479,7 @@ def _clean_pdf_lines(pages: list[list[_PdfLine]], page_count: int) -> None:
 
     def is_noise(line: _PdfLine) -> bool:
         if line.angle is None:
-            return line.margin in templates
+            return line.margin in templates or line.text in horizontal_clips
         return (
             line.text in confirmed
             or (line.light and line.size >= oversized)

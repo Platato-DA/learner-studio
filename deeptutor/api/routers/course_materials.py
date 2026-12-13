@@ -18,7 +18,7 @@ import tempfile
 
 from fastapi import APIRouter, File, Form, HTTPException, Query, UploadFile
 from fastapi.responses import Response
-from pydantic import UUID4, BaseModel, Field, ValidationError
+from pydantic import UUID4, BaseModel, Field, StrictBool, ValidationError, field_validator
 
 from deeptutor.api.utils.http_headers import file_headers
 from deeptutor.services.course_humanities import HumanitiesAnalysisRequest, analyze_source
@@ -335,6 +335,21 @@ async def read_material_page(
 
 class PageVisionRequest(BaseModel):
     version: str = Field(pattern=r"^[0-9a-f]{64}$")
+    #: Reading a page with a vision model sends that page's image to the
+    #: configured provider, so the request is only meaningful when the student
+    #: just confirmed the dialog that names the model. The field is required
+    #: and must be JSON ``true``: a missing, false or merely truthy value is a
+    #: client bug (or a caller who never showed the confirmation), not a
+    #: consent, and fails validation before any byte leaves the machine.
+    #: ``StrictBool`` because ``Literal[True]`` still accepts the integer 1.
+    confirmed_by_user: StrictBool
+
+    @field_validator("confirmed_by_user")
+    @classmethod
+    def _vision_read_must_be_confirmed(cls, value: bool) -> bool:
+        if value is not True:
+            raise ValueError("the vision read must be confirmed by the user")
+        return value
 
 
 @router.post("/{course_id}/materials/{material_id}/pages/{page_number}/vision-read")

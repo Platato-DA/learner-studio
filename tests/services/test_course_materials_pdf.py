@@ -91,6 +91,67 @@ def test_tiled_marks_and_clips_never_enter_headings_or_citations(tmp_path):
         assert not any(word in point.title + point.summary for word in ("中", "大学", "MOOC"))
 
 
+def _short_mooc_pdf(pages=4):
+    """The four-page MOOC shape: tiled diagonal marks plus horizontal clips."""
+    bodies = (
+        "进程里执行外部脚本时，应当先明确输入输出路径，再检查返回码。",
+        "正弦曲线的振幅决定波峰与波谷之间的距离，周期决定相邻波峰的位置。",
+        "采样间隔决定相邻两个观测点的时间距离，进而影响重建质量的上限。",
+        "滤波器组可以分离不同频率的信号成分，并保留各频段的主要特征。",
+    )
+    with fitz.open() as doc:
+        for index in range(pages):
+            page = doc.new_page(width=600, height=800)
+            for x in (50, 240, 420):
+                for y in (150, 340, 530, 720):
+                    _diagonal(page, (x, y), "中国大学MOOC")
+            # The clipped horizontal rows carry no angle at all. The first two
+            # sit inside the header band and repeat on every page; the single
+            # characters are the edge fragments seen in the real sample.
+            page.insert_text((50, 30), "中国大学MOOC", fontname="china-s", fontsize=10)
+            page.insert_text((50, 48), "中国大学MOOC", fontname="china-s", fontsize=10)
+            page.insert_text((18, 120), "中", fontname="china-s", fontsize=10)
+            page.insert_text((570, 160), "国", fontname="china-s", fontsize=10)
+            page.insert_text(
+                (50, 92),
+                f"《Python 数据分析》 第 {index + 1} 页 / 共 {pages} 页",
+                fontname="china-s",
+                fontsize=10,
+            )
+            page.insert_text(
+                (60, 150), bodies[index % len(bodies)], fontname="china-s", fontsize=12
+            )
+            page.insert_text((60, 200), "准确率 (%)", fontname="china-s", fontsize=10)
+        return doc.tobytes()
+
+
+def test_short_mooc_watermark_and_angleless_fragments_never_enter_text_or_citations(tmp_path):
+    data = _short_mooc_pdf()
+    with fitz.open(stream=data, filetype="pdf") as doc:
+        raw = doc[0].get_text().splitlines()
+        assert raw.count("中国大学MOOC") >= 2
+        assert "中" in raw and "国" in raw
+
+    result = extract_original(data, filename="mooc.pdf")
+    assert len(result.pages) == 4
+    for page in result.pages:
+        lines = page.text.splitlines()
+        assert "中国大学MOOC" not in page.text
+        assert "中" not in lines and "国" not in lines
+        assert "准确率 (%)" in lines, "a real table label must survive the watermark cleanup"
+        assert any("。" in line for line in lines)
+        assert all("中国大学MOOC" not in heading.text for heading in result.headings)
+
+    service = CourseMaterialService(root=tmp_path)
+    material = service.import_material("signals", filename="mooc.pdf", data=data, background=False)
+    assert material.knowledge_points
+    for point in material.knowledge_points:
+        reading = service.read_evidence("signals", point.id, version=material.version)
+        assert reading["reason"] == "ok"
+        assert "中国大学MOOC" not in reading["quote"]
+        assert reading["quote"].splitlines()[0] not in {"中", "国"}
+
+
 def test_page_limit_applies_after_removing_watermarks_drawn_before_body():
     rows = [
         f"Sample {number:02d}: The sampling interval is the time between consecutive observations."
@@ -155,6 +216,39 @@ def test_watermark_cannot_make_a_scan_readable(monkeypatch):
     assert page.status == "unavailable" and page.reason == "image_only"
 
 
+def test_a_600_page_pdf_marks_page_401_as_over_the_limit_not_unsupported():
+    from deeptutor.services.course_materials.types import MAX_PAGES, PageRecord
+
+    assert MAX_PAGES == 400, "the product copy and this regression both describe the 400-page cap"
+    with fitz.open() as doc:
+        for number in range(1, 601):
+            page = doc.new_page(width=240, height=240)
+            if number <= MAX_PAGES:
+                page.insert_text(
+                    (20, 120),
+                    f"Page {number}: the sampling interval determines the distance between observations.",
+                    fontsize=8,
+                )
+        data = doc.tobytes()
+
+    extraction = extract_original(data, filename="600-pages.pdf")
+    assert extraction.total_pages == 600
+    assert extraction.truncated
+    assert len(extraction.pages) == MAX_PAGES
+
+    records = classify_pages(extraction)
+    assert len(records) == 600
+    over = records[MAX_PAGES]
+    assert over.number == 401
+    assert over.status == "unavailable"
+    assert over.reason == "page_limit_exceeded", "the cap is a budget, not a format rejection"
+    # The stored row round-trips: a reason outside the vocabulary would be
+    # silently rewritten to empty_page and misreport the file all over again.
+    assert PageRecord.from_dict(over.to_dict()).reason == "page_limit_exceeded"
+    assert all(record.reason == "text_layer" for record in records[:MAX_PAGES])
+    assert all(record.reason == "page_limit_exceeded" for record in records[MAX_PAGES:])
+
+
 @pytest.mark.parametrize("count", [1, 2])
 def test_protect_chart_labels_formulas_and_table_cells(count):
     with fitz.open() as doc:
@@ -186,7 +280,7 @@ def test_protect_chart_labels_formulas_and_table_cells(count):
     assert ("示例" in result.pages[0].text) == (count == 2)
 
 
-@pytest.mark.parametrize(("count", "hits"), [(4, 2), (8, 3)])
+@pytest.mark.parametrize(("count", "hits"), [(2, 2), (3, 2), (4, 2), (8, 3)])
 def test_document_frequency_and_fragment_angle(count, hits):
     with fitz.open() as doc:
         for i in range(count):
@@ -219,6 +313,78 @@ def test_repeat_templates_must_stay_in_the_margins():
             f"Lecture | {page.number}",
             "Last paragraph",
         ]
+
+
+def _short_furnished_pdf(pages=4):
+    """A short PDF whose every page carries running furniture in the margins.
+
+    The digit-varying header and footer are generated page furniture; the
+    constant table header repeated at the top of each page is genuine content
+    that happens to sit inside the margin band.
+    """
+    with fitz.open() as doc:
+        for i in range(pages):
+            page = doc.new_page(width=600, height=800)
+            page.insert_text((50, 34), f"实验讲义 · 第 {i + 1} 讲", fontname="china-s", fontsize=10)
+            page.insert_text((50, 62), "准确率 (%)", fontname="china-s", fontsize=10)
+            page.insert_text(
+                (50, 200),
+                f"第{'一二三四'[i]}组实验说明采样间隔决定相邻两个观测点的时间距离，进而影响重建质量的上限。",
+                fontname="china-s",
+                fontsize=12,
+            )
+            page.insert_text(
+                (50, 770), f"第 {i + 1} 页 · 共 {pages} 页", fontname="china-s", fontsize=10
+            )
+        return doc.tobytes()
+
+
+def test_short_pdf_drops_digit_varying_margins_but_keeps_table_headers():
+    data = _short_furnished_pdf()
+    with fitz.open(stream=data, filetype="pdf") as doc:
+        assert "第 1 页 · 共 4 页" in doc[0].get_text()
+
+    result = extract_original(data, filename="short.pdf")
+    assert len(result.pages) == 4
+    for page in result.pages:
+        lines = page.text.splitlines()
+        assert not any("页 · 共" in line for line in lines), "page footer is furniture"
+        assert not any(line.startswith("实验讲义 · 第") for line in lines), (
+            "running header is furniture"
+        )
+        assert "准确率 (%)" in lines, "an identical repeated table header is content, not furniture"
+        assert any("采样间隔" in line for line in lines)
+
+
+def test_short_pdf_citations_quote_body_text_not_furniture(tmp_path):
+    service = CourseMaterialService(root=tmp_path)
+    material = service.import_material(
+        "signals", filename="short.pdf", data=_short_furnished_pdf(), background=False
+    )
+    assert material.knowledge_points
+    for point in material.knowledge_points:
+        reading = service.read_evidence("signals", point.id, version=material.version)
+        assert reading["reason"] == "ok"
+        assert "页 · 共" not in reading["quote"]
+        assert "实验讲义 · 第" not in reading["quote"]
+
+
+def test_single_page_pdf_keeps_constant_margins_without_repetition_evidence():
+    with fitz.open() as doc:
+        page = doc.new_page(width=600, height=800)
+        page.insert_text((50, 34), "课程讲义", fontname="china-s", fontsize=10)
+        page.insert_text(
+            (50, 200),
+            "采样间隔决定相邻两个观测点的时间距离，进而影响重建质量的上限。",
+            fontname="china-s",
+            fontsize=12,
+        )
+        page.insert_text((50, 770), "第 1 页 · 共 1 页", fontname="china-s", fontsize=10)
+        result = extract_original(doc.tobytes(), filename="one.pdf")
+    lines = result.pages[0].text.splitlines()
+    # One page offers no repetition evidence at all: nothing may be dropped.
+    assert "课程讲义" in lines
+    assert "第 1 页 · 共 1 页" in lines
 
 
 def test_parse_once_and_fallback_to_plain_text(monkeypatch):

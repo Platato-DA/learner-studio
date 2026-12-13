@@ -68,6 +68,25 @@ def test_list_llm_options_is_redacted_and_marks_active_default():
     assert "extra_headers" not in payload["options"][0]
 
 
+def test_list_llm_options_reports_vision_capability_and_endpoint_locality():
+    catalog = _catalog()
+    catalog["services"]["llm"]["profiles"][0]["models"][1]["capabilities"] = {"vision": False}
+    payload = list_llm_options(catalog)
+    gemini, gpt, llama = payload["options"]
+    # Static tables know Gemini Flash reads images; the user override on the
+    # GPT entry wins over the tables; a plain Llama cannot see.
+    assert gemini["supports_vision"] is True
+    assert gpt["supports_vision"] is False, "the user's own declaration must win"
+    assert llama["supports_vision"] is False
+    # Locality follows the endpoint, not the marketing page: a hosted router is
+    # cloud even for a local-looking model name, localhost stays on-device.
+    assert gemini["is_local"] is False
+    assert llama["is_local"] is True
+    catalog["services"]["llm"]["profiles"][1]["base_url"] = "http://192.168.1.20:11434/v1"
+    moved = list_llm_options(catalog)["options"][2]
+    assert moved["is_local"] is False, "a LAN endpoint still leaves this machine"
+
+
 def test_apply_llm_selection_to_catalog_returns_copy_with_selected_active_ids():
     selected = apply_llm_selection_to_catalog(
         _catalog(), LLMSelection(profile_id="p2", model_id="m3")

@@ -222,6 +222,12 @@ describe('PDF originals', () => {
     expect(button('就这页提问').title).toContain('末尾')
     fireEvent.click(button('放大'))
     await waitFor(() => expect(reader.getByRole('img')).toHaveAttribute('width', '800'))
+    // The zoomed page scrolls inside its own viewport: the container keeps a
+    // readable floor and ceiling instead of collapsing or bursting the dialog.
+    const scrollBox = reader.getByRole('img').parentElement!
+    expect(scrollBox).toHaveClass('overflow-auto')
+    expect(scrollBox.className).toContain('min-h-[220px]')
+    expect(scrollBox.className).toContain('max-h-')
     fireEvent.click(button('适应宽度，当前 125%'))
     fireEvent.click(button('提取文本'))
     expect(reader.getByText(/本页的图片或图表/)).toBeVisible()
@@ -401,6 +407,42 @@ describe('Stage 2 course-material evidence guidance', () => {
 
     await waitFor(() => expect(fixture.evidence).toHaveBeenCalledWith('course-1', 'kp-1'))
     expect(await screen.findByRole('dialog', { name: '原件' })).toHaveTextContent('第一行原文')
+  })
+
+  it('syncs the first citation to the selected material and truncates a 197-char filename', async () => {
+    const longName = `week-01-${'采'.repeat(185)}.pdf`
+    expect(longName.length).toBe(197)
+    const first = material({
+      id: 'material-0', filename: longName,
+      knowledge_points: [point({ id: 'kp-a', title: '第一份材料的要点' })],
+    })
+    const second = material({
+      id: 'material-1', filename: 'short.pdf',
+      knowledge_points: [point({ id: 'kp-b', title: '第二份材料的要点' })],
+    })
+    fixture.list.mockResolvedValue({ materials: [first, second], capability: null })
+    render(<CourseMaterials courseId="course-1" />)
+
+    const card = await screen.findByRole('complementary', { name: '第一条引文' })
+    expect(card).toHaveTextContent('第一份材料的要点')
+    // A long filename ellipsizes in place and keeps the full name on hover,
+    // instead of wrapping into a tall row or overflowing towards the chat.
+    const pill = screen.getByRole('button', { name: longName })
+    expect(pill).toHaveClass('truncate')
+    expect(pill).not.toHaveAttribute('title')
+    const describedBy = pill.getAttribute('aria-describedby')
+    expect(describedBy).toBeTruthy()
+    expect(document.getElementById(describedBy!)).toHaveTextContent(longName)
+    // The selected-material heading and the citation card source line keep the
+    // native full-text hint because they are static text; the interactive pill
+    // uses the shared tooltip instead.
+    const named = screen.getAllByTitle(longName)
+    expect(named.length).toBeGreaterThanOrEqual(2)
+    for (const element of named) expect(element).toHaveClass('truncate')
+
+    fireEvent.click(screen.getByRole('button', { name: 'short.pdf' }))
+    expect(await screen.findByRole('complementary', { name: '第一条引文' })).toHaveTextContent('第二份材料的要点')
+    expect(screen.getByRole('complementary', { name: '第一条引文' })).not.toHaveTextContent('第一份材料的要点')
   })
 
   it('shows the concise readable-without-points guidance instead of inventing a citation', async () => {

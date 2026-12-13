@@ -17,6 +17,8 @@ export interface LLMOption extends LLMSelection {
   reasoning_effort?: string;
   supported_reasoning_efforts?: string[];
   supports_vision?: boolean;
+  /** Whether the model's endpoint is this machine, judged by its address. */
+  is_local?: boolean;
   credential_configured?: boolean;
   is_active_default: boolean;
 }

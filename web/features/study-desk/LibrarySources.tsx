@@ -151,6 +151,7 @@ export function LibrarySources({ view, workspace, choices, applyChoices, refresh
       case 'corrupt': return copy('文件损坏或格式不完整。可重试读取，或换一份文件。', 'The file is corrupt or incomplete. Retry reading or replace the file.')
       case 'time_budget': return copy('解析超时。可重试读取，或拆分成更小的文件。', 'Reading timed out. Retry or split the file into smaller parts.')
       case 'unsupported': return copy('暂不支持这种格式。可使用 PDF、PPTX、DOCX、MD、TXT 或 JPG、PNG、WebP。', 'This format is unsupported. Use PDF, PPTX, DOCX, MD, TXT, JPG, PNG or WebP.')
+      case 'page_limit_exceeded': return copy('一份文件只自动读取前 400 页。可以拆分文件读取后面的内容，或打开原页用画面识别阅读。', 'Only the first 400 pages of one file are read automatically. Split the file to read the rest, or open the original page and read it with vision.')
       case 'ocr_low_confidence': return copy('文字识别置信度低。可打开原件核对，或提供更清晰的文本。', 'Text recognition confidence is low. Check the original or provide clearer text.')
       case 'formula_text_incomplete': return copy('公式文本不完整。可打开原件核对。', 'Formula text is incomplete. Check the original.')
       default: return ''
