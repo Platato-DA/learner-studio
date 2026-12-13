@@ -83,4 +83,27 @@ describe('pickFirstCitation', () => {
     ])], 'en')
     expect(picked?.point.id).toBe('kp-valid')
   })
+
+  it('prefers a citation from the selected material while it has one', () => {
+    const first = material([point('kp-first', 1, ['First material quote.'])], { id: 'material-1' })
+    const second = material([point('kp-second', 2, ['Second material quote.'])], { id: 'material-2' })
+    const picked = pickFirstCitation([first, second], 'en', 'material-2')
+    expect(picked?.material.id).toBe('material-2')
+    expect(picked?.point.id).toBe('kp-second')
+  })
+
+  it('falls back to other readable materials when the selected one has no citation', () => {
+    const first = material([point('kp-first', 1, ['First material quote.'])], { id: 'material-1' })
+    const empty = material([point('kp-stale', 1, ['Stale quote.'], { status: 'stale' })], { id: 'material-2' })
+    const picked = pickFirstCitation([first, empty], 'en', 'material-2')
+    expect(picked?.material.id).toBe('material-1')
+    expect(picked?.point.id).toBe('kp-first')
+  })
+
+  it('ignores a selection that is not among the materials', () => {
+    const first = material([point('kp-first', 1, ['First material quote.'])], { id: 'material-1' })
+    const second = material([point('kp-second', 2, ['Second material quote.'])], { id: 'material-2' })
+    const picked = pickFirstCitation([first, second], 'en', 'material-gone')
+    expect(picked?.material.id).toBe('material-1')
+  })
 })

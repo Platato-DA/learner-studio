@@ -7,8 +7,17 @@ export type FirstCitation = {
   evidence: MaterialEvidence
 }
 
-export function pickFirstCitation(materials: readonly CourseMaterial[], locale: string): FirstCitation | null {
-  for (const material of materials) {
+export function pickFirstCitation(
+  materials: readonly CourseMaterial[],
+  locale: string,
+  preferredMaterialId?: string,
+): FirstCitation | null {
+  // The citation card speaks for the material the student is looking at. When
+  // that one has nothing quotable, the rest still answer in their own order.
+  const ordered = preferredMaterialId
+    ? [...materials].sort((a, b) => (a.id === preferredMaterialId ? -1 : b.id === preferredMaterialId ? 1 : 0))
+    : materials
+  for (const material of ordered) {
     let first: FirstCitation | undefined
     for (const point of material.knowledge_points) {
       if (point.status === 'stale' || point.page < 1 || point.page > material.page_count) continue

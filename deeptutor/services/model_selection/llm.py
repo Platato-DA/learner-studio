@@ -105,6 +105,40 @@ def _credential_ready(profile: dict[str, Any], provider: str) -> bool:
     return bool(str(value or "").strip())
 
 
+def vision_capability(binding: str, model: str, declared: Any = None) -> bool:
+    """What a vision read would conclude about one model.
+
+    The user's own declaration answers first — it is exactly what the runtime
+    override table is registered from — and the static capability tables answer
+    otherwise, so this agrees with the check the extraction path performs.
+    """
+    if type(declared) is bool:
+        return declared
+    from deeptutor.services.llm.capabilities import supports_vision
+
+    return bool(supports_vision(binding, model))
+
+
+def _is_local_endpoint(binding: str, base_url: str) -> bool:
+    """Whether one option's endpoint is this machine, judged by its address.
+
+    The host decides, not the provider's brand: an Ollama binding pointed at a
+    LAN box still sends the image across the network, and a custom endpoint on
+    127.0.0.1 stays on-device however exotic its name is. Only when no address
+    resolves at all does the registry's own local flag answer.
+    """
+    from urllib.parse import urlparse
+
+    url = str(base_url or "").strip()
+    spec = find_by_name(binding)
+    if not url and spec is not None:
+        url = str(getattr(spec, "default_api_base", "") or "")
+    host = urlparse(url).hostname if url else None
+    if host:
+        return host == "localhost" or host == "::1" or host.startswith("127.")
+    return bool(spec is not None and spec.is_local)
+
+
 def list_llm_options(catalog: dict[str, Any]) -> dict[str, Any]:
     """Return a redacted list of configured chat-selectable LLM models."""
     service = _llm_service(catalog)
@@ -170,6 +204,15 @@ def list_llm_options(catalog: dict[str, Any]) -> dict[str, Any]:
             for capability in ("reasoning", "vision"):
                 if type(declared.get(capability)) is bool:
                     option[f"declared_{capability}"] = declared[capability]
+            # The confirmation dialog names the model from these: whether a
+            # vision read would accept it, and whether the image leaves this
+            # machine.
+            option["supports_vision"] = vision_capability(
+                model_provider, model_value, declared.get("vision")
+            )
+            option["is_local"] = _is_local_endpoint(
+                model_provider, str(effective.get("base_url") or "")
+            )
             options.append(option)
 
     active_option = next(
@@ -217,5 +260,6 @@ __all__ = [
     "LLMSelection",
     "VALID_REASONING_EFFORTS",
     "apply_llm_selection_to_catalog",
+    "vision_capability",
     "list_llm_options",
 ]

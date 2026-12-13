@@ -44,6 +44,7 @@ from .types import (
     REASON_IMAGE_ONLY,
     REASON_NO_POINTS,
     REASON_OCR_LOW_CONFIDENCE,
+    REASON_PAGE_LIMIT_EXCEEDED,
     REASON_SPARSE_TEXT,
     REASON_TEXT_LAYER,
     REASON_TIME_BUDGET,
@@ -289,6 +290,8 @@ def classify_pages(extraction: ExtractionResult) -> list[PageRecord]:
             )
         )
     # Pages the extractor never reached (page cap) are still part of the file.
+    # They are over the automatic-read budget, not an unsupported format:
+    # the student can split the file or read one of these pages visually.
     covered = {record.number for record in records}
     for number in range(1, max(extraction.total_pages, 0) + 1):
         if number in covered:
@@ -297,7 +300,7 @@ def classify_pages(extraction: ExtractionResult) -> list[PageRecord]:
             PageRecord(
                 number=number,
                 status=PAGE_UNAVAILABLE,
-                reason=REASON_UNSUPPORTED if extraction.truncated else REASON_EMPTY_PAGE,
+                reason=REASON_PAGE_LIMIT_EXCEEDED if extraction.truncated else REASON_EMPTY_PAGE,
                 characters=0,
                 text="",
             )
@@ -316,7 +319,8 @@ def page_reason_key(reason: str) -> str:
         REASON_EMPTY_PAGE: "No text on this page",
         REASON_TIME_BUDGET: "Parsing stopped before reaching this page",
         REASON_CORRUPT: "This page could not be read",
-        REASON_UNSUPPORTED: "Beyond the page limit for one material",
+        REASON_UNSUPPORTED: "This page format is not supported yet",
+        REASON_PAGE_LIMIT_EXCEEDED: "Beyond the page limit for one material",
         REASON_OCR_LOW_CONFIDENCE: "Scanned page read with low confidence",
         REASON_FORMULA_TEXT_INCOMPLETE: "Formula symbols may be missing. Check the original page.",
     }.get(reason, "Reading status unknown")
@@ -774,6 +778,90 @@ def _point_from_span(
     )
 
 
+def _page_point_candidates(
+    material_id: str,
+    chapter: Chapter,
+    record: PageRecord,
+    *,
+    slide_mode: bool,
+    furniture: set[str],
+) -> list[tuple[KnowledgePoint, set[str], bool]]:
+    """One page's viable points in reading order, before any budget is spent.
+
+    Each entry is ``(point, title_tokens, allow_chapter_title)`` — the same
+    triple the chapter loop hands to its acceptance closure, so gathering them
+    ahead of time changes nothing about what is filtered or why.
+    """
+    candidates: list[tuple[KnowledgePoint, set[str], bool]] = []
+    slide_body: _Sentence | None = None
+    if slide_mode:
+        structure = _slide_structure(record.text, furniture)
+        if structure is None:
+            # No title line, or no substantive body line: a slide-shaped
+            # fragment must not become a confident knowledge point.
+            return candidates
+        slide_title, slide_body = structure
+        point = _point_from_span(
+            material_id,
+            chapter,
+            record,
+            title=slide_title,
+            start=slide_body.start,
+            end=slide_body.end,
+        )
+        candidates.append((point, _tokens(slide_title), True))
+
+    for sentence in sentence_spans(record.text):
+        if slide_mode:
+            if slide_body is None or sentence.start < slide_body.start:
+                # The title line names the slide; it is not itself the
+                # evidence-backed claim.
+                continue
+            if sentence.start < slide_body.end and sentence.end > slide_body.start:
+                # The structural point above already represents the first
+                # body line under the slide title.
+                continue
+            body = display_text(sentence.text)
+            if len(body) < SLIDE_BODY_MIN_CHARS:
+                continue
+            # Repeated running heads/footers stay noise on slides too.
+            if any(
+                _furniture_key(line) in furniture
+                for line in sentence.text.splitlines()
+                if line.strip()
+            ):
+                continue
+        else:
+            body = display_text(sentence.text)
+            # A short sentence can still be the whole claim ("二分查找依赖
+            # 有序这一前提。"), so length alone is the wrong filter. What
+            # separates a claim from a fragment is punctuation: a table cell
+            # or a running head does not end in a full stop.
+            is_formula_or_bullet = any(char in body for char in "=：:•→") or bool(
+                _LABEL.match(body)
+            )
+            if len(body) < 6 or (
+                not body.endswith(_SENTENCE_TERMINALS) and not is_formula_or_bullet
+            ):
+                continue
+            if _furniture_key(body) in furniture:
+                continue
+
+        title = _title_from_sentence(body)
+        if len(title) < (SLIDE_TITLE_MIN_CHARS if slide_mode else 4):
+            continue
+        point = _point_from_span(
+            material_id,
+            chapter,
+            record,
+            title=title,
+            start=sentence.start,
+            end=sentence.end,
+        )
+        candidates.append((point, _tokens(title), False))
+    return candidates
+
+
 def derive_knowledge_points(
     material_id: str,
     chapters: Sequence[Chapter],
@@ -829,77 +917,28 @@ def derive_knowledge_points(
             seen_titles.append(title_tokens)
             return True
 
-        for record in readable:
-            slide_body: _Sentence | None = None
-            if slide_mode:
-                structure = _slide_structure(record.text, furniture)
-                if structure is None:
-                    # No title line, or no substantive body line: a slide-shaped
-                    # fragment must not become a confident knowledge point.
-                    continue
-                slide_title, slide_body = structure
-                title_tokens = _tokens(slide_title)
-                point = _point_from_span(
-                    material_id,
-                    chapter,
-                    record,
-                    title=slide_title,
-                    start=slide_body.start,
-                    end=slide_body.end,
-                )
-                accept(point, title_tokens, allow_chapter_title=True)
-
-            for sentence in sentence_spans(record.text):
-                if slide_mode:
-                    if slide_body is None or sentence.start < slide_body.start:
-                        # The title line names the slide; it is not itself the
-                        # evidence-backed claim.
-                        continue
-                    if sentence.start < slide_body.end and sentence.end > slide_body.start:
-                        # The structural point above already represents the first
-                        # body line under the slide title.
-                        continue
-                    body = display_text(sentence.text)
-                    if len(body) < SLIDE_BODY_MIN_CHARS:
-                        continue
-                    # Repeated running heads/footers stay noise on slides too.
-                    if any(
-                        _furniture_key(line) in furniture
-                        for line in sentence.text.splitlines()
-                        if line.strip()
-                    ):
-                        continue
-                else:
-                    body = display_text(sentence.text)
-                    # A short sentence can still be the whole claim ("二分查找依赖
-                    # 有序这一前提。"), so length alone is the wrong filter. What
-                    # separates a claim from a fragment is punctuation: a table cell
-                    # or a running head does not end in a full stop.
-                    is_formula_or_bullet = any(char in body for char in "=：:•→") or bool(
-                        _LABEL.match(body)
-                    )
-                    if len(body) < 6 or (
-                        not body.endswith(_SENTENCE_TERMINALS) and not is_formula_or_bullet
-                    ):
-                        continue
-                    if _furniture_key(body) in furniture:
-                        continue
-
-                title = _title_from_sentence(body)
-                if len(title) < (SLIDE_TITLE_MIN_CHARS if slide_mode else 4):
-                    continue
-                title_tokens = _tokens(title)
-                point = _point_from_span(
-                    material_id,
-                    chapter,
-                    record,
-                    title=title,
-                    start=sentence.start,
-                    end=sentence.end,
-                )
-                accept(point, title_tokens)
+        # Candidates are collected per page first, then admitted in two passes:
+        # pass one offers every readable page its first viable candidate, pass
+        # two spends the remaining budget in reading order. A dense opening
+        # page can no longer consume the whole chapter budget before a later
+        # page is even considered, while the dedupe rules inside ``accept``
+        # (which only ever tighten as titles accumulate) stay exactly the same.
+        per_page = [
+            _page_point_candidates(
+                material_id, chapter, record, slide_mode=slide_mode, furniture=furniture
+            )
+            for record in readable
+        ]
+        for pass_one in (True, False):
+            for candidates in per_page:
                 if len(chapter_points) >= MAX_POINTS_PER_CHAPTER:
                     break
+                for point, title_tokens, allow_chapter_title in candidates:
+                    if len(chapter_points) >= MAX_POINTS_PER_CHAPTER:
+                        break
+                    admitted = accept(point, title_tokens, allow_chapter_title=allow_chapter_title)
+                    if pass_one and admitted:
+                        break
             if len(chapter_points) >= MAX_POINTS_PER_CHAPTER:
                 break
         points.extend(chapter_points)

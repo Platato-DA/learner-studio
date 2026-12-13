@@ -23,7 +23,16 @@ from deeptutor.services.course_materials import (
     MaterialNotFoundError,
     MaterialRejectedError,
 )
-from deeptutor.services.course_materials.analyze import display_text, verify_quote
+from deeptutor.services.course_materials.analyze import (
+    derive_knowledge_points,
+    display_text,
+    verify_quote,
+)
+from deeptutor.services.course_materials.types import (
+    MAX_POINTS_PER_CHAPTER,
+    Chapter,
+    PageRecord,
+)
 
 PAGE_ONE = (
     "二分查找依赖有序这一前提。若数组未排序，必须先排序或改用线性扫描。\n"
@@ -101,6 +110,56 @@ def test_points_are_readable_sentences_not_running_heads(service) -> None:
         assert len(title) >= 12
         assert not title.startswith("["), "the source label must not leak into a title"
         assert "物理页" not in title
+
+
+def test_chapter_budget_covers_every_readable_page_before_dense_ones() -> None:
+    crowded = (
+        "。\n".join(
+            [
+                "采样间隔决定相邻观测点之间的时间距离",
+                "量化误差来源于有限精度的幅值表示",
+                "滤波器组可以分离不同频率的信号成分",
+                "傅里叶变换把时域波形映射到频域",
+                "卷积运算描述线性系统的输入输出关系",
+                "奈奎斯特率给出无混叠采样的下限",
+                "调制技术把基带波形搬移到载波频率",
+                "解调过程恢复出原始的基带波形",
+                "信道噪声影响传输过程的可靠性",
+                "编码冗余提升传输过程的纠错能力",
+            ]
+        )
+        + "。\n"
+    )
+    sparse_two = "窗函数泄漏会降低频谱分析的精度。\n零极点分布决定系统滤波的稳定特性。\n"
+    sparse_three = "自适应滤波器根据误差信号调整系数。\n小波变换同时提供时间与频率的分辨率。\n"
+
+    def record(number: int, text: str) -> PageRecord:
+        return PageRecord(
+            number=number,
+            status="available",
+            reason="text_layer",
+            characters=len(text),
+            text=text,
+        )
+
+    chapter = Chapter(
+        id="ch-1",
+        title="信号处理基础",
+        start_page=1,
+        end_page=3,
+        pages=[1, 2, 3],
+        source="pages",
+    )
+    points = derive_knowledge_points(
+        "material-1",
+        [chapter],
+        [record(1, crowded), record(2, sparse_two), record(3, sparse_three)],
+    )
+
+    assert len(points) == MAX_POINTS_PER_CHAPTER
+    covered = {point.page for point in points}
+    assert 2 in covered, "a dense first page must not starve page 2 of the chapter budget"
+    assert 3 in covered, "a dense first page must not starve page 3 of the chapter budget"
 
 
 def test_page_text_is_served_from_the_stored_page(service) -> None:

@@ -642,12 +642,24 @@ def test_pdf_visual_page_preserves_points_and_indexes_only_new_anchors(api, page
     endpoint = f"/api/courses/{course}/materials/{material.id}/pages/1"
     assert client.post(endpoint + "/vision-read", json={}).status_code == 422
     assert client.post(endpoint + "/vision-read", json={"version": "not-a-hash"}).status_code == 422
+    # The vision read ships a page image to the configured provider, so the
+    # endpoint must not run without the student's explicit confirmation —
+    # missing, false or merely truthy values all fail validation before any
+    # model call happens.
+    for confirmed in (None, False, "true", 1):
+        body = {"version": material.version}
+        if confirmed is not None:
+            body["confirmed_by_user"] = confirmed
+        assert client.post(endpoint + "/vision-read", json=body).status_code == 422
+    assert not page_vision
     preview = client.get(endpoint + "/image", params={"version": material.version})
     assert preview.headers["content-type"] == "image/jpeg"
     assert preview.headers["cache-control"] == "no-store"
     assert not page_vision
 
-    response = client.post(endpoint + "/vision-read", json={"version": material.version})
+    response = client.post(
+        endpoint + "/vision-read", json={"version": material.version, "confirmed_by_user": True}
+    )
     assert response.status_code == 200
     row = response.json()["page"]
     assert row["text"] == page.text and row["visual_read"]
@@ -699,7 +711,7 @@ def test_pdf_visual_page_preserves_points_and_indexes_only_new_anchors(api, page
         response = (
             client.get(url, params={"version": material.version})
             if url.endswith("image")
-            else client.post(url, json={"version": material.version})
+            else client.post(url, json={"version": material.version, "confirmed_by_user": True})
         )
         assert response.status_code == 409
     assert len(page_vision) == 1
@@ -724,7 +736,9 @@ def test_visual_scan_unlock_and_rotated_page(api, page_vision, monkeypatch):
     assert material.status == "failed" and material.reason == "image_only"
     for number, status in [(2, "partial"), (1, "ready")]:
         endpoint = f"/api/courses/{course}/materials/{material.id}/pages/{number}"
-        response = client.post(endpoint + "/vision-read", json={"version": material.version})
+        response = client.post(
+            endpoint + "/vision-read", json={"version": material.version, "confirmed_by_user": True}
+        )
         row = response.json()["page"]
         assert not row["text"] and row["visual_text"] and row["status"] == "available"
         assert (
@@ -751,7 +765,7 @@ def test_pdf_visual_failure_keeps_page(api, page_vision, monkeypatch, reason):
         course, filename="figure.pdf", data=_pdf([PAGE_ONE]), background=False
     )
     endpoint = f"/api/courses/{course}/materials/{material.id}/pages/1/vision-read"
-    version = {"version": material.version}
+    version = {"version": material.version, "confirmed_by_user": True}
     assert client.post(endpoint, json=version).status_code == 200
     before = service.page_text(course, material.id, 1)
 
@@ -791,10 +805,14 @@ def test_concurrent_page_vision_charges_once_and_discards_superseded_result(
     )
     url = f"/api/courses/{course}/materials/{material.id}/pages/1/vision-read"
     with ThreadPoolExecutor(max_workers=1) as executor:
-        pending = executor.submit(client.post, url, json={"version": material.version})
+        pending = executor.submit(
+            client.post, url, json={"version": material.version, "confirmed_by_user": True}
+        )
         try:
             assert started.wait(timeout=5)
-            response = client.post(url, json={"version": material.version})
+            response = client.post(
+                url, json={"version": material.version, "confirmed_by_user": True}
+            )
             assert (
                 response.status_code == 409
                 and response.json()["detail"]["code"] == "vision_read_in_progress"

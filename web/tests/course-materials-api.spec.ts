@@ -108,7 +108,7 @@ it('binds the vision request and metadata-free JPEG draft to the selected versio
   fixture.fetch.mockResolvedValueOnce(response({ material: { version }, page: { visual_text: 'sin(x)' } }))
   expect((await readMaterialPageWithVision('math', 'cm_1', 3, version)).page.visual_text).toBe('sin(x)')
   expect(fixture.fetch).toHaveBeenCalledWith(page + '/vision-read', expect.objectContaining({
-    method: 'POST', body: JSON.stringify({ version }),
+    method: 'POST', body: JSON.stringify({ version, confirmed_by_user: true }),
   }))
   const blob = new Blob([new Uint8Array([255, 216, 255, 217])], { type: 'image/jpeg' })
   fixture.fetch.mockResolvedValueOnce({ ok: true, blob: async () => blob })

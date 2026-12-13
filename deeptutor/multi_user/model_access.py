@@ -18,7 +18,7 @@ from typing import Any
 
 from deeptutor.services.config.model_catalog import ModelCatalogService
 from deeptutor.services.config.provider_links import resolve_profile_provider
-from deeptutor.services.model_selection import list_llm_options
+from deeptutor.services.model_selection import list_llm_options, vision_capability
 
 from .context import get_current_user
 from .grants import load_grant
@@ -157,6 +157,9 @@ def allowed_llm_options() -> dict[str, Any]:
             "reasoning_effort": item.get("reasoning_effort"),
             "supported_reasoning_efforts": item.get("supported_reasoning_efforts"),
             **{key: item[key] for key in ("declared_reasoning", "declared_vision") if key in item},
+            "supports_vision": vision_capability(
+                item.get("provider") or "", item.get("model") or "", item.get("declared_vision")
+            ),
             "source": item.get("source") or "admin",
             "is_active_default": (
                 item.get("profile_id") == active_profile_id

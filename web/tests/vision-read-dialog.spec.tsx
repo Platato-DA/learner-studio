@@ -1,0 +1,114 @@
+import { fireEvent, render, screen } from '@testing-library/react'
+import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { VisionReadDialog } from '@/features/learner-studio/VisionReadDialog'
+import type { LLMOption, LLMOptionsResponse } from '@/lib/llm-options'
+
+const fixture = vi.hoisted(() => ({ options: vi.fn() }))
+
+vi.mock('react-i18next', () => ({
+  useTranslation: () => ({
+    t: (key: string) => key,
+    i18n: { language: 'zh', resolvedLanguage: 'zh' },
+  }),
+}))
+vi.mock('@/lib/llm-options', () => ({ listLLMOptions: () => fixture.options() }))
+
+const option = (changes: Partial<LLMOption> = {}): LLMOption => ({
+  profile_id: 'p1',
+  model_id: 'm1',
+  profile_name: '阿里百炼',
+  model_name: 'qwen-vl-max',
+  model: 'qwen-vl-max',
+  provider: 'dashscope',
+  provider_label: 'Alibaba Cloud',
+  supports_vision: true,
+  is_local: false,
+  is_active_default: true,
+  ...changes,
+})
+
+const payload = (options: LLMOption[], active: { profile_id: string; model_id: string } | null = null): LLMOptionsResponse => ({
+  active,
+  options,
+})
+
+beforeEach(() => {
+  vi.clearAllMocks()
+  fixture.options.mockResolvedValue(payload([]))
+})
+
+describe('VisionReadDialog model disclosure', () => {
+  it('names the active cloud vision model with its provider and cloud nature', async () => {
+    fixture.options.mockResolvedValue(payload([option()], { profile_id: 'p1', model_id: 'm1' }))
+    render(<VisionReadDialog filename="lecture.pdf" page={2} onConfirm={() => {}} onCancel={() => {}} />)
+    const dialog = await screen.findByRole('alertdialog')
+    expect(dialog).toHaveTextContent('将使用「qwen-vl-max」· Alibaba Cloud 识别')
+    expect(dialog).toHaveTextContent('云端模型，图片会发送到该服务商')
+  })
+
+  it('says a local model keeps the image on this device', async () => {
+    fixture.options.mockResolvedValue(payload([
+      option({ provider: 'ollama', provider_label: 'Ollama', model_name: 'qwen3-vl', is_local: true }),
+    ], { profile_id: 'p1', model_id: 'm1' }))
+    render(<VisionReadDialog filename="lecture.pdf" page={2} onConfirm={() => {}} onCancel={() => {}} />)
+    const dialog = await screen.findByRole('alertdialog')
+    expect(dialog).toHaveTextContent('本地模型，图片不离开本机')
+    expect(dialog).not.toHaveTextContent('云端模型')
+  })
+
+  it('falls back to the first configured model when nothing is active', async () => {
+    fixture.options.mockResolvedValue(payload([
+      option({ model_name: 'first-vl' }),
+      option({ profile_id: 'p2', model_id: 'm2', model_name: 'second-vl' }),
+    ]))
+    render(<VisionReadDialog filename="lecture.pdf" page={2} onConfirm={() => {}} onCancel={() => {}} />)
+    const dialog = await screen.findByRole('alertdialog')
+    expect(dialog).toHaveTextContent('first-vl')
+    expect(dialog).not.toHaveTextContent('second-vl')
+  })
+
+  it('warns that nothing has been sent when the model cannot read images, linking settings', async () => {
+    fixture.options.mockResolvedValue(payload([
+      option({ model_name: 'text-only', supports_vision: false }),
+    ], { profile_id: 'p1', model_id: 'm1' }))
+    render(<VisionReadDialog filename="lecture.pdf" page={2} onConfirm={() => {}} onCancel={() => {}} />)
+    const dialog = await screen.findByRole('alertdialog')
+    expect(dialog).toHaveTextContent('当前模型「text-only」不支持读取图片，目前不会发送任何内容')
+    expect(dialog).not.toHaveTextContent('将使用')
+    const link = screen.getByRole('link', { name: '前往模型设置' })
+    expect(link).toHaveAttribute('href', expect.stringContaining('/settings/multimodal'))
+  })
+
+  it('warns that nothing has been sent when the model credential is not connected', async () => {
+    fixture.options.mockResolvedValue(payload([
+      option({ model_name: 'no-key-vl', credential_configured: false }),
+    ], { profile_id: 'p1', model_id: 'm1' }))
+    render(<VisionReadDialog filename="lecture.pdf" page={2} onConfirm={() => {}} onCancel={() => {}} />)
+    const dialog = await screen.findByRole('alertdialog')
+    expect(dialog).toHaveTextContent('当前模型「no-key-vl」尚未连接，目前不会发送任何内容')
+    expect(screen.getByRole('link', { name: '前往模型设置' })).toBeInTheDocument()
+  })
+
+  it('warns that nothing has been sent when no model is configured at all', async () => {
+    fixture.options.mockResolvedValue(payload([]))
+    render(<VisionReadDialog filename="lecture.pdf" page={2} onConfirm={() => {}} onCancel={() => {}} />)
+    const dialog = await screen.findByRole('alertdialog')
+    expect(dialog).toHaveTextContent('还没有配置可读取图片的模型，目前不会发送任何内容')
+    expect(screen.getByRole('link', { name: '前往模型设置' })).toBeInTheDocument()
+  })
+
+  it('still confirms through the explicit button', async () => {
+    fixture.options.mockResolvedValue(payload([option()], { profile_id: 'p1', model_id: 'm1' }))
+    const onConfirm = vi.fn()
+    render(<VisionReadDialog filename="lecture.pdf" page={2} onConfirm={onConfirm} onCancel={() => {}} />)
+    fireEvent.click(await screen.findByRole('button', { name: '发送并读取' }))
+    expect(onConfirm).toHaveBeenCalledOnce()
+  })
+
+  it('shows the disclosure on the photo branch too', async () => {
+    fixture.options.mockResolvedValue(payload([option()], { profile_id: 'p1', model_id: 'm1' }))
+    render(<VisionReadDialog filename="photo.jpg" onConfirm={() => {}} onCancel={() => {}} />)
+    const dialog = await screen.findByRole('alertdialog')
+    expect(dialog).toHaveTextContent('将使用「qwen-vl-max」')
+  })
+})

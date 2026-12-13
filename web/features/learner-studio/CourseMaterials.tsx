@@ -451,7 +451,10 @@ function CourseMaterialsView({
     .map(option => option.point.id)), [practiceOptions, selected?.id])
   const knowledgePointCount = practiceOptions.length
   const readingMaterial = readable.find(material => material.id === selected?.id) ?? readable[0]
-  const firstCitation = useMemo(() => pickFirstCitation(readable, locale), [readable, locale])
+  const firstCitation = useMemo(
+    () => pickFirstCitation(readable, locale, selected?.id),
+    [readable, locale, selected?.id],
+  )
   const readableWithoutPoints = !loading && !firstCitation && knowledgePointCount === 0
     && readable.length > 0
   const glossaryRevision = materials.filter(material => !inFlight(material))
@@ -958,8 +961,9 @@ function CourseMaterialsView({
         {firstCitation.quote.split(/\r?\n/).slice(0, 2).join('\n')}
       </blockquote>
       <div className="mt-2 flex flex-wrap items-center gap-2">
-        <span className="text-xs text-[var(--muted-foreground)]">
-          {firstCitation.material.filename} · {copy.courseware.pageRef(firstCitation.material.page_kind, firstCitation.point.page)}
+        <span className="flex min-w-0 max-w-full items-baseline text-xs text-[var(--muted-foreground)]">
+          <span className="min-w-0 truncate" title={firstCitation.material.filename}>{firstCitation.material.filename}</span>
+          <span className="shrink-0">{` · ${copy.courseware.pageRef(firstCitation.material.page_kind, firstCitation.point.page)}`}</span>
         </span>
         <button type="button" className={secondaryClass} onClick={() => void openPoint(firstCitation.material, firstCitation.point)}>
           {copy.courseware.viewOriginalPage}
@@ -988,13 +992,15 @@ function CourseMaterialsView({
     </div>}
 
     {materials.length > 1 && <div className="mb-3 flex flex-wrap gap-2">
-      {materials.map(material => <button key={material.id} type="button" onClick={() => setSelectedId(material.id)} aria-pressed={material.id === selected?.id}
-        className={`motion-press min-h-11 min-w-0 max-w-full rounded-full border px-3 text-left text-xs [overflow-wrap:anywhere] transition-colors ${material.id === selected?.id ? 'border-[var(--ring)] bg-[var(--muted)]/60 font-medium' : 'border-[var(--border)] text-[var(--muted-foreground)] hover:bg-[var(--muted)]/40'}`}>{names.get(material.id)}</button>)}
+      {materials.map(material => <Tooltip key={material.id} label={names.get(material.id) ?? material.filename} side="top" className="min-w-0 max-w-full">
+        <button type="button" onClick={() => setSelectedId(material.id)} aria-pressed={material.id === selected?.id}
+          className={`motion-press min-h-11 min-w-0 max-w-full truncate rounded-full border px-3 text-left text-xs transition-colors ${material.id === selected?.id ? 'border-[var(--ring)] bg-[var(--muted)]/60 font-medium' : 'border-[var(--border)] text-[var(--muted-foreground)] hover:bg-[var(--muted)]/40'}`}>{names.get(material.id)}</button>
+      </Tooltip>)}
     </div>}
 
     {selected && <div className="space-y-4">
       <div className="flex flex-wrap items-baseline gap-x-3 gap-y-2">
-        <span className="min-w-0 text-sm font-medium [overflow-wrap:anywhere]">{selectedName}</span>
+        <span className="min-w-0 max-w-full truncate text-sm font-medium" title={selectedName}>{selectedName}</span>
         <span aria-live="polite" className="text-xs text-[var(--muted-foreground)]">{photoAwaitingConsent ? ux('已保存，等待读取图片', 'Saved · awaiting image reading') : copy.courseware.status[selected.status] ?? selected.status}</span>
         {selected.page_count > 0 && <span className="text-xs text-[var(--muted-foreground)]">
           {ux(
@@ -1360,10 +1366,15 @@ function CourseMaterialsView({
         {practice ? <CoursePractice courseId={courseId} pointId={practice.point.id} materialId={practice.materialId}
           onTopicChange={title => setPractice(choice => choice && { ...choice, title })}
           onSourceOpenChange={setPracticeSourceOpen} /> :
-          practiceOptions.map(({ material, point }) => <button type="button" className={`${secondaryClass} w-full justify-start text-left`}
-            key={`${material.id}:${point.id}`} onClick={() => { setChoosePractice(false); setPractice({ point, materialId: material.id }) }}>
-            <span>{point.title} <span className="text-[var(--muted-foreground)]">· {material.filename} · {copy.courseware.pageRef(material.page_kind, point.page)}</span></span>
-          </button>)}
+          practiceOptions.map(({ material, point }) => {
+            const source = `${material.filename} · ${copy.courseware.pageRef(material.page_kind, point.page)}`
+            return <Tooltip key={`${material.id}:${point.id}`} label={`${point.title} · ${source}`} side="top" as="div" className="min-w-0">
+              <button type="button" className={`${secondaryClass} w-full justify-start text-left`}
+                onClick={() => { setChoosePractice(false); setPractice({ point, materialId: material.id }) }}>
+                <span className="min-w-0 truncate">{point.title} <span className="text-[var(--muted-foreground)]">· {source}</span></span>
+              </button>
+            </Tooltip>
+          })}
         {!practice && !practiceOptions.length && <p>{copy.courseware.noPoints}</p>}
       </div>
     </Modal>

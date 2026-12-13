@@ -152,7 +152,17 @@ function PdfCanvas({ page, zoom, getDocument, retry }: {
     }
   }, [getDocument, page, width, zoom])
 
-  return <div ref={measure} className="overflow-auto rounded-lg" tabIndex={zoom > 100 ? 0 : undefined}>
+  // The container is the PDF viewport: it scrolls internally once the zoomed
+  // page outgrows it, so the zoom controls and the rest of the dialog stay
+  // put. The floor keeps a page turn or a small window from collapsing the
+  // reading surface to a sliver (the dialog body can still scroll when even
+  // 220px does not fit), and the ceiling keeps a 200% page from pushing the
+  // dialog itself out of the window. The stable gutter reserves the vertical
+  // scrollbar's width up front: fit-width derives from clientWidth, so a
+  // scrollbar appearing at the exact height boundary would otherwise shrink
+  // the canvas, make the scrollbar unnecessary again and redraw in a loop.
+  return <div ref={measure} tabIndex={zoom > 100 ? 0 : undefined}
+    className="max-h-[calc(100dvh-12rem)] min-h-[220px] overflow-auto rounded-lg [scrollbar-gutter:stable]">
     {status === 'loading' && <p role="status" className="py-3 text-sm">{copy('正在渲染 PDF 原页…', 'Rendering PDF page…')}</p>}
     {status === 'failed' && <div className="flex flex-wrap items-center gap-2 text-sm">
       <p role="alert">{copy('无法显示 PDF 原页，可切换到提取文本或下载原件。', 'Cannot display this PDF page. Try Extracted text or download the original.')}</p>

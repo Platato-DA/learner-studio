@@ -582,12 +582,15 @@ export async function readMaterialPageWithVision(
   page: number,
   version: string,
 ): Promise<{ material: CourseMaterial; page: CourseMaterialPage }> {
+  // Only the confirmation dialog calls this, so every request carries the
+  // student's consent: the server refuses the read without it, because the
+  // page image goes out to the configured vision model.
   const response = await apiFetch(
     apiUrl(`${base(courseId)}/${encodeURIComponent(materialId)}/pages/${page}/vision-read`),
     {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ version }),
+      body: JSON.stringify({ version, confirmed_by_user: true }),
     },
   );
   return expectJson<{ material: CourseMaterial; page: CourseMaterialPage }>(response);

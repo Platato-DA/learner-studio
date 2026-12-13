@@ -37,6 +37,10 @@ REASON_ENCRYPTED = "encrypted"
 REASON_CORRUPT = "corrupt"
 REASON_TIME_BUDGET = "time_budget"
 REASON_UNSUPPORTED = "unsupported"
+#: Past the per-file page cap: the page exists and the format is fine, the
+#: automatic read simply stops there. Calling it "unsupported" sent the
+#: student looking for a format conversion that would not help.
+REASON_PAGE_LIMIT_EXCEEDED = "page_limit_exceeded"
 REASON_OCR_LOW_CONFIDENCE = "ocr_low_confidence"
 REASON_FORMULA_TEXT_INCOMPLETE = "formula_text_incomplete"
 
@@ -51,6 +55,7 @@ PAGE_REASONS: tuple[str, ...] = (
     REASON_CORRUPT,
     REASON_TIME_BUDGET,
     REASON_UNSUPPORTED,
+    REASON_PAGE_LIMIT_EXCEEDED,
     REASON_OCR_LOW_CONFIDENCE,
     REASON_FORMULA_TEXT_INCOMPLETE,
 )
