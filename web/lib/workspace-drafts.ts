@@ -7,6 +7,50 @@ export type WorkspaceDraft = {
   text: string
   attachments: { filename: string; base64?: string; mimeType?: string }[]
 }
+
+// Material page snapshots are memory-only. Their JPEG base64 never enters
+// IndexedDB: within the session the in-memory copy still restores the image
+// for the current turn, but after a refresh only the stripped record remains,
+// so a stale page image cannot be sent against a document that may have
+// changed. Ordinary user image attachments keep persisting in full.
+const PAGE_IMAGE = /^page-\d+\.jpg$/
+const sessionPageImages = new Map<string, Map<string, string>>()
+
+function stripPageImages(draft: WorkspaceDraft): WorkspaceDraft {
+  if (!draft.attachments.some(file => PAGE_IMAGE.test(file.filename) && file.base64)) return draft
+  return {
+    ...draft,
+    attachments: draft.attachments.map(file => (
+      PAGE_IMAGE.test(file.filename) && file.base64
+        ? { filename: file.filename, mimeType: file.mimeType }
+        : file
+    )),
+  }
+}
+
+/** Mirror the base64 a write carries into session memory, keyed by the draft's
+   page-image filenames. Entries a draft no longer carries drop out, so a
+   removed attachment cannot resurrect, and a replaced page keeps only the
+   newest image. */
+function rememberPageImages(draftKey: string, attachments: WorkspaceDraft['attachments']): void {
+  const images = new Map<string, string>()
+  for (const file of attachments) {
+    if (!PAGE_IMAGE.test(file.filename)) continue
+    const base64 = file.base64 ?? sessionPageImages.get(draftKey)?.get(file.filename)
+    if (base64) images.set(file.filename, base64)
+  }
+  if (images.size) sessionPageImages.set(draftKey, images)
+  else sessionPageImages.delete(draftKey)
+}
+
+function restorePageImages(draftKey: string, draft: WorkspaceDraft | undefined): WorkspaceDraft | undefined {
+  const images = sessionPageImages.get(draftKey)
+  if (!draft || !images?.size) return draft
+  for (const file of draft.attachments) {
+    if (!file.base64 && images.has(file.filename)) file.base64 = images.get(file.filename)
+  }
+  return draft
+}
 async function key(
   workspaceId = activeWorkspaceId(),
   pathname = window.location.pathname
@@ -64,26 +108,40 @@ export async function saveWorkspaceDraft(
             const priorText = prior?.text ?? ''
             const hasPrompt = options.append && priorText.replace(/\r\n?/g, '\n')
               .includes(draft.text.replace(/\r\n?/g, '\n'))
-            // A repeat hand-off of the same page is idempotent. Different documents
-            // can both have a page-1.jpg, so never discard a different image.
-            const additions = draft.attachments.filter(file => !file.base64 || !prior?.attachments.some(
-              existing => existing.filename === file.filename && existing.base64 === file.base64,
+            // A repeat hand-off of the same page is idempotent. Page snapshots
+            // persist without their base64, so content comparison cannot tell
+            // them apart: the newest click replaces the same-named snapshot
+            // rather than accumulating base64-less duplicates.
+            const incomingPages = new Set(draft.attachments
+              .filter(file => PAGE_IMAGE.test(file.filename))
+              .map(file => file.filename))
+            const kept = (prior?.attachments ?? []).filter(existing => !(
+              PAGE_IMAGE.test(existing.filename) && incomingPages.has(existing.filename)
+            ))
+            const additions = draft.attachments.filter(file => (
+              PAGE_IMAGE.test(file.filename) || !file.base64 || !prior?.attachments.some(
+                existing => existing.filename === file.filename && existing.base64 === file.base64,
+              )
             ))
             if (prior && hasPrompt && !additions.length) return
-            store.put(
-              {
-                text: hasPrompt ? priorText : [priorText, draft.text].filter(Boolean).join('\n\n'),
-                attachments: [...(prior?.attachments ?? []), ...additions],
-              },
-              draftKey
-            )
+            const merged = {
+              text: hasPrompt ? priorText : [priorText, draft.text].filter(Boolean).join('\n\n'),
+              attachments: [...kept, ...additions],
+            }
+            rememberPageImages(draftKey, merged.attachments)
+            store.put(stripPageImages(merged), draftKey)
           } catch (error) {
             reject(error)
             tx.abort()
           }
         }
-      } else if (draft.text || draft.attachments.length) store.put(draft, draftKey)
-      else store.delete(draftKey)
+      } else if (draft.text || draft.attachments.length) {
+        rememberPageImages(draftKey, draft.attachments)
+        store.put(stripPageImages(draft), draftKey)
+      } else {
+        sessionPageImages.delete(draftKey)
+        store.delete(draftKey)
+      }
     })
   } finally {
     db.close()
@@ -101,7 +159,7 @@ export async function readWorkspaceDraft(
       const tx = db.transaction('drafts', 'readonly')
       const store = tx.objectStore('drafts')
       const request = store.get(draftKey)
-      tx.oncomplete = () => resolve(request.result)
+      tx.oncomplete = () => resolve(restorePageImages(draftKey, request.result))
       tx.onerror = () => reject(tx.error)
       tx.onabort = () => reject(tx.error)
     })
@@ -143,6 +201,9 @@ export async function clearWorkspaceDrafts(workspaceId?: string): Promise<void> 
   if (principal === null) return
   const owner = `${principal.startsWith('user:') ? principal.slice(5) : 'local-admin'}:`
   const prefix = workspaceId === undefined ? owner : `${owner}${workspaceId}:`
+  for (const draftKey of sessionPageImages.keys()) {
+    if (draftKey.startsWith(prefix)) sessionPageImages.delete(draftKey)
+  }
   const db = await database()
   try {
     await new Promise<void>((resolve, reject) => {

@@ -31,6 +31,30 @@ export function cardSize(kind: string, media?: { w: number; h: number } | null, 
   return { w: 232, h: 186 }
 }
 
+/** Clamp a card center inside the visible stage. Margins mirror
+   groupPositions: 24px sides, 62px top, the floating dock at the bottom.
+   pos is in the camera's world coordinates; an axis the card cannot fit
+   is left alone rather than forcing a contradiction. */
+export function clampToStage(
+  pos: { x: number; y: number },
+  size: { w: number; h: number },
+  stage: { w: number; h: number },
+  camera: { x: number; y: number; s: number },
+): { x: number; y: number } {
+  const width = size.w * camera.s
+  const height = size.h * camera.s
+  const minX = 24 + width / 2
+  const maxX = stage.w - 24 - width / 2
+  const minY = 62 + height / 2
+  const maxY = stage.h - CANVAS_DOCK_CLEARANCE - height / 2
+  const x = pos.x * camera.s + camera.x
+  const y = pos.y * camera.s + camera.y
+  return {
+    x: ((minX <= maxX ? Math.min(Math.max(x, minX), maxX) : x) - camera.x) / camera.s,
+    y: ((minY <= maxY ? Math.min(Math.max(y, minY), maxY) : y) - camera.y) / camera.s,
+  }
+}
+
 /** Scatter/cardSize kind per canvas entity: doubts read as quotes, sample
    spaces get their own slightly wider card, everything else is a note. */
 export function nodeKind(entity: string): string {
@@ -63,7 +87,7 @@ export function scatterLayout(items: ScatterItem[], viewport?: { w: number; h: n
       id: item.id,
       x: item.pos?.x ?? Math.cos(angle) * radius * 1.34,
       y: item.pos?.y ?? Math.sin(angle) * radius * 0.86,
-      w: size.w, h: size.h, fixed: Boolean(item.pos), r: item.pos?.r ?? jitter, depth,
+      w: size.w, h: size.h, height, fixed: Boolean(item.pos), r: item.pos?.r ?? jitter, depth,
       outerW: size.w * Math.cos(angleRadians) + height * Math.sin(angleRadians),
       outerH: height * Math.cos(angleRadians) + size.w * Math.sin(angleRadians),
     }
@@ -83,6 +107,27 @@ export function scatterLayout(items: ScatterItem[], viewport?: { w: number; h: n
   }
   for (let step = 0; step < 240; step += 1) {
     let moved = false
+    // Bias unpinned cards inside the visible stage before resolving overlaps,
+    // so the hero and spacing resolution keeps the last word when they
+    // conflict on a crowded canvas.
+    if (home && viewport) {
+      for (const node of nodes) {
+        if (node.fixed) continue
+        // The node transform adds its parallax offset on screen. Clamp the
+        // visible position, not just the world anchor, or a card exactly at
+        // the edge can still drift those last pixels under the dock.
+        const visual = {
+          x: node.x + home.x / home.s * node.depth,
+          y: node.y + home.y / home.s * node.depth,
+        }
+        const clamped = clampToStage(visual, { w: node.w, h: node.height }, viewport, home)
+        if (Math.abs(clamped.x - visual.x) > 0.01 || Math.abs(clamped.y - visual.y) > 0.01) {
+          node.x += clamped.x - visual.x
+          node.y += clamped.y - visual.y
+          moved = true
+        }
+      }
+    }
     for (let i = 0; i < nodes.length; i += 1) {
       const a = nodes[i]
       if (clearHero(a)) moved = true
@@ -110,6 +155,29 @@ export function scatterLayout(items: ScatterItem[], viewport?: { w: number; h: n
     x: Math.round(n.x), y: Math.round(n.y), r: n.r,
     d: n.depth,
   }]))
+}
+
+/** Scatter that never rearranges existing cards. Positions computed by an
+   earlier pass are pinned inputs, so only genuinely new unpositioned cards
+   receive a fresh position; everything already placed renders unchanged. */
+export function stableScatterLayout(
+  items: ScatterItem[],
+  previous: Record<string, { x: number; y: number; r: number; d?: number }>,
+  viewport?: { w: number; h: number; heroW: number; heroH: number },
+) {
+  const pinned = items.map(item => {
+    if (item.pos) return item
+    const prior = previous[item.id]
+    return prior ? { ...item, pos: { x: prior.x, y: prior.y, r: prior.r } } : item
+  })
+  const laid = scatterLayout(pinned, viewport)
+  for (const item of items) {
+    // Pinning through `pos` reads as a manual placement and would zero the
+    // parallax depth; restore the depth the card was first scattered with.
+    const prior = previous[item.id]
+    if (!item.pos && prior && laid[item.id]) laid[item.id].d = prior.d ?? 0
+  }
+  return laid
 }
 
 /** Positions are temporary and expressed in the home camera's world coordinates. */
