@@ -275,6 +275,32 @@ async def test_final_result_rechecks_the_material_after_showing_the_round(
 
 
 @pytest.mark.asyncio
+async def test_empty_finish_with_evidence_skips_gate_and_reports_the_honest_failure(
+    service: SimpleNamespace,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    loop = _finalizing_loop(service)
+    gate = loop._course_gate_for_turn()
+    assert gate is not None
+    gate.record_sources([_source()])
+    review_calls: list[tuple[tuple[object, ...], dict[str, object]]] = []
+
+    def forbidden_review(*args: object, **kwargs: object) -> object:
+        review_calls.append((args, kwargs))
+        raise AssertionError("an interrupted empty answer must not enter the course gate")
+
+    monkeypatch.setattr(gate, "review", forbidden_review)
+
+    outcome = await loop._finalize_finish("")
+
+    assert outcome.final_text == ""
+    assert outcome.completed is False
+    assert outcome.failure_kind == "empty_visible_answer"
+    assert review_calls == []
+    assert loop._course_citation_report(outcome.final_text, []) is None
+
+
+@pytest.mark.asyncio
 @pytest.mark.parametrize("marker", ["", " [[kp_1]]"])
 async def test_current_image_can_explain_values_missing_from_text(service, marker):
     loop = _finalizing_loop(service)

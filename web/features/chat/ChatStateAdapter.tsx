@@ -365,6 +365,9 @@ interface SessionEntry extends Omit<ChatState, "sessionKey"> {
   activeTurnId: string | null;
   lastSeq: number;
   updatedAt: number;
+  /** Last frame that demonstrated turn progress; unlike ``updatedAt``, UI
+   *  edits and watchdog touches must never reset the offline/no-progress clock. */
+  streamProgressAt: number;
   /** Edit-branching: maps a parent_message_id (stringified, or "null" for
    *  the session root) to the chosen child id at that branch point. */
   selectedBranches: Record<string, number>;
@@ -532,6 +535,7 @@ function createSessionEntry(
     activeTurnId: null,
     lastSeq: 0,
     updatedAt: Date.now(),
+    streamProgressAt: Date.now(),
     selectedBranches: {},
     lastTurnFailed: false,
     submissionFailed: false,
@@ -966,6 +970,7 @@ function reducer(state: ProviderState, action: Action): ProviderState {
               },
             ],
             updatedAt: Date.now(),
+            streamProgressAt: Date.now(),
           },
         },
       };
@@ -1057,6 +1062,7 @@ function reducer(state: ProviderState, action: Action): ProviderState {
                 ? action.event.seq || 0
                 : Math.max(session.lastSeq, action.event.seq || 0),
             updatedAt: Date.now(),
+            streamProgressAt: Date.now(),
           },
         },
       };
@@ -1187,6 +1193,7 @@ function reducer(state: ProviderState, action: Action): ProviderState {
             : current.lastSeq,
         status: current.isStreaming ? "running" : current.status,
         updatedAt: Date.now(),
+        streamProgressAt: Date.now(),
       };
       const nextSessions = { ...state.sessions };
       delete nextSessions[action.key];
@@ -1285,6 +1292,10 @@ function reducer(state: ProviderState, action: Action): ProviderState {
             selectedBranches:
               action.selectedBranches ?? existing.selectedBranches,
             updatedAt: Date.now(),
+            // The page has only just attached to this turn, so give the
+            // reconnecting transport one local no-progress window before
+            // judging a server-side turn that may have started long ago.
+            streamProgressAt: Date.now(),
           },
         },
       };
@@ -2366,6 +2377,7 @@ export function ChatStateAdapterProvider({
                 key: record.key,
                 status: "failed",
                 errorMessage: i18n.t("Connection lost while generating. Please retry your message."),
+                errorCode: "network_offline",
                 submissionFailed: false,
               });
               // Surface the disconnect to the user. The WS client already
@@ -2428,10 +2440,10 @@ export function ChatStateAdapterProvider({
             errorMessage: i18n.t(
               "Couldn't reach the server. Please check your connection and retry.",
             ),
-            // The start_turn command never left this tab — mark the turn
-            // as an unsent submission rather than a failed assistant
-            // reply (#1594).
-            submissionFailed: true,
+            errorCode: "network_offline",
+            // Only a start_turn command never leaving this tab is an unsent
+            // submission; an exhausted regenerate/reply retry is a failed turn.
+            submissionFailed: Boolean(submissionId),
           });
           // Surfaces the dead-after-N-retries case (different code path
           // from the close-while-streaming handler above). Same user
@@ -2897,6 +2909,7 @@ export function ChatStateAdapterProvider({
       const idleTimeoutMs = timeoutSeconds * 1000;
       const current = stateRef.current;
       for (const [key, session] of Object.entries(current.sessions)) {
+        const runner = runnersRef.current.get(key);
         const decision = decideIdleTurnRecovery({
           isStreaming: session.isStreaming,
           hasPendingUserInput: hasPendingAskUserInMessages(
@@ -2906,10 +2919,35 @@ export function ChatStateAdapterProvider({
           activeTurnId: session.activeTurnId,
           lastSeq: session.lastSeq,
           updatedAt: session.updatedAt,
+          streamProgressAt: session.streamProgressAt,
           now: Date.now(),
           idleTimeoutMs,
+          transportConnected: runner?.client.connected ?? false,
+          browserOnline: navigator.onLine,
         });
         if (decision.kind === "none") continue;
+
+        if (decision.kind === "fail") {
+          // This is only a local network verdict: the server may still hold
+          // the turn, so never rewrite the user row as an unsent submission.
+          // Release the in-memory admission fence; the durable recovery copy
+          // stays in browser storage and reconciliation decides acceptance.
+          pendingSubmissionIdsRef.current.delete(key);
+          if (runner) {
+            runnersRef.current.delete(key);
+            runner.client.disconnect();
+          }
+          dispatch({
+            type: "STREAM_END",
+            key,
+            status: "failed",
+            errorMessage: i18n.t("Connection lost while generating. Please retry your message."),
+            errorCode: decision.errorCode,
+            turnId: session.activeTurnId,
+            submissionFailed: false,
+          });
+          continue;
+        }
 
         if (decision.kind === "resubscribe") {
           // Avoid retrying on every watchdog tick while the re-subscription is

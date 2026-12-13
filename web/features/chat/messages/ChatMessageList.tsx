@@ -2518,18 +2518,24 @@ export const ChatMessageList = memo(function ChatMessageList({
               const friendlyError = errorCode === "llm_not_configured"
                 ? copy("还没有连接模型", "No model is connected yet")
                 : errorCode === "quota_exceeded"
-                  ? copy("模型服务额度已用完，请检查模型设置。", "The model quota was reached. Check model settings.")
+                  ? copy("模型服务额度已用完，请检查模型设置或服务商额度。", "The model provider quota was reached. Check model settings or the provider plan.")
                   : errorCode === "rate_limited"
                   ? copy("模型服务暂时限流，请稍后重试。", "The model provider is rate limiting requests. Retry in a moment.")
-                  : errorCode === "auth_failed"
-                    ? copy("模型服务拒绝了当前密钥，请检查配置。", "The model provider rejected the configured credentials. Check Settings.")
-                    : errorCode === "model_not_found"
-                      ? copy("找不到当前配置的模型，请检查模型名称。", "The configured model was not found. Check the model name.")
-                      : errorCode === "timeout"
-                        ? copy("模型服务响应超时，请重试。", "The model provider timed out. Retry.")
-                        : terminalError
-                          ? copy("这次回答未能生成，请重试。", "The answer could not be generated. Please try again.")
-                          : t("No response was generated. Please try again.");
+                  : errorCode === "provider_unavailable"
+                    ? copy("模型服务暂时不可用，请稍后重试。", "The model provider is temporarily unavailable. Please try again in a moment.")
+                    : errorCode === "provider_transport"
+                      ? copy("模型服务连接中断，请重试。", "The connection to the model provider was interrupted. Please try again.")
+                      : errorCode === "network_offline"
+                        ? copy("连接已中断，请检查网络后重试。", "The connection was interrupted. Check your network and try again.")
+                        : errorCode === "auth_failed"
+                          ? copy("模型服务拒绝了当前密钥，请检查配置。", "The model provider rejected the configured credentials. Check Settings.")
+                          : errorCode === "model_not_found"
+                            ? copy("找不到当前配置的模型，请检查模型名称。", "The configured model was not found. Check the model name.")
+                            : errorCode === "timeout"
+                              ? copy("模型服务响应超时，请重试。", "The model provider timed out. Retry.")
+                              : terminalError
+                                ? copy("这次回答未能生成，请重试。", "The answer could not be generated. Please try again.")
+                                : t("No response was generated. Please try again.");
               return (
                 <div role="alert" className="mt-3 w-full max-w-[min(560px,90%)] rounded-xl border border-[var(--destructive)]/30 bg-[var(--destructive)]/5 px-3 py-2">
                   <div className="flex items-center gap-2">
@@ -2537,15 +2543,15 @@ export const ChatMessageList = memo(function ChatMessageList({
                   <span className="min-w-0 flex-1 text-[12px] leading-[1.5] text-[var(--foreground)]">
                     {friendlyError}
                   </span>
+                  {errorCode === "llm_not_configured" || errorCode === "auth_failed" ? (
+                    <Link href="/settings/llm" className="shrink-0 rounded-md bg-[var(--foreground)] px-2 py-1 text-[11.5px] font-medium text-[var(--background)]">
+                      {copy("去配置模型", "Configure model")}
+                    </Link>
+                  ) : null}
                   {errorCode === "llm_not_configured" ? (
-                    <>
-                      <Link href="/settings/llm" className="shrink-0 rounded-md bg-[var(--foreground)] px-2 py-1 text-[11.5px] font-medium text-[var(--background)]">
-                        {copy("去配置模型", "Configure model")}
-                      </Link>
-                      <Link href="/studio" className="shrink-0 rounded-md px-2 py-1 text-[11.5px] font-medium text-[var(--foreground)] hover:bg-[var(--muted)]">
-                        {copy("先看示例", "View examples")}
-                      </Link>
-                    </>
+                    <Link href="/studio" className="shrink-0 rounded-md px-2 py-1 text-[11.5px] font-medium text-[var(--foreground)] hover:bg-[var(--muted)]">
+                      {copy("先看示例", "View examples")}
+                    </Link>
                   ) : null}
                   {showRegenerate ? (
                     <button

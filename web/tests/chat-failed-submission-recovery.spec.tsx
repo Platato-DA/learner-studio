@@ -641,6 +641,58 @@ it("restores a persisted worker loss and retries the same mastery answer snapsho
   });
 });
 
+it("keeps an unreachable regenerate as a failed turn, not an unsent submission", async () => {
+  vi.useFakeTimers();
+  try {
+    fixture.session = {
+      ...completedServerSession(),
+      status: "failed",
+      messages: [{
+        id: 3,
+        session_id: "s1",
+        role: "user",
+        content: "B",
+        events: [],
+        attachments: [],
+        created_at: 3,
+        parent_message_id: null,
+        metadata: {
+          request_snapshot: {
+            content: "B", capability: "mastery_path", masteryPathId: "path-1",
+            masteryAnswer: { question_id: "q-1", text: "B" },
+          },
+          orphaned_failed_turn: {
+            turn_id: "lost-turn", error: "Worker lost", failure_code: "worker_lost",
+            retryable: true, finished_at: 4,
+          },
+        },
+      }],
+    };
+    fixture.connected = false;
+    render(<ChatStateAdapterProvider><Harness /></ChatStateAdapterProvider>);
+    await act(async () => {
+      fireEvent.click(screen.getByText("Load"));
+    });
+
+    fireEvent.click(screen.getByText("Resend"));
+    await act(async () => {
+      await Promise.resolve();
+    });
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(GIVE_UP_MS);
+    });
+
+    expect(screen.getByTestId("submissionFailed").textContent).toBe("false");
+    expect(screen.getByTestId("lastTurnFailed").textContent).toBe("true");
+    expect(readMessages()).toEqual([
+      { role: "user", content: "B", failed: false },
+      { role: "assistant", content: "", failed: false },
+    ]);
+  } finally {
+    vi.useRealTimers();
+  }
+});
+
 it("marks a submission the server never received as unsent, not a failed reply", async () => {
   vi.useFakeTimers();
   try {
