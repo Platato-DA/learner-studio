@@ -1,6 +1,6 @@
 'use client'
 
-import { useEffect, useState, type ReactNode } from 'react'
+import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { ConfirmDialog } from '@/components/ui/ConfirmDialog'
 import { listLLMOptions, type LLMOption, type LLMOptionsResponse } from '@/lib/llm-options'
 import { scopedUrl } from '@/lib/workspace-scope'
@@ -37,6 +37,7 @@ export function VisionReadDialog(props: VisionReadProps) {
 
 function VisionConfirmation({ filename, page, recipientChanged, onConfirm, onCancel }: VisionReadProps) {
   const { copy } = useSpaceCopy()
+  const cancelRef = useRef<HTMLButtonElement>(null)
   const [attempt, setAttempt] = useState(0)
   const [models, setModels] = useState<LLMOptionsResponse | null>(null)
   const [failed, setFailed] = useState(false)
@@ -57,6 +58,8 @@ function VisionConfirmation({ filename, page, recipientChanged, onConfirm, onCan
     disclosure = <p role="alert">
       {copy('无法加载模型信息，尚未发送图片。', 'Could not load model information. No image was sent.')}
       {' '}<button type="button" className="underline" onClick={() => {
+        // Retry is removed during loading. Keep Enter on a safe control.
+        cancelRef.current?.focus({ preventScroll: true })
         setFailed(false)
         setAttempt(value => value + 1)
       }}>{copy('重试', 'Retry')}</button>
@@ -91,7 +94,9 @@ function VisionConfirmation({ filename, page, recipientChanged, onConfirm, onCan
     </p>
   } else {
     recipient = candidate.vision_recipient
-    const name = candidate.model_name || candidate.model
+    const alias = candidate.model_name?.trim()
+    const model = candidate.model.trim()
+    const name = alias && alias !== model ? alias + ' (' + model + ')' : model
     const provider = candidate.provider_label || candidate.provider
     const nature = candidate.is_local
       ? copy('本地模型，图片将发送到本机回环地址。', 'Local model. The image goes to a loopback address on this device.')
@@ -101,7 +106,7 @@ function VisionConfirmation({ filename, page, recipientChanged, onConfirm, onCan
 
   return <ConfirmDialog open={Boolean(filename)} title={page ? copy('识别本页画面？', 'Read this page with vision?') : copy('将照片发给视觉模型？', 'Send this photo to your vision model?')}
     confirmLabel={copy('发送并读取', 'Send and read')} confirmDisabled={!recipient}
-    onConfirm={() => { if (recipient) onConfirm(recipient) }} onCancel={onCancel}>
+    cancelRef={cancelRef} onConfirm={() => { if (recipient) onConfirm(recipient) }} onCancel={onCancel}>
     {recipientChanged && <p role="alert">{copy('模型配置已更改，图片尚未发送。请重新确认接收方。', 'The model changed. No image was sent. Confirm the recipient again.')}</p>}
     {page ? <div className="space-y-2 break-words">
       <p>{copy(`「${filename}」第 ${page} 页`, `“${filename}” · Page ${page}`)}</p>

@@ -1,7 +1,7 @@
 // Modified for Learner Studio (upstream DeepTutor v1.6.15); see NOTICE and MODIFICATIONS.md.
 "use client";
 
-import { useId, useLayoutEffect, useRef, type ReactNode } from "react";
+import { useId, useLayoutEffect, useRef, type ReactNode, type Ref } from "react";
 import { LoaderCircle } from "lucide-react";
 import { useTranslation } from "react-i18next";
 import Modal from "@/components/common/Modal";
@@ -15,6 +15,7 @@ interface ConfirmDialogProps {
   children?: ReactNode;
   confirmLabel: string;
   cancelLabel?: string;
+  cancelRef?: Ref<HTMLButtonElement>;
   /** "danger" renders a red confirm button for destructive actions. */
   tone?: "default" | "danger";
   /** Disables the buttons and swaps the confirm label while pending. */
@@ -37,6 +38,7 @@ export function ConfirmDialog({
   children,
   confirmLabel,
   cancelLabel,
+  cancelRef,
   tone = "default",
   busy = false,
   confirmDisabled = false,
@@ -74,7 +76,7 @@ export function ConfirmDialog({
           tabIndex={-1}
           className="flex flex-wrap items-center justify-end gap-2 outline-none"
         >
-          <button type="button" data-autofocus onClick={onCancel} disabled={busy}
+          <button ref={cancelRef} type="button" data-autofocus onClick={onCancel} disabled={busy}
             className={`${actionClass} text-muted-foreground enabled:hover:bg-muted enabled:hover:text-foreground`}>
             {resolvedCancelLabel}
           </button>
