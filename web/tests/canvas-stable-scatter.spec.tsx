@@ -6,7 +6,7 @@ import { CanvasCard } from '@/features/learner-studio/canvas/CanvasCard'
 import { IdeaCanvas, type IdeaCanvasApi } from '@/features/learner-studio/canvas/IdeaCanvas'
 import type { CanvasItem } from '@/features/learner-studio/canvas/canvas-store'
 
-const board = vi.hoisted(() => ({ items: [] as CanvasItem[] }))
+const board = vi.hoisted(() => ({ items: [] as CanvasItem[], samplesPending: false }))
 vi.mock('next/navigation', () => ({ useRouter: () => ({}), useSearchParams: () => new URLSearchParams() }))
 vi.mock('react-i18next', () => ({ useTranslation: () => ({ t: (value: string) => value, i18n: { language: 'en' } }) }))
 vi.mock('@/features/learner-studio/shared', () => ({
@@ -15,12 +15,12 @@ vi.mock('@/features/learner-studio/shared', () => ({
 vi.mock('@/features/learner-studio/canvas/canvas-store', async original => ({
   ...await original<typeof import('@/features/learner-studio/canvas/canvas-store')>(),
   useCanvasItems: () => ({
-    items: board.items, board: {}, doubts: { data: [] }, practice: { data: {} }, manualReview: { data: {} }, samples: { data: [] },
+    items: board.items, board: {}, doubts: { data: [] }, practice: { data: {} }, manualReview: { data: {} }, samples: { data: board.samplesPending ? undefined : [], pending: board.samplesPending },
   }),
 }))
 vi.mock('@/lib/task-board-api', () => ({
   createTaskCard: async (title: string) => {
-    board.items = [item('task:' + title, '2026-11-17T00:00:00Z'), ...board.items]
+    board.items = [item('task:' + title, new Date(Date.UTC(2026, 10, 17) + board.items.length * 850).toISOString()), ...board.items]
     return { created_card_id: title }
   },
 }))
@@ -116,7 +116,7 @@ it('keeps positions when the capture hero changes height as a card arrives', asy
 
 // jsdom does not lay out the articles. Supply measured browser dimensions
 // and read the resulting real card width, rotation and world transform.
-function measureStage(w: number, h: number) {
+function measureStage(w: number, h: number, heroHeight = 268) {
   const stage = { w, h, dock: 68 }
   const observers = new Set<() => void>()
   vi.stubGlobal('ResizeObserver', class {
@@ -131,7 +131,8 @@ function measureStage(w: number, h: number) {
   })
   vi.spyOn(HTMLElement.prototype, 'offsetTop', 'get').mockImplementation(() => stage.h - stage.dock)
   vi.spyOn(HTMLElement.prototype, 'offsetHeight', 'get').mockImplementation(function (this: HTMLElement) {
-    if (this.hasAttribute('data-canvas-hero')) return this.querySelector('[role="status"]') ? 308 : 268
+    if (this.hasAttribute('data-canvas-hero')) return heroHeight + (this.querySelector('[role="status"]') ? 40 : 0)
+    if (this.matches('[data-capture-status]')) return 40
     const ref = this.dataset.node
     if (!ref) return 0
     if (ref.startsWith('sample:')) return 208
@@ -210,13 +211,71 @@ it('submits consecutive captures through the home form, highlighting related car
   for (const ref of overflow) expect(feed).toContain(ref)
 })
 
+it('fits zoom, recenter, and further captures to the screen and restores the same slots after a staggered reload', async () => {
+  const { stage, resize } = measureStage(934, 739, 309)
+  const user = userEvent.setup()
+  const match = window.matchMedia
+  vi.stubGlobal('matchMedia', (query: string) => query.includes('prefers-reduced-motion')
+    ? { ...match(query), matches: true } : match(query))
+  const samples: CanvasItem[] = ['math', 'law'].map(key => ({
+    ...item('sample:' + key, '9999-01-01T00:00:00.000Z'), entity: 'sample',
+    payload: { key, title: { en: key }, description: { en: 'Example' } },
+  }))
+  board.items = samples
+  const view = render(<CanvasHome scope="" />)
+  const { container } = view
+  const capture = screen.getByRole('textbox')
+  const save = async (index: number) => {
+    const before = positionsOf(container)
+    fireEvent.change(capture, { target: { value: 'WaveCard' + index } })
+    await user.type(capture, '{Enter}')
+    resize()
+    const after = positionsOf(container)
+    for (const ref in before) expect(after[ref], ref).toEqual(before[ref])
+    assertSafeCards(container, stage)
+  }
+  resize()
+  for (let index = 1; index <= 5; index++) await save(index)
+  expect(container.querySelectorAll('[data-overflow]')).toHaveLength(0)
+  const initial = positionsOf(container)
+  const world = container.querySelector<HTMLElement>('[data-node]')!.parentElement!
+  const initialTransform = world.style.transform
+  await user.click(screen.getByRole('button', { name: 'Zoom out' }))
+  expect(world.style.transform).not.toBe(initialTransform)
+  assertSafeCards(container, stage)
+  expect(container.querySelectorAll('[data-overflow]')).toHaveLength(0)
+  for (let index = 6; index <= 22; index++) await save(index)
+  expect(screen.getByRole('button', { name: /more · View list/ })).toBeInTheDocument()
+  await user.click(screen.getByRole('button', { name: 'Zoom in' }))
+  assertSafeCards(container, stage)
+  await user.click(screen.getByRole('button', { name: 'Back to center' }))
+  expect(world.style.transform).toBe(initialTransform)
+  assertSafeCards(container, stage)
+  const centered = positionsOf(container)
+  for (const ref in initial) expect(centered[ref], ref).toEqual(initial[ref])
+  view.unmount()
+
+  // The board can resolve before the samples when the tab reloads.
+  board.items = board.items.filter(row => row.entity !== 'sample')
+  board.samplesPending = true
+  const reloaded = render(<CanvasHome scope="" />)
+  board.items = [...board.items, ...[...samples].reverse()]
+  board.samplesPending = false
+  reloaded.rerender(<CanvasHome scope="" />)
+  await act(async () => {})
+  resize()
+  assertSafeCards(reloaded.container, stage)
+  expect(positionsOf(reloaded.container)).toEqual(centered)
+})
+
 it('projects a saved pin above the resized dock before placing related cards and restores its saved anchor on expansion', () => {
   const { stage, resize } = measureStage(1204, 879)
   const dock = { current: document.createElement('div') }
+  const cam = { current: null as IdeaCanvasApi | null }
   const pinned = { ...item('task:saved', '2026-11-14T00:00:00Z'), pos: { x: 47, y: 321, r: -2 } }
   const onMove = vi.fn()
   const draw = (items: CanvasItem[]) => (
-    <IdeaCanvas items={items} dock={dock} captured={items[0].ref} related={items.map(row => row.ref)}
+    <IdeaCanvas items={items} cam={cam} dock={dock} captured={items[0].ref} related={items.map(row => row.ref)}
       renderCard={row => <CanvasCard item={row} />} onMove={onMove} onOpen={() => {}} />
   )
   const view = render(draw([pinned]))
@@ -233,6 +292,12 @@ it('projects a saved pin above the resized dock before placing related cards and
   expect(positionsOf(view.container)[pinned.ref].slice(0, 2)).toEqual(['47px', '321px'])
   expect(onMove).not.toHaveBeenCalled()
   assertSafeCards(view.container, stage)
+  act(() => cam.current!.zoomAt(0.8, stage.w / 2, stage.h / 2))
+  assertSafeCards(view.container, stage)
+  Object.assign(stage, { w: 1094, h: 839, dock: 98 })
+  resize()
+  assertSafeCards(view.container, stage)
+  expect(onMove).not.toHaveBeenCalled()
 })
 
 it('keeps the user camera and existing positions on capture after zooming', () => {

@@ -5,7 +5,7 @@ export const CANVAS_DOCK_CLEARANCE = 84
 interface Size { w: number; h: number }
 interface Viewport extends Size { heroW: number; heroH: number; dockClearance?: number; camera?: Camera }
 interface Camera { x: number; y: number; s: number }
-interface ScatterItem { id: string; createdAt: string; kind: string; height?: number; pos?: CanvasPos | null }
+interface ScatterItem { id: string; createdAt: string; kind: string; height?: number; pos?: CanvasPos | null; builtIn?: boolean }
 interface Rect { left: number; top: number; right: number; bottom: number }
 export interface ScatterPosition extends CanvasPos { d: number; overflow?: boolean }
 
@@ -156,27 +156,10 @@ export function stableScatterLayout(
   const bounds = usableBounds(stage)
   const hero = box(stage.w / 2, stage.h / 2, { w: stage.heroW, h: stage.heroH })
   const occupied = [hero]
-  // A user can save while zoomed or panned. A new slot must also be
-  // reachable in that view, without recentering the existing cards.
-  const camera = stage.camera
-  const away = camera && (camera.s !== home.s || camera.x !== home.x || camera.y !== home.y)
-  const toHome = (rect: Rect): Rect => {
-    if (!camera || !away) return rect
-    const scale = home.s / camera.s
-    return {
-      left: home.x + (rect.left - camera.x) * scale,
-      right: home.x + (rect.right - camera.x) * scale,
-      top: home.y + (rect.top - camera.y) * scale,
-      bottom: home.y + (rect.bottom - camera.y) * scale,
-    }
-  }
-  const visible = toHome(bounds)
-  const captureBounds = {
-    left: Math.max(bounds.left, visible.left), right: Math.min(bounds.right, visible.right),
-    top: Math.max(bounds.top, visible.top), bottom: Math.min(bounds.bottom, visible.bottom),
-  }
-  const visibleHero = toHome(hero)
-  const visibleRight = camera ? home.x + (stage.w - camera.x) * home.s / camera.s : stage.w
+  // The hero and dock stay fixed in pixels. Project every footprint with
+  // the same transform and bounded depth offset as the rendered world.
+  const camera = stage.camera ?? home
+  const offset = parallaxOffset(camera, home)
   const result: Record<string, ScatterPosition> = {}
   let overflowLeft = stage.w + gap
   const priority = (item: ScatterItem) => {
@@ -190,49 +173,48 @@ export function stableScatterLayout(
     const order = rank - priority(b)
     if (order || rank < 2) return order
     if (rank === 2) return previous[a.id].x - previous[b.id].x
-    return Date.parse(b.createdAt) - Date.parse(a.createdAt) || a.id.localeCompare(b.id)
+    // Reconstruct the same insertion order after reload, independent of
+    // API result order. Samples and review cards predate user captures.
+    return Number(Boolean(b.builtIn)) - Number(Boolean(a.builtIn))
+      || Date.parse(a.createdAt) - Date.parse(b.createdAt) || a.id.localeCompare(b.id)
   })
   for (const [index, item] of ordered.entries()) {
     const prior = previous[item.id]
     const idHash = hash(item.id)
     const r = item.pos?.r ?? prior?.r ?? (idHash % 61 - 30) / 10
-    const newInView = away && !item.pos && (!prior || prior.overflow)
-    const d = item.pos || !viewport || newInView ? 0 : prior?.d ?? (idHash % 13 - 6) / 100
+    const d = item.pos || !viewport ? 0 : prior?.d ?? (idHash % 13 - 6) / 100
     const card = cardSize(item.kind)
     const height = item.height || card.h
     const rotated = rotatedSize({ w: card.w, h: height }, r)
     // Account for subpixel measurements and the unrotated hover state.
     const size = {
-      w: Math.ceil(Math.max(rotated.w, card.w * 1.025) * home.s) + 2,
-      h: Math.ceil(Math.max(rotated.h, height * 1.025 + 8) * home.s) + 2,
+      w: Math.ceil(Math.max(rotated.w, card.w * 1.025) * camera.s) + 2,
+      h: Math.ceil(Math.max(rotated.h, height * 1.025 + 8) * camera.s) + 2,
     }
-    const originX = home.x * (1 + d)
-    const originY = home.y * (1 + d)
+    const originX = camera.x + offset.x * d * camera.s
+    const originY = camera.y + offset.y * d * camera.s
     const anchor = item.pos ?? prior
     const preferred = anchor ? {
-      x: originX + anchor.x * home.s,
-      y: originY + anchor.y * home.s,
+      x: originX + anchor.x * camera.s,
+      y: originY + anchor.y * camera.s,
     } : {
       x: index % 2 === 0 ? stage.w : 0,
       y: index % 4 < 2 ? 0 : stage.h,
     }
-    const center = item.pos ? preferred : vacantCenter(
-      newInView ? captureBounds : bounds, size, newInView ? [...occupied, visibleHero] : occupied, preferred, gap,
-    )
+    const center = item.pos ? preferred : vacantCenter(bounds, size, occupied, preferred, gap)
     if (!center) {
       // A separate horizontal strip is reachable by panning, tabbing or
       // switching to the feed. It never reserves a partly visible slot.
-      const left = !prior && away ? Math.max(overflowLeft, visibleRight + gap) : overflowLeft
-      const x = Math.max(left + size.w / 2, prior?.overflow ? preferred.x : 0)
+      const x = overflowLeft + size.w / 2
       const y = bounds.top + size.h / 2
       overflowLeft = x + size.w / 2 + gap
-      result[item.id] = { x: (x - home.x) / home.s, y: (y - home.y) / home.s, r, d: 0, overflow: true }
+      result[item.id] = { x: (x - camera.x) / camera.s, y: (y - camera.y) / camera.s, r, d: 0, overflow: true }
       continue
     }
     occupied.push(box(center.x, center.y, size))
     result[item.id] = anchor && Math.abs(center.x - preferred.x) < 0.001 && Math.abs(center.y - preferred.y) < 0.001
       ? { x: anchor.x, y: anchor.y, r, d }
-      : { x: (center.x - originX) / home.s, y: (center.y - originY) / home.s, r, d }
+      : { x: (center.x - originX) / camera.s, y: (center.y - originY) / camera.s, r, d }
   }
   return result
 }

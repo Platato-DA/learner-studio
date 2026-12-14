@@ -665,7 +665,7 @@ export function CanvasHome({ scope, wide = true, defaultScatter = wide, onAsk }:
         {importFirst ? <>{importAction}{examplesAction}</> : <>{examplesAction}{importAction}</>}
         {fresh && <Link href={scopedUrl('/courses?new=goal', scope)}>{ux('新建自学目标', 'Create a self-study goal')}</Link>}
       </div>
-      {captured && <p role="status" className={styles.related}>
+      {captured && <p role="status" data-capture-status className={styles.related}>
         {ux('已记下', 'Idea saved')}
         {captured.id && <button type="button" onClick={() => setIdeaId(captured.id ?? null)}>{ux('查看这张', 'View idea')}</button>}
         {related.length > 0 && <button type="button" onClick={() => {
@@ -718,6 +718,7 @@ export function CanvasHome({ scope, wide = true, defaultScatter = wide, onAsk }:
           <>
             <IdeaCanvas
               items={shown}
+              initialLoading={waiting}
               cam={cam}
               related={related}
               captured={captured?.id ? `task:${captured.id}` : undefined}
