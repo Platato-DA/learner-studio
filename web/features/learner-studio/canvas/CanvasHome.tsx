@@ -104,6 +104,7 @@ export function CanvasHome({ scope, wide = true, defaultScatter = wide, onAsk }:
   const accountEpoch = useAccountEpoch()
   const cam = useRef<IdeaCanvasApi | null>(null)
   const heroAnchor = useRef<HTMLDivElement>(null)
+  const dockAnchor = useRef<HTMLDivElement>(null)
   const homeRef = useRef<HTMLDivElement>(null)
   const feedScroll = useRef<HTMLDivElement>(null)
   const feedAtEnd = useRef(false)
@@ -113,7 +114,6 @@ export function CanvasHome({ scope, wide = true, defaultScatter = wide, onAsk }:
   const examplesControl = useRef<HTMLButtonElement>(null)
   const examplesBody = useRef<HTMLDivElement>(null)
   const storedCamera = useRef<CamTarget | undefined>(undefined)
-  const beforeGroup = useRef<CamTarget | undefined>(undefined)
   const scrollOffset = useRef(0)
   const pendingReturn = useRef<CanvasReturn | null>(null)
   const positionedReturn = useRef(false)
@@ -486,7 +486,7 @@ export function CanvasHome({ scope, wide = true, defaultScatter = wide, onAsk }:
     } : pendingReturn.current
     browserStorage.writeRaw('session', canvasKey, JSON.stringify({
       mode: nextMode, filter: nextFilter, scroll,
-      camera: beforeGroup.current ?? cam.current?.snapshot() ?? storedCamera.current,
+      camera: cam.current?.snapshot() ?? storedCamera.current,
       card: destination?.card, destination,
     }))
   }
@@ -642,10 +642,6 @@ export function CanvasHome({ scope, wide = true, defaultScatter = wide, onAsk }:
       const ref = id ? `task:${id}` : null
       const matches = relatedCards(text, shown.filter(item => item.ref !== ref))
       setRelated(ref ? [ref, ...matches] : matches)
-      if (matches.length || ref) {
-        beforeGroup.current ??= cam.current?.snapshot()
-        cam.current?.home()
-      }
     }}>
       <div className={styles.heroFacts}>
         {agendaFailed ? (
@@ -674,12 +670,8 @@ export function CanvasHome({ scope, wide = true, defaultScatter = wide, onAsk }:
         {captured.id && <button type="button" onClick={() => setIdeaId(captured.id ?? null)}>{ux('查看这张', 'View idea')}</button>}
         {related.length > 0 && <button type="button" onClick={() => {
           setRelated([])
-          if (beforeGroup.current) {
-            storedCamera.current = beforeGroup.current
-            cam.current?.restore(beforeGroup.current)
-          }
-          beforeGroup.current = undefined
-        }}>{ux('放回原位', 'Put back')}</button>}
+          setCaptured(null)
+        }}>{ux('完成', 'Done')}</button>}
       </p>}
     </StudioHero>
   )
@@ -730,6 +722,16 @@ export function CanvasHome({ scope, wide = true, defaultScatter = wide, onAsk }:
               related={related}
               captured={captured?.id ? `task:${captured.id}` : undefined}
               hero={heroAnchor}
+              dock={dockAnchor}
+              renderOverflow={count => (
+                <button type="button" className={styles.overflow} onClick={() => {
+                  scrollOffset.current = 0
+                  feedAtEnd.current = false
+                  changeMode('feed')
+                }}>
+                  {ux('另有 ' + count + ' 张卡片，查看列表', count + ' more · View list')}
+                </button>
+              )}
               persistedCamera={storedCamera}
               renderCard={renderCard}
               onOpen={openItem}
@@ -750,6 +752,7 @@ export function CanvasHome({ scope, wide = true, defaultScatter = wide, onAsk }:
           {ideaId && <TaskDetail taskId={ideaId} onClose={() => setIdeaId(null)} />}
         </Modal>
         <CanvasDock
+          dockRef={dockAnchor}
           mode={mode}
           onMode={wide ? changeMode : undefined}
           filter={filter}

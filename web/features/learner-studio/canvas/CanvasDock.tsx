@@ -20,6 +20,7 @@ export type CanvasMode = 'scatter' | 'feed'
 export type CanvasFilter = 'all' | 'mistake' | CanvasEntity
 
 export function CanvasDock({
+  dockRef,
   mode,
   onMode,
   filter,
@@ -32,6 +33,7 @@ export function CanvasDock({
   doubtsRef,
   status,
 }: {
+  dockRef?: Ref<HTMLDivElement>
   mode: CanvasMode
   onMode?: (mode: CanvasMode) => void
   filter: CanvasFilter
@@ -73,7 +75,7 @@ export function CanvasDock({
     </button>
   )
   return (
-    <div className={styles.dockControls} inert={obscured}>
+    <div ref={dockRef} className={styles.dockControls} inert={obscured}>
       <div className={styles.dockbar} role="toolbar" aria-label={copy.canvas.dockLabel}>
         {onMode && <>
           <div className={styles.chips} role="group" aria-label={copy.canvas.viewLabel}>

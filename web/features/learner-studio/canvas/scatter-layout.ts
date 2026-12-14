@@ -2,7 +2,12 @@ export interface CanvasPos { x: number; y: number; r: number }
 export const HERO = { w: 540, h: 372 } as const
 export const CANVAS_DOCK_CLEARANCE = 84
 
+interface Size { w: number; h: number }
+interface Viewport extends Size { heroW: number; heroH: number; dockClearance?: number; camera?: Camera }
+interface Camera { x: number; y: number; s: number }
 interface ScatterItem { id: string; createdAt: string; kind: string; height?: number; pos?: CanvasPos | null }
+interface Rect { left: number; top: number; right: number; bottom: number }
+export interface ScatterPosition extends CanvasPos { d: number; overflow?: boolean }
 
 export function homeCamera({ w, h }: { w: number; h: number }) {
   const scale = w < 760 ? 0.66 : w < 1040 ? 0.8 : w < 1400 ? 0.92 : 1
@@ -14,11 +19,6 @@ export function hash(input: string): number {
   for (let i = 0; i < input.length; i += 1) h = ((h << 5) + h + input.charCodeAt(i)) | 0
   return Math.abs(h)
 }
-function seeded(seed: number) {
-  let s = seed >>> 0
-  return () => { s = (s * 1664525 + 1013904223) >>> 0; return s / 0xffffffff }
-}
-
 export function cardSize(kind: string, media?: { w: number; h: number } | null, id = '') {
   const h = hash(id)
   if (media && ['image', 'video', 'web'].includes(kind)) {
@@ -38,7 +38,7 @@ export function cardSize(kind: string, media?: { w: number; h: number } | null, 
 export function clampToStage(
   pos: { x: number; y: number },
   size: { w: number; h: number },
-  stage: { w: number; h: number },
+  stage: Size & { dockClearance?: number },
   camera: { x: number; y: number; s: number },
 ): { x: number; y: number } {
   const width = size.w * camera.s
@@ -46,7 +46,7 @@ export function clampToStage(
   const minX = 24 + width / 2
   const maxX = stage.w - 24 - width / 2
   const minY = 62 + height / 2
-  const maxY = stage.h - CANVAS_DOCK_CLEARANCE - height / 2
+  const maxY = stage.h - (stage.dockClearance ?? CANVAS_DOCK_CLEARANCE) - height / 2
   const x = pos.x * camera.s + camera.x
   const y = pos.y * camera.s + camera.y
   return {
@@ -63,158 +63,197 @@ export function nodeKind(entity: string): string {
   return 'note'
 }
 
-export function scatterLayout(items: ScatterItem[], viewport?: { w: number; h: number; heroW: number; heroH: number }) {
-  const home = viewport && homeCamera(viewport)
-  // The hero stays in viewport pixels. Reserve its full area in the home
-  // camera's scaled world, including the camera's offset below stage center.
-  const hero = viewport && home ? {
-    w: Math.max(HERO.w, viewport.heroW / home.s),
-    h: Math.max(HERO.h, (viewport.heroH + 2 * Math.abs(home.y - viewport.h / 2)) / home.s),
-  } : HERO
-  const ordered = [...items].sort(
-    (a, b) => Date.parse(b.createdAt) - Date.parse(a.createdAt) || a.id.localeCompare(b.id),
-  )
-  const rand = seeded(7919)
-  const nodes = ordered.map((item, index) => {
-    const angle = index * 2.39996 + rand() * 0.5
-    const radius = 210 + 112 * Math.sqrt(index + 1)
-    const size = cardSize(item.kind)
-    const jitter = (rand() - 0.5) * 7
-    const angleRadians = Math.abs(jitter * Math.PI / 180)
-    const height = Math.max(size.h, item.height ?? 0)
-    const depth = item.pos ? 0 : (hash(item.id) % 13 - 6) / 100
-    return {
-      id: item.id,
-      x: item.pos?.x ?? Math.cos(angle) * radius * 1.34,
-      y: item.pos?.y ?? Math.sin(angle) * radius * 0.86,
-      w: size.w, h: size.h, height, fixed: Boolean(item.pos), r: item.pos?.r ?? jitter, depth,
-      outerW: size.w * Math.cos(angleRadians) + height * Math.sin(angleRadians),
-      outerH: height * Math.cos(angleRadians) + size.w * Math.sin(angleRadians),
-    }
-  })
-  const gap = 20
-  function clearHero(node: typeof nodes[number]) {
-    if (node.fixed) return false
-    // The camera applies this extra movement to unpinned cards for parallax.
-    const x = node.x + (home ? home.x / home.s * node.depth : 0)
-    const y = node.y + (home ? home.y / home.s * node.depth : 0)
-    const overlapX = (node.outerW + hero.w) / 2 + gap - Math.abs(x)
-    const overlapY = (node.outerH + hero.h) / 2 + gap - Math.abs(y)
-    if (overlapX <= 0 || overlapY <= 0) return false
-    if (overlapX < overlapY) node.x += Math.sign(x || 1) * overlapX
-    else node.y += Math.sign(y || 1) * overlapY
-    return true
-  }
-  for (let step = 0; step < 240; step += 1) {
-    let moved = false
-    // Bias unpinned cards inside the visible stage before resolving overlaps,
-    // so the hero and spacing resolution keeps the last word when they
-    // conflict on a crowded canvas.
-    if (home && viewport) {
-      for (const node of nodes) {
-        if (node.fixed) continue
-        // The node transform adds its parallax offset on screen. Clamp the
-        // visible position, not just the world anchor, or a card exactly at
-        // the edge can still drift those last pixels under the dock.
-        const visual = {
-          x: node.x + home.x / home.s * node.depth,
-          y: node.y + home.y / home.s * node.depth,
-        }
-        const clamped = clampToStage(visual, { w: node.w, h: node.height }, viewport, home)
-        if (Math.abs(clamped.x - visual.x) > 0.01 || Math.abs(clamped.y - visual.y) > 0.01) {
-          node.x += clamped.x - visual.x
-          node.y += clamped.y - visual.y
-          moved = true
-        }
-      }
-    }
-    for (let i = 0; i < nodes.length; i += 1) {
-      const a = nodes[i]
-      if (clearHero(a)) moved = true
-      for (let j = i + 1; j < nodes.length; j += 1) {
-        const b = nodes[j]
-        if (a.fixed && b.fixed) continue
-        const ox = (a.w + b.w) / 2 + gap - Math.abs(a.x - b.x)
-        const oy = (a.h + b.h) / 2 + gap - Math.abs(a.y - b.y)
-        if (ox <= 0 || oy <= 0) continue
-        moved = true
-        const horizontal = ox < oy
-        const push = (horizontal ? ox : oy) / 2
-        const dir = horizontal ? Math.sign(a.x - b.x || 1) : Math.sign(a.y - b.y || 1)
-        const shareA = b.fixed ? 2 : a.fixed ? 0 : 1
-        const shareB = a.fixed ? 2 : b.fixed ? 0 : 1
-        if (horizontal) { a.x += dir * push * shareA; b.x -= dir * push * shareB }
-        else { a.y += dir * push * shareA; b.y -= dir * push * shareB }
-      }
-    }
-    if (!moved) break
-  }
-  // A neighbouring card can make the last move of a crowded layout.
-  nodes.forEach(clearHero)
-  return Object.fromEntries(nodes.map(n => [n.id, {
-    x: Math.round(n.x), y: Math.round(n.y), r: n.r,
-    d: n.depth,
-  }]))
+/** Axis-aligned footprint of the rotated article, in world units. */
+export function rotatedSize({ w, h }: Size, degrees: number): Size {
+  const angle = degrees * Math.PI / 180
+  const cos = Math.abs(Math.cos(angle))
+  const sin = Math.abs(Math.sin(angle))
+  return { w: w * cos + h * sin, h: h * cos + w * sin }
 }
 
-/** Scatter that never rearranges existing cards. Positions computed by an
-   earlier pass are pinned inputs, so only genuinely new unpositioned cards
-   receive a fresh position; everything already placed renders unchanged. */
+function box(x: number, y: number, size: Size): Rect {
+  return { left: x - size.w / 2, right: x + size.w / 2, top: y - size.h / 2, bottom: y + size.h / 2 }
+}
+
+/** Limit the relative drift during a pan/zoom to less than the gap:
+ * two cards at opposite depth extremes move at most 32 * 0.12 world px. */
+export function parallaxOffset(camera: Camera, home: Camera) {
+  const limit = (value: number, origin: number) => Math.max(origin - 32, Math.min(value, origin + 32))
+  return {
+    x: limit(camera.x / camera.s, home.x / home.s),
+    y: limit(camera.y / camera.s, home.y / home.s),
+  }
+}
+
+function usableBounds(stage: Size & { dockClearance?: number }): Rect {
+  return { left: 24, right: stage.w - 24, top: 62, bottom: stage.h - (stage.dockClearance ?? CANVAS_DOCK_CLEARANCE) }
+}
+
+function clear(rect: Rect, other: Rect, gap: number) {
+  // World-to-screen round trips can differ by a fraction of a CSS pixel.
+  gap -= 0.001
+  return rect.left >= other.right + gap || rect.right <= other.left - gap
+    || rect.top >= other.bottom + gap || rect.bottom <= other.top - gap
+}
+
+/** A free rectangle can slide until it touches an occupied edge or a
+ * stage boundary. Try those exact coordinates instead of nudging neighbours
+ * or rounding the last position back into another rectangle. */
+function vacantCenter(
+  bounds: Rect, size: Size, occupied: Rect[], preferred: { x: number; y: number }, gap: number,
+) {
+  const minX = bounds.left + size.w / 2
+  const maxX = bounds.right - size.w / 2
+  const minY = bounds.top + size.h / 2
+  const maxY = bounds.bottom - size.h / 2
+  if (maxX < minX || maxY < minY) return null
+  const x = Math.max(minX, Math.min(maxX, preferred.x))
+  const y = Math.max(minY, Math.min(maxY, preferred.y))
+  const fits = (cx: number, cy: number) => {
+    const rect = box(cx, cy, size)
+    return occupied.every(other => clear(rect, other, gap))
+  }
+  if (fits(x, y)) return { x, y }
+  const xs = new Set([x, minX, maxX])
+  const ys = new Set([y, minY, maxY])
+  for (const rect of occupied) {
+    xs.add(rect.left - gap - size.w / 2)
+    xs.add(rect.right + gap + size.w / 2)
+    ys.add(rect.top - gap - size.h / 2)
+    ys.add(rect.bottom + gap + size.h / 2)
+  }
+  let best: { x: number; y: number } | null = null
+  let distance = Infinity
+  for (const cx of xs) {
+    if (cx < minX || cx > maxX) continue
+    for (const cy of ys) {
+      if (cy < minY || cy > maxY) continue
+      const next = (cx - x) ** 2 + (cy - y) ** 2
+      if (next < distance && fits(cx, cy)) {
+        best = { x: cx, y: cy }
+        distance = next
+      }
+    }
+  }
+  return best
+}
+
+export function scatterLayout(items: ScatterItem[], viewport?: Viewport) {
+  return stableScatterLayout(items, {}, viewport)
+}
+
+/** Fixed coordinates are an explicit contract. Previous display positions
+ * are preferences: keep each valid one exactly, fitting only stale positions
+ * into the new stage. Place newcomers after all existing footprints. */
 export function stableScatterLayout(
   items: ScatterItem[],
-  previous: Record<string, { x: number; y: number; r: number; d?: number }>,
-  viewport?: { w: number; h: number; heroW: number; heroH: number },
-) {
-  const pinned = items.map(item => {
-    if (item.pos) return item
-    const prior = previous[item.id]
-    return prior ? { ...item, pos: { x: prior.x, y: prior.y, r: prior.r } } : item
-  })
-  const laid = scatterLayout(pinned, viewport)
-  for (const item of items) {
-    // Pinning through `pos` reads as a manual placement and would zero the
-    // parallax depth; restore the depth the card was first scattered with.
-    const prior = previous[item.id]
-    if (!item.pos && prior && laid[item.id]) laid[item.id].d = prior.d ?? 0
+  previous: Record<string, CanvasPos & { d?: number; overflow?: boolean }>,
+  viewport?: Viewport,
+): Record<string, ScatterPosition> {
+  const stage = viewport ?? { w: 2000, h: 1500, heroW: HERO.w, heroH: HERO.h }
+  const home = viewport ? homeCamera(stage) : { x: stage.w / 2, y: stage.h / 2, s: 1 }
+  const gap = viewport ? 12 : 20
+  const bounds = usableBounds(stage)
+  const hero = box(stage.w / 2, stage.h / 2, { w: stage.heroW, h: stage.heroH })
+  const occupied = [hero]
+  // A user can save while zoomed or panned. A new slot must also be
+  // reachable in that view, without recentering the existing cards.
+  const camera = stage.camera
+  const away = camera && (camera.s !== home.s || camera.x !== home.x || camera.y !== home.y)
+  const toHome = (rect: Rect): Rect => {
+    if (!camera || !away) return rect
+    const scale = home.s / camera.s
+    return {
+      left: home.x + (rect.left - camera.x) * scale,
+      right: home.x + (rect.right - camera.x) * scale,
+      top: home.y + (rect.top - camera.y) * scale,
+      bottom: home.y + (rect.bottom - camera.y) * scale,
+    }
   }
-  return laid
+  const visible = toHome(bounds)
+  const captureBounds = {
+    left: Math.max(bounds.left, visible.left), right: Math.min(bounds.right, visible.right),
+    top: Math.max(bounds.top, visible.top), bottom: Math.min(bounds.bottom, visible.bottom),
+  }
+  const visibleHero = toHome(hero)
+  const visibleRight = camera ? home.x + (stage.w - camera.x) * home.s / camera.s : stage.w
+  const result: Record<string, ScatterPosition> = {}
+  let overflowLeft = stage.w + gap
+  const priority = (item: ScatterItem) => {
+    if (item.pos) return 0
+    const prior = previous[item.id]
+    if (!prior) return 3
+    return prior.overflow ? 2 : 1
+  }
+  const ordered = [...items].sort((a, b) => {
+    const rank = priority(a)
+    const order = rank - priority(b)
+    if (order || rank < 2) return order
+    if (rank === 2) return previous[a.id].x - previous[b.id].x
+    return Date.parse(b.createdAt) - Date.parse(a.createdAt) || a.id.localeCompare(b.id)
+  })
+  for (const [index, item] of ordered.entries()) {
+    const prior = previous[item.id]
+    const idHash = hash(item.id)
+    const r = item.pos?.r ?? prior?.r ?? (idHash % 61 - 30) / 10
+    const newInView = away && !item.pos && (!prior || prior.overflow)
+    const d = item.pos || !viewport || newInView ? 0 : prior?.d ?? (idHash % 13 - 6) / 100
+    const card = cardSize(item.kind)
+    const height = item.height || card.h
+    const rotated = rotatedSize({ w: card.w, h: height }, r)
+    // Account for subpixel measurements and the unrotated hover state.
+    const size = {
+      w: Math.ceil(Math.max(rotated.w, card.w * 1.025) * home.s) + 2,
+      h: Math.ceil(Math.max(rotated.h, height * 1.025 + 8) * home.s) + 2,
+    }
+    const originX = home.x * (1 + d)
+    const originY = home.y * (1 + d)
+    const anchor = item.pos ?? prior
+    const preferred = anchor ? {
+      x: originX + anchor.x * home.s,
+      y: originY + anchor.y * home.s,
+    } : {
+      x: index % 2 === 0 ? stage.w : 0,
+      y: index % 4 < 2 ? 0 : stage.h,
+    }
+    const center = item.pos ? preferred : vacantCenter(
+      newInView ? captureBounds : bounds, size, newInView ? [...occupied, visibleHero] : occupied, preferred, gap,
+    )
+    if (!center) {
+      // A separate horizontal strip is reachable by panning, tabbing or
+      // switching to the feed. It never reserves a partly visible slot.
+      const left = !prior && away ? Math.max(overflowLeft, visibleRight + gap) : overflowLeft
+      const x = Math.max(left + size.w / 2, prior?.overflow ? preferred.x : 0)
+      const y = bounds.top + size.h / 2
+      overflowLeft = x + size.w / 2 + gap
+      result[item.id] = { x: (x - home.x) / home.s, y: (y - home.y) / home.s, r, d: 0, overflow: true }
+      continue
+    }
+    occupied.push(box(center.x, center.y, size))
+    result[item.id] = anchor && Math.abs(center.x - preferred.x) < 0.001 && Math.abs(center.y - preferred.y) < 0.001
+      ? { x: anchor.x, y: anchor.y, r, d }
+      : { x: (center.x - originX) / home.s, y: (center.y - originY) / home.s, r, d }
+  }
+  return result
 }
 
-/** Positions are temporary and expressed in the home camera's world coordinates. */
+/** Temporary group previews use the same screen-space collision rules. */
 export function groupPositions(
   cards: { id: string; kind: string; height?: number }[],
-  stage: { w: number; h: number },
-  hero: { w: number; h: number },
-  camera: { x: number; y: number; s: number },
+  stage: Size,
+  hero: Size,
+  camera: Camera,
 ): Record<string, CanvasPos> {
   const positions: Record<string, CanvasPos> = {}
-  const gap = 12
-  const occupied = [{
-    left: (stage.w - hero.w) / 2 - gap,
-    right: (stage.w + hero.w) / 2 + gap,
-    top: (stage.h - hero.h) / 2 - gap,
-    bottom: (stage.h + hero.h) / 2 + gap,
-  }]
-
-  for (const { id, kind, height: measuredHeight } of cards) {
-    const size = cardSize(kind)
-    const width = size.w * camera.s
-    const height = Math.max(size.h, measuredHeight ?? 0) * camera.s
-    const candidates = []
-    for (let x = 24 + width / 2; x + width / 2 <= stage.w - 24; x += 20) {
-      for (let y = 62 + height / 2; y + height / 2 <= stage.h - CANVAS_DOCK_CLEARANCE; y += 20) {
-        const rect = { left: x - width / 2, right: x + width / 2, top: y - height / 2, bottom: y + height / 2 }
-        if (occupied.every(box => rect.right + gap <= box.left || rect.left - gap >= box.right
-          || rect.bottom + gap <= box.top || rect.top - gap >= box.bottom)) {
-          candidates.push({ x, y, rect, distance: Math.hypot(x - camera.x, y - camera.y) })
-        }
-      }
-    }
-    candidates.sort((a, b) => a.distance - b.distance)
-    const closest = candidates[0]
-    if (!closest) continue
-    occupied.push(closest.rect)
-    positions[id] = { x: (closest.x - camera.x) / camera.s, y: (closest.y - camera.y) / camera.s, r: 0 }
+  const bounds = usableBounds(stage)
+  const occupied = [box(stage.w / 2, stage.h / 2, hero)]
+  for (const { id, kind, height } of cards) {
+    const card = cardSize(kind)
+    const size = { w: card.w * camera.s, h: Math.max(card.h, height ?? 0) * camera.s }
+    const center = vacantCenter(bounds, size, occupied, camera, 12)
+    if (!center) continue
+    occupied.push(box(center.x, center.y, size))
+    positions[id] = { x: (center.x - camera.x) / camera.s, y: (center.y - camera.y) / camera.s, r: 0 }
   }
   return positions
 }
