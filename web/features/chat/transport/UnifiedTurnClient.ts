@@ -103,7 +103,11 @@ export class UnifiedTurnClient {
       },
       onStateChange: (state) => {
         this.connectionState = state;
-        if (state === "idle" && !this.closeNotified) {
+        // Let the outbox remember the lost acknowledgement before an
+        // automatic replay can be rejected. A new handshake is not a verdict
+        // on the original delivery. Keep live-turn recovery transparent.
+        const lostAdmission = state === "connecting" && this.runtime.admissionInterrupted;
+        if ((state === "idle" || lostAdmission) && !this.closeNotified) {
           this.closeNotified = true;
           onClose?.();
         }
