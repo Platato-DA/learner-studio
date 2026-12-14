@@ -1,4 +1,5 @@
 import { fireEvent, render, screen, waitFor } from '@testing-library/react'
+import userEvent from '@testing-library/user-event'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { VisionReadDialog } from '@/features/learner-studio/VisionReadDialog'
 import type { LLMOption, LLMOptionsResponse } from '@/lib/llm-options'
@@ -146,6 +147,29 @@ describe('VisionReadDialog model disclosure', () => {
     expect(onConfirm).not.toHaveBeenCalled()
     fireEvent.click(button)
     expect(onConfirm).toHaveBeenCalledExactlyOnceWith('a'.repeat(64))
+  })
+
+  it('keeps keyboard focus on Cancel while Retry is removed and when the model becomes ready', async () => {
+    const user = userEvent.setup()
+    const loading = Promise.withResolvers<LLMOptionsResponse>()
+    fixture.options.mockRejectedValueOnce(new Error('503')).mockReturnValueOnce(loading.promise)
+    const onConfirm = vi.fn()
+    const onCancel = vi.fn()
+    render(<VisionReadDialog filename="photo.jpg" onConfirm={onConfirm} onCancel={onCancel} />)
+    const retry = await screen.findByRole('button', { name: '重试' })
+    const cancel = screen.getByRole('button', { name: 'Cancel' })
+    expect(cancel).toHaveFocus()
+    await user.tab({ shift: true })
+    expect(retry).toHaveFocus()
+    await user.keyboard('{Enter}')
+    expect(screen.getByRole('status')).toHaveTextContent('正在确认')
+    expect(cancel).toHaveFocus()
+    loading.resolve(payload([option({ model_name: 'Vision', model: 'vision-v2' })]))
+    expect(await screen.findByText(/vision-v2/)).toHaveTextContent('Vision')
+    expect(screen.getByRole('button', { name: '发送并读取' })).toBeEnabled()
+    expect(cancel).toHaveFocus()
+    expect(onConfirm).not.toHaveBeenCalled()
+    expect(onCancel).not.toHaveBeenCalled()
   })
 
   it('shows the disclosure on the photo branch too', async () => {

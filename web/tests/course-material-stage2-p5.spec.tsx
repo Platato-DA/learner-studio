@@ -94,9 +94,10 @@ async function confirmRead() {
 
 describe('PDF originals', () => {
   it('reloads a changed recipient and waits for new consent before resending', async () => {
-    fixture.options.mockResolvedValueOnce(recipient).mockResolvedValueOnce({
+    const aliased = { ...recipient.options[0], model_name: 'Shared alias' }
+    fixture.options.mockResolvedValueOnce({ active: null, options: [aliased] }).mockResolvedValueOnce({
       active: null,
-      options: [{ ...recipient.options[0], model: 'new-model', is_local: false, vision_recipient: 'b'.repeat(64) }],
+      options: [{ ...aliased, model: 'new-model', is_local: false, vision_recipient: 'b'.repeat(64) }],
     })
     fixture.vision.mockRejectedValueOnce(new ApiError({
       code: 'vision_recipient_changed', status: 409, message: 'changed', scope: 'network', retryable: false,
@@ -105,9 +106,12 @@ describe('PDF originals', () => {
     fireEvent.click(await screen.findByRole('button', { name: '第 2 页' }))
     const reader = within(await screen.findByRole('dialog', { name: '原件' }))
     fireEvent.click(await reader.findByRole('button', { name: '识别本页画面' }))
+    expect(await screen.findByText(/fixture-vl/)).toHaveTextContent('Shared alias')
     await confirmRead()
     const updated = within(await screen.findByRole('alertdialog'))
     expect(await updated.findByText(/new-model/)).toHaveTextContent('云端模型')
+    expect(updated.getByText(/new-model/)).toHaveTextContent('Shared alias')
+    expect(updated.queryByText(/fixture-vl/)).not.toBeInTheDocument()
     expect(updated.getByRole('alert')).toHaveTextContent('请重新确认接收方')
     expect(fixture.options).toHaveBeenLastCalledWith({ force: true })
     expect(fixture.vision).toHaveBeenCalledExactlyOnceWith('course-1', 'material-1', 2, 'v1', 'a'.repeat(64))
