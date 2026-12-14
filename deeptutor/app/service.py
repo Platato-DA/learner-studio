@@ -11,7 +11,11 @@ import time
 from typing import Any
 
 from deeptutor.runtime.coordination import RuntimeCoordinator
-from deeptutor.services.session.protocol import ActiveTurnConflict, SessionStoreProtocol
+from deeptutor.services.session.protocol import (
+    ActiveTurnConflict,
+    SessionStoreProtocol,
+    can_resend_lost_submission,
+)
 from deeptutor.services.session.turn_runtime import TurnRuntimeManager
 from deeptutor.services.workspace.activity import workspace_writer
 
@@ -140,12 +144,11 @@ class TurnApplicationService:
             payload["session_id"] = await reserve(
                 request.client_submission_id, digest, request.session_id
             )
-            # A start_turn replay only reconciles this submission, even if
-            # the first response failed or was cancelled before SESSION was
-            # delivered. Explicit user retries use regenerate_last_turn.
+            # Reconcile a lost SESSION without rerunning the model. Only
+            # a reaped worker loss reopens the original submission.
             reserved_id = request.client_submission_id
             prior = await submission_turn(reserved_id)
-            if prior is not None:
+            if prior is not None and not can_resend_lost_submission(prior):
                 session = await store.get_session(payload["session_id"])
                 if session is None:
                     raise RuntimeError("Conversation not found in this workspace.")
