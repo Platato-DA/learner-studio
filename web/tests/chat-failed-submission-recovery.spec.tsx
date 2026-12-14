@@ -150,7 +150,7 @@ function seedUnsentSubmission(content = "Hello offline") {
   });
 }
 
-function Harness() {
+function Harness({ parent }: { parent?: number | null } = {}) {
   const [admission, setAdmission] = useState<boolean | null>(null);
   const [discardResult, setDiscardResult] = useState<boolean | null>(null);
   const { state, sendMessage, resendLastMessage, loadSession, cancelStreamingTurn,
@@ -175,6 +175,14 @@ function Harness() {
         state.messages, state.selectedBranches,
       ).messages.map(message => message.content))}</div>
       <button onClick={() => sendMessage("Hello offline")}>Send</button>
+      <button onClick={() => sendMessage(
+        "Wire request",
+        [{ type: "image", filename: "figure.png", base64: "YWJj", mime_type: "image/png" }],
+        { auto_route: false, consult_partner_id: "partner", subagent_consult_budget: 0 },
+        undefined,
+        undefined,
+        { parentMessageId: parent, persistUserMessage: false },
+      )}>Send with options</button>
       <button onClick={() => void sendMessage("Admitted offline", undefined, undefined, undefined, undefined, { resolveOnAdmission: true }).then(setAdmission)}>Check admission</button>
       <output data-testid="admission">{String(admission)}</output>
       <button onClick={() => sendMessage("Second offline")}>Send another</button>
@@ -954,6 +962,8 @@ it.each(["offline", "closed"])("settles a %s socket before SESSION and retries t
     expect(screen.getByTestId("uncertain")).toHaveTextContent("true");
     await act(async () => fireEvent.click(screen.getByText("Retry first unsent")));
     expect(fixture.sent).toHaveLength(2);
+    expect(fixture.sent[0]).not.toHaveProperty("parent_message_id");
+    expect(fixture.sent[1]).toStrictEqual(fixture.sent[0]);
     expect(fixture.sent[1]).toMatchObject({
       type: "start_turn", content: "Hello offline", client_submission_id: submissionId,
     });
@@ -962,6 +972,61 @@ it.each(["offline", "closed"])("settles a %s socket before SESSION and retries t
     vi.restoreAllMocks();
     vi.useRealTimers();
   }
+});
+
+it.each([undefined, null, 2])("preserves the entire wire request for parent %s across retry and reload", async (parent) => {
+  vi.useFakeTimers();
+  try {
+    fixture.connected = true;
+    fixture.session = completedServerSession();
+    const view = render(<ChatStateAdapterProvider><Harness parent={parent} /></ChatStateAdapterProvider>);
+    const storageKey = parent === 2 ? "s1" : "draft:general";
+    if (parent === 2) await act(async () => fireEvent.click(screen.getByText("Load")));
+    fireEvent.click(screen.getByText("Send with options"));
+    const original = JSON.parse(JSON.stringify(fixture.sent[0]));
+    expect(original).toMatchObject({
+      type: "start_turn", content: "Wire request", persist_user_message: false,
+      attachments: [{ filename: "figure.png", base64: "YWJj" }],
+      auto_route: false, consult_partner_id: "partner", subagent_consult_budget: 0,
+    });
+    if (parent === undefined) expect(original).not.toHaveProperty("parent_message_id");
+    else expect(original.parent_message_id).toBe(parent);
+    await act(async () => vi.advanceTimersByTimeAsync(650));
+    fixture.connected = false;
+    fixture.close?.();
+    await act(async () => vi.advanceTimersByTimeAsync(25_000));
+    fixture.connected = true;
+    await act(async () => fireEvent.click(screen.getByText("Retry first unsent")));
+    expect(JSON.parse(JSON.stringify(fixture.sent[1]))).toStrictEqual(original);
+
+    // A replay rejection cannot disprove admission of the earlier request.
+    await act(async () => fixture.emit?.({
+      type: "error", source: "transport", stage: "", content: "Replay rejected",
+      metadata: { reason: "start_turn_rejected", turn_terminal: true, status: "failed" },
+    }));
+    expect(screen.getByTestId("uncertain")).toHaveTextContent("true");
+    expect(readFailedSubmission(storageKey)?.unconfirmed).toBe(true);
+    view.unmount();
+    render(<ChatStateAdapterProvider><Harness /></ChatStateAdapterProvider>);
+    if (parent === 2) await act(async () => fireEvent.click(screen.getByText("Load")));
+    expect(screen.getByTestId("uncertain")).toHaveTextContent("true");
+    await act(async () => fireEvent.click(screen.getByText("Resend")));
+    expect(fixture.sent).toHaveLength(3);
+    expect(JSON.parse(JSON.stringify(fixture.sent[2]))).toStrictEqual(original);
+  } finally {
+    vi.useRealTimers();
+  }
+});
+
+it("retries a legacy first-send snapshot without inventing an explicit root edit", async () => {
+  const saved = storeFailedSubmission("draft:general", {
+    content: "Legacy draft", requestSnapshot: { content: "Legacy draft" }, unconfirmed: true,
+  });
+  fixture.connected = true;
+  render(<ChatStateAdapterProvider><Harness /></ChatStateAdapterProvider>);
+  await act(async () => fireEvent.click(screen.getByText("Retry first unsent")));
+  expect(fixture.sent[0]).toMatchObject({ content: "Legacy draft", client_submission_id: saved });
+  expect(fixture.sent[0]).not.toHaveProperty("parent_message_id");
 });
 
 it("restores a failed first message in a draft and can retry after reload", async () => {
@@ -1183,6 +1248,8 @@ it("keeps a start_turn_rejected submission as an unsent user row across reload",
     role: "user", content: "Hello offline", failed: true,
   });
   expect(readFailedSubmissions("s1")).toHaveLength(1);
+  expect(readFailedSubmission("s1")?.unconfirmed).toBe(false);
+  expect(screen.getByTestId("uncertain")).toHaveTextContent("false");
   firstView.unmount();
   render(<ChatStateAdapterProvider><Harness /></ChatStateAdapterProvider>);
   await act(async () => { fireEvent.click(screen.getByText("Load")); });
