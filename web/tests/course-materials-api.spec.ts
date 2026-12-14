@@ -112,9 +112,17 @@ it('binds the vision request and metadata-free JPEG draft to the selected versio
   }))
   const blob = new Blob([new Uint8Array([255, 216, 255, 217])], { type: 'image/jpeg' })
   fixture.fetch.mockResolvedValueOnce({ ok: true, blob: async () => blob })
-  expect(await materialPageAttachment('math', 'cm_1', 3, version)).toEqual({
+  const image = await materialPageAttachment('math', 'cm_1', 3, version)
+  expect(image).toEqual({
     filename: 'page-3.jpg', mimeType: 'image/jpeg', base64: '/9j/2Q==',
+    source: {
+      kind: 'course_page_snapshot', courseId: 'math', materialId: 'cm_1',
+      version, page: 3, snapshotId: expect.stringMatching(/^[0-9a-f-]{36}$/),
+    },
   })
+  fixture.fetch.mockResolvedValueOnce({ ok: true, blob: async () => blob })
+  const repeated = await materialPageAttachment('math', 'cm_1', 3, version)
+  expect(repeated.source.snapshotId).not.toBe(image.source.snapshotId)
   expect(fixture.fetch).toHaveBeenLastCalledWith(page + '/image?version=' + version, { cache: 'no-store' })
   fixture.fetch.mockResolvedValueOnce(failure(409, 'changed'))
   await expect(materialPageAttachment('math', 'cm_1', 3, version)).rejects.toMatchObject({ status: 409 })

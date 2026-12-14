@@ -4494,6 +4494,7 @@
   "Some block types need an optional package that is not installed. Leave those types out of the book, or install the extra.": "Some block types need an optional package that is not installed. Leave those types out of the book, or install the extra.",
   "Some blocks failed": "Some blocks failed",
   "Some changes could not be completed. Please refresh and try again.": "Some changes could not be completed. Please refresh and try again.",
+  "Some draft attachments could not be restored. Reattach them before sending.": "Some draft attachments could not be restored. Reattach them before sending.",
   "Some dragged files are not supported": "Some dragged files are not supported",
   "Some embedding models (e.g. Qwen text-embedding-v4) reject the `dimensions` request param. Turn this off if your provider returns HTTP 400.": "Some embedding models (e.g. Qwen text-embedding-v4) reject the `dimensions` request param. Turn this off if your provider returns HTTP 400.",
   "Some imported text is only in this page because browser storage is unavailable. Copy it before leaving.": "Some imported text is only in this page because browser storage is unavailable. Copy it before leaving.",

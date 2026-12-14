@@ -1,9 +1,10 @@
-import { useRef } from "react";
-import { act, fireEvent, render, screen } from "@testing-library/react";
+import { useRef, useState } from "react";
+import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { beforeEach, expect, it, vi } from "vitest";
 import { MessageSquare } from "lucide-react";
 
 import ChatComposer from "@/components/chat/home/ChatComposer";
+import { fileToPendingAttachment, type PendingAttachment } from "@/features/chat/controllers/pending-attachments";
 import type { CapabilityDef } from "@/features/capabilities/presentation";
 
 const drafts = vi.hoisted(() => ({
@@ -36,7 +37,12 @@ beforeEach(() => {
   drafts.save.mockReset();
 });
 
-function Harness({ onSend = () => {}, onAddFiles = () => {} }: { onSend?: (content: string) => void; onAddFiles?: (files: File[]) => void }) {
+function Harness({ onSend = () => {}, onAddFiles = () => {}, attachments = [], draftSlot }: {
+  onSend?: (content: string) => void;
+  onAddFiles?: (files: File[]) => void;
+  attachments?: PendingAttachment[];
+  draftSlot?: string;
+}) {
   const composerRef = useRef<HTMLDivElement>(null);
   const capMenuRef = useRef<HTMLDivElement>(null);
   const capBtnRef = useRef<HTMLButtonElement>(null);
@@ -55,7 +61,8 @@ function Harness({ onSend = () => {}, onAddFiles = () => {} }: { onSend?: (conte
       capMenuOpen={false}
       spaceMenuOpen={false}
       hasMessages={false}
-      attachments={[]}
+      draftSlot={draftSlot}
+      attachments={attachments}
       attachmentError={null}
       activeCap={activeCap}
       knowledgeBases={[]}
@@ -264,4 +271,58 @@ it("restores a page JPEG as a removable file without sending the draft", async (
   expect(file).toBeInstanceOf(File);
   expect(file).toMatchObject({ name: "page-2.jpg", type: "image/jpeg", size: 4 });
   expect(onSend).not.toHaveBeenCalled();
+});
+
+const source = {
+  kind: "course_page_snapshot", courseId: "math", materialId: "book", version: "v1", page: 7, snapshotId: "snapshot",
+};
+
+it("keeps the page source through File conversion, editing and a second save alongside an identical user upload", async () => {
+  const own = { filename: "page-7.jpg", mimeType: "image/jpeg", base64: "/9j/2Q==" };
+  const page = { ...own, source };
+  drafts.read.mockResolvedValue({ text: "Explain page seven", attachments: [page, own] });
+  drafts.save.mockResolvedValue(undefined);
+
+  const converted = vi.fn();
+  function ComposerWithFiles() {
+    const [attachments, setAttachments] = useState<PendingAttachment[]>([]);
+    return <Harness draftSlot="/course" attachments={attachments} onAddFiles={async files => {
+      const next = await Promise.all(files.map(fileToPendingAttachment));
+      converted(next);
+      setAttachments(next);
+    }} />;
+  }
+  render(<ComposerWithFiles />);
+  await waitFor(() => expect(screen.getByRole("textbox")).toHaveValue("Explain page seven"));
+  await waitFor(() => expect(converted).toHaveBeenCalledOnce());
+  expect(converted.mock.calls[0][0][0].source).toEqual(source);
+  expect(converted.mock.calls[0][0][1]).not.toHaveProperty("source");
+  fireEvent.change(screen.getByRole("textbox"), { target: { value: "Explain it again" } });
+  await waitFor(() => expect(drafts.save).toHaveBeenCalledWith(
+    { text: "Explain it again", attachments: [page, own] }, "", "/course",
+  ));
+  await Promise.all(switchWorkspace());
+  expect(drafts.save).toHaveBeenLastCalledWith(
+    { text: "Explain it again", attachments: [page, own] }, "", "/course",
+  );
+});
+
+it.each([{ source }, {}])("warns about an unavailable page after a refresh and preserves the reminder on autosave (%#)", async meta => {
+  const missing = { filename: "page-7.jpg", mimeType: "image/jpeg", ...meta };
+  const onAddFiles = vi.fn();
+  drafts.read.mockResolvedValue({ text: "Explain this image", attachments: [missing] });
+  drafts.save.mockResolvedValue(undefined);
+  render(<Harness draftSlot="/course" onAddFiles={onAddFiles} />);
+  const notice = await screen.findByRole("alert");
+  expect(notice).toHaveTextContent("Reattach them before sending.");
+  expect(notice).toHaveTextContent("page-7.jpg");
+  expect(onAddFiles).not.toHaveBeenCalled();
+  await waitFor(() => expect(drafts.save).toHaveBeenCalledWith(
+    { text: "Explain this image", attachments: [missing] }, "", "/course",
+  ));
+  fireEvent.click(screen.getByRole("button", { name: "Dismiss" }));
+  expect(screen.queryByRole("alert")).toBeNull();
+  await waitFor(() => expect(drafts.save).toHaveBeenLastCalledWith(
+    { text: "Explain this image", attachments: [] }, "", "/course",
+  ));
 });
