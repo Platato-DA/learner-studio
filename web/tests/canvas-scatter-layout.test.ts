@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import fc from "fast-check";
 
-import { CANVAS_DOCK_CLEARANCE, HERO, cardSize, groupPositions, homeCamera, scatterLayout, stableScatterLayout } from "../features/learner-studio/canvas/scatter-layout";
+import { CANVAS_DOCK_CLEARANCE, HERO, cardSize, groupPositions, homeCamera, parallaxOffset, scatterLayout, stableScatterLayout } from "../features/learner-studio/canvas/scatter-layout";
 
 const mk = (id: string, createdAt: string, pos?: { x: number; y: number; r: number }) =>
   ({ id, createdAt, kind: "idea", pos });
@@ -53,6 +53,50 @@ test("the home camera leaves the measured hero clear across card heights, angles
       }
     },
   ), { seed: 209, numRuns: 100 });
+});
+
+test("zoomed screen rectangles clear the hero, dock and each other including overflow", () => {
+  fc.assert(fc.property(
+    fc.record({
+      w: fc.integer({ min: 760, max: 1550 }), h: fc.integer({ min: 580, max: 990 }),
+      dockClearance: fc.integer({ min: 84, max: 150 }), zoom: fc.integer({ min: 30, max: 220 }),
+      dx: fc.integer({ min: -400, max: 400 }), dy: fc.integer({ min: -250, max: 250 }),
+    }),
+    fc.array(fc.record({ kind: fc.constantFrom("note", "sample", "quote"), height: fc.integer({ min: 90, max: 260 }) }),
+      { minLength: 4, maxLength: 28 }),
+    ({ w, h, dockClearance, zoom, dx, dy }, shapes) => {
+      const camera = { x: w / 2 + dx, y: h / 2 + dy, s: zoom / 100 };
+      const viewport = { w, h, dockClearance, heroW: 440, heroH: 348, camera };
+      const depth = parallaxOffset(camera, homeCamera(viewport));
+      const items = shapes.map((shape, index) => ({
+        ...shape, id: "card-" + index, createdAt: new Date(1000 * index).toISOString(),
+      }));
+      const occupied = [{ x: w / 2, y: h / 2, width: viewport.heroW, height: viewport.heroH }];
+      const initial = stableScatterLayout(items.slice(0, -1), {}, viewport);
+      const layout = stableScatterLayout([...items].reverse(), initial, viewport);
+      for (const item of items) {
+        const pos = layout[item.id];
+        if (initial[item.id]) assert.deepEqual(pos, initial[item.id]);
+        const radians = Math.abs(pos.r) * Math.PI / 180;
+        const card = cardSize(item.kind);
+        const width = (card.w * Math.cos(radians) + item.height * Math.sin(radians)) * camera.s;
+        const height = (item.height * Math.cos(radians) + card.w * Math.sin(radians)) * camera.s;
+        const x = camera.x + (pos.x + depth.x * pos.d) * camera.s;
+        const y = camera.y + (pos.y + depth.y * pos.d) * camera.s;
+        if (pos.overflow) {
+          assert.ok(x - width / 2 > w);
+        } else {
+          assert.ok(x - width / 2 >= 24 && x + width / 2 <= w - 24);
+          assert.ok(y - height / 2 >= 62 && y + height / 2 <= h - dockClearance);
+        }
+        for (const other of occupied) {
+          assert.ok(Math.abs(x - other.x) >= (width + other.width) / 2 ||
+            Math.abs(y - other.y) >= (height + other.height) / 2);
+        }
+        occupied.push({ x, y, width, height });
+      }
+    },
+  ), { seed: 225, numRuns: 180 });
 });
 
 test("scatterLayout is deterministic for the same input", () => {

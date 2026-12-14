@@ -29,6 +29,7 @@ export interface IdeaCanvasApi {
 
 interface IdeaCanvasProps {
   items: CanvasItem[]
+  initialLoading?: boolean
   related?: string[]
   captured?: string
   hero?: RefObject<HTMLDivElement | null>
@@ -77,9 +78,9 @@ function Node({
   )
 }
 
-export function IdeaCanvas({ items, related, captured, hero: heroRef, dock: dockRef, renderOverflow, persistedCamera, renderCard, onOpen, onMove, cam: apiRef }: IdeaCanvasProps) {
+export function IdeaCanvas({ items, initialLoading, related, captured, hero: heroRef, dock: dockRef, renderOverflow, persistedCamera, renderCard, onOpen, onMove, cam: apiRef }: IdeaCanvasProps) {
   const [{ layout, dockClearance }, setStage] = useState({
-    layout: {} as Record<string, LaidPos>, dockClearance: CANVAS_DOCK_CLEARANCE,
+    layout: {} as Record<string, LaidPos>, dockClearance: CANVAS_DOCK_CLEARANCE, frame: '',
   })
   const stageRef = useRef<HTMLDivElement>(null)
   const worldRef = useRef<HTMLDivElement>(null)
@@ -165,38 +166,48 @@ export function IdeaCanvas({ items, related, captured, hero: heroRef, dock: dock
       return [{
         id: item.ref, createdAt: item.createdAt, kind: nodeKind(item.entity),
         height: node.offsetHeight, saved: item.pos,
+        builtIn: item.entity === 'sample' || item.entity === 'review',
       }]
     }).sort((a, b) => Number(Boolean(b.saved)) - Number(Boolean(a.saved)))
-    // Leave room for the capture receipt before its first appearance.
-    const heroHeight = (heroRef?.current?.offsetHeight ?? 0) + (!captured && heroRef?.current?.querySelector('form') ? 44 : 0)
+    // Reserve the same receipt slot before and after capture, including
+    // on reload when the last save announcement is no longer present.
+    const hero = heroRef?.current
+    const receipt = hero?.querySelector<HTMLElement>('[data-capture-status]')
+    const reserve = hero?.querySelector('form') ? Math.max(0, 44 - (receipt?.offsetHeight ?? 0)) : 0
+    const heroHeight = (hero?.offsetHeight ?? 0) + reserve
     const dockTop = dockRef?.current?.offsetTop
     const dockClearance = dockTop ? Math.max(CANVAS_DOCK_CLEARANCE, box.h - dockTop + 12) : CANVAS_DOCK_CLEARANCE
     const c = cameraRef.current
     if (dx || dy) {
       const atHome = Math.abs(c.tx - previousHome.x) < 1 && Math.abs(c.ty - previousHome.y) < 1 && c.ts === previousHome.s
       if (atHome) flyTo(home, { instant: true })
-      else flyTo({ x: c.tx + dx, y: c.ty + dy, s: c.ts }, { stiffness: 140, damping: 24 })
+      else flyTo({ x: c.tx + dx, y: c.ty + dy, s: c.ts }, { instant: true })
     }
     const viewport = {
       ...box, heroW: heroRef?.current?.offsetWidth || 440,
       heroH: Math.max(320, heroHeight), dockClearance,
       camera: { x: c.tx, y: c.ty, s: c.ts },
     }
+    // Partial board and sample reads can arrive in either order. Establish
+    // the stable slots once the full view is known, then keep them on insert.
+    const frame = initialLoading || (heroRef && !hero) || (dockRef && !dockRef.current)
+      ? ''
+      : [box.w, box.h, c.ts].join(':')
     setStage(previous => {
-      // Reserve saved positions first, fitting stale pins on screen
-      // without writing new coordinates back to the board.
-      const prior = { ...previous.layout }
+      // Fit pins on screen without changing the board's stored coordinates.
+      const prior = frame && previous.frame === frame ? { ...previous.layout } : {}
       for (const card of cards) {
         if (card.saved) prior[card.id] = { ...card.saved, d: 0 }
       }
-      return { layout: stableScatterLayout(cards, prior, viewport), dockClearance }
+      return { layout: stableScatterLayout(cards, prior, viewport), dockClearance, frame }
     })
-  }, [cameraRef, captured, dockRef, flyTo, heroRef, stageBox])
+  }, [cameraRef, dockRef, flyTo, heroRef, initialLoading, stageBox])
 
   useLayoutEffect(() => { measure() }, [layoutKey, measure])
 
   useEffect(() => {
     // Sibling refs (hero and dock) are attached after this child's layout effects.
+    if (heroRef?.current || dockRef?.current) measure()
     const el = stageRef.current
     if (!el || typeof ResizeObserver === 'undefined') return
     const observer = new ResizeObserver(measure)
@@ -365,7 +376,8 @@ export function IdeaCanvas({ items, related, captured, hero: heroRef, dock: dock
     const s = clampScale(c.ts * factor)
     const k = s / c.ts
     flyTo({ x: cx - (cx - c.tx) * k, y: cy - (cy - c.ty) * k, s }, { instant, stiffness: 160, damping: 24 })
-  }, [cameraRef, flyTo])
+    measure()
+  }, [cameraRef, flyTo, measure])
 
   useEffect(() => {
     const el = stageRef.current
@@ -408,15 +420,15 @@ export function IdeaCanvas({ items, related, captured, hero: heroRef, dock: dock
     apiRef.current = {
       zoomAt,
       snapshot,
-      restore,
-      home: () => flyTo(frameHome()),
+      restore: offset => { restore(offset); measure() },
+      home: () => { flyTo(frameHome()); measure() },
       stageCenter: () => {
         const { w, h } = stageBox()
         return [w / 2, h / 2]
       },
     }
     return () => { apiRef.current = null }
-  }, [apiRef, flyTo, frameHome, restore, snapshot, stageBox, zoomAt])
+  }, [apiRef, flyTo, frameHome, measure, restore, snapshot, stageBox, zoomAt])
 
   const overflowCount = Object.values(layout).filter(position => position.overflow).length
   return (
