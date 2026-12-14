@@ -610,7 +610,7 @@ def vision_catalog(monkeypatch):
                         "id": "local",
                         "binding": "openai",
                         "base_url": "http://127.0.0.1:8123/v1",
-                        "api_key": "fixture-private",
+                        "api_key": uuid4().hex,
                         "extra_headers": {"X-Custom": "private-header"},
                         "models": [{"id": "model-a", "model": "gpt-4o"}],
                     }
@@ -756,8 +756,10 @@ def test_stale_or_unknown_vision_recipient_never_sends(
     )
     endpoint = f"/api/courses/{course}/materials/{material.id}/pages/{page_number}/vision-read"
     options = client.get("/api/settings/llm-options")
+    profile = vision_catalog["services"]["llm"]["profiles"][0]
     assert not any(
-        secret in options.text for secret in ("fixture-private", "private-header", "127.0.0.1:8123")
+        secret in options.text
+        for secret in (profile["api_key"], profile["extra_headers"]["X-Custom"], "127.0.0.1:8123")
     )
     assert options.json()["options"][0]["is_local"] is True
     body = _consent(client, material)
@@ -767,7 +769,6 @@ def test_stale_or_unknown_vision_recipient_never_sends(
         ).status_code
         == 422
     )
-    profile = vision_catalog["services"]["llm"]["profiles"][0]
     for url in ("http://localhost:8124/v1", "https://127.example.invalid/v1"):
         profile["base_url"] = url
         response = client.post(endpoint, json=body)

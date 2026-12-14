@@ -7,6 +7,7 @@ straight from the catalog and never pass through the grant view tested here.
 """
 
 from types import SimpleNamespace
+from uuid import uuid4
 
 import pytest
 
@@ -98,7 +99,8 @@ def test_granted_vision_target_is_redacted_and_tracks_the_effective_endpoint(tmp
 
     catalog = _catalog(owner_bound=False)
     profile = catalog["services"]["llm"]["profiles"][0]
-    profile.update(api_key="fixture-private", base_url="http://[::1]:1234/v1")
+    credential = uuid4().hex
+    profile.update(api_key=credential, base_url="http://[::1]:1234/v1")
     profile["models"][0]["capabilities"] = {"vision": True}
     monkeypatch.setattr(model_access, "load_grant", _grant)
     token = set_current_user(make_user(tmp_path))
@@ -106,8 +108,8 @@ def test_granted_vision_target_is_redacted_and_tracks_the_effective_endpoint(tmp
         choices, config = vision_model_options(catalog)
         option = choices["options"][0]
         assert option["is_local"] and option["credential_configured"] and option["supports_vision"]
-        assert config.model == option["model"] and config.api_key == "fixture-private"
-        assert "fixture-private" not in str(choices) and "[::1]:1234" not in str(choices)
+        assert config.model == option["model"] and config.api_key == credential
+        assert credential not in str(choices) and "[::1]:1234" not in str(choices)
         profile["base_url"] = "https://127.example.invalid/v1"
         changed, _ = vision_model_options(catalog)
         assert not changed["options"][0]["is_local"]
