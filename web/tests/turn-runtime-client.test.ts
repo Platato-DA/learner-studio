@@ -459,6 +459,7 @@ test("rapid closes before SESSION back off even when every handshake succeeds", 
   const sent = sockets.flatMap(socket => socket.sent);
   assert.equal(sent.length, 6);
   assert.ok(sent.every(command => command.client_submission_id === "one-id"));
+  for (const replay of sent.slice(1)) assert.deepEqual(replay, sent[0]);
   assert.equal(sockets.at(-1)!.sent.length, 0);
   assert.equal(scheduler.tasks.length, 0);
   assert.equal(client.state, "stopped");

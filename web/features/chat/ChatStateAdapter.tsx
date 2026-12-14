@@ -26,7 +26,7 @@ import React, {
   useReducer,
   useRef,
 } from "react";
-import type { ClientCommand } from "@/contracts/generated/turn-protocol";
+import type { ClientCommand, StartTurnCommand } from "@/contracts/generated/turn-protocol";
 import {
   RESPONSE_LANGUAGE_EVENT,
   RESPONSE_LANGUAGE_STORAGE_KEY,
@@ -285,6 +285,8 @@ export interface MessageAttachment {
 }
 
 export interface MessageRequestSnapshot {
+  /** Preserve omitted vs null wire fields. Content and attachments already live in this snapshot. */
+  startRequest?: Omit<StartTurnCommand, "content" | "attachments">;
   /** Durable edit intent; replay the exact reserved wire request after a lost acknowledgement. */
   replacesSubmissionId?: string;
   replacementRootSubmissionId?: string;
@@ -1895,6 +1897,7 @@ export function ChatStateAdapterProvider({
       sourceStorageKey?: string;
       submissionId: string;
       unconfirmed: boolean;
+      priorDeliveryUnconfirmed: boolean;
       visibleSubmissionIds: string[];
     }>
   >(new Map());
@@ -2300,7 +2303,10 @@ export function ChatStateAdapterProvider({
         // row was persisted either; transcript reconciliation uses the
         // client_submission_id stored on that row.
         const admittedPendingSubmission = pendingSubmissionIdsRef.current.get(effectiveKey);
-        if (submissionRejected && admittedPendingSubmission) {
+        // A rejection settles this attempt only. A previous delivery may
+        // already have committed before we lost its acknowledgement.
+        const priorDeliveryUnconfirmed = admittedPendingSubmission?.priorDeliveryUnconfirmed;
+        if (submissionRejected && admittedPendingSubmission && !priorDeliveryUnconfirmed) {
           setSubmissionUnconfirmed(admittedPendingSubmission.storageKey, admittedPendingSubmission.submissionId, false);
         }
         if (!submissionRejected && event.turn_id && admittedPendingSubmission) {
@@ -2326,6 +2332,7 @@ export function ChatStateAdapterProvider({
           errorCode: String((event.metadata as { error_code?: string } | undefined)?.error_code || "") || undefined,
           turnId: event.turn_id || null,
           submissionFailed: submissionRejected,
+          submissionUnconfirmed: submissionRejected && priorDeliveryUnconfirmed,
         });
       }
     },
@@ -2366,8 +2373,9 @@ export function ChatStateAdapterProvider({
               ) {
                 return;
               }
-              const awaitingAdmission = !session.activeTurnId && pendingSubmissionIdsRef.current.has(record.key);
-              if (awaitingAdmission) {
+              const pending = pendingSubmissionIdsRef.current.get(record.key);
+              if (!session.activeTurnId && pending) {
+                if (pending.unconfirmed) pending.priorDeliveryUnconfirmed = true;
                 // Admission is still uncertain here: the server may have
                 // accepted start_turn and produced its first SESSION frame in
                 // the same close window. The transport keeps replaying the
@@ -3228,12 +3236,16 @@ export function ChatStateAdapterProvider({
         options?.parentMessageId !== undefined
           ? options.parentMessageId
           : tipId;
+      // Legacy snapshots did not store the wire parent. In a draft with
+      // no saved parent, preserve the ordinary append (omitted) semantics.
       const wireParentId: number | null | undefined =
-        options?.parentMessageId !== undefined
-          ? options.parentMessageId
-          : tipId !== null && tipId > 0
-            ? tipId
-            : undefined;
+        options?.retrySubmissionId
+          ? options.parentMessageId ?? undefined
+          : options?.parentMessageId !== undefined
+            ? options.parentMessageId
+            : tipId !== null && tipId > 0
+              ? tipId
+              : undefined;
       const trackNewSubmission =
         options?.displayUserMessage !== false &&
         !options?.masteryAnswer &&
@@ -3261,7 +3273,6 @@ export function ChatStateAdapterProvider({
         }
         dispatch({ type: "STREAM_START", key, startedAt: Date.now() / 1000 });
       };
-      if (!replacesSubmissionId) showSubmission();
       const {
         _persist_user_message: legacyPersistUserMessage,
         _course_id: _legacyCourseId,
@@ -3278,44 +3289,7 @@ export function ChatStateAdapterProvider({
         legacyPersistUserMessage === false
           ? false
           : undefined;
-      // Persist before attempting the socket, including a first turn that
-      // has no server session yet. Replays reuse their original identity.
-      const submissionStorageKey = failedSubmissionStorageKey(session);
-      const unconfirmed = Boolean(options?.retrySubmissionId && session.messages.some(
-        message => message.failedSubmissionId === submissionId && message.submissionUnconfirmed,
-      ));
-      if (persistSubmission && submissionId && !replacesSubmissionId) {
-        const saved = storeFailedSubmission(submissionStorageKey, {
-          content,
-          capability: effectiveCapability,
-          requestSnapshot,
-          submissionId,
-          unconfirmed,
-        });
-        dispatch({
-          type: "SET_SUBMISSION_PERSISTENCE", key, submissionId,
-          saved: saved !== null,
-        });
-        if (!saved) {
-          notify(i18n.t(
-            "This message could not be saved in your browser. Copy it before leaving this page.",
-          ), { tone: "error", durationMs: 10_000 });
-        }
-      }
-      if (submissionId) {
-        pendingSubmissionIdsRef.current.set(key, {
-          storageKey: submissionStorageKey,
-          submissionId,
-          unconfirmed,
-          visibleSubmissionIds: [
-            ...session.messages
-              .map((message) => message.failedSubmissionId)
-              .filter((id): id is string => Boolean(id)),
-            submissionId,
-          ],
-        });
-      }
-      let command = buildStartTurnInput({
+      const buildCommand = () => buildStartTurnInput({
         content,
         clientSubmissionId: submissionId,
         tools: effectiveTools,
@@ -3400,7 +3374,58 @@ export function ChatStateAdapterProvider({
         // negative id, omit the key and let the backend auto-append to
         // the latest persisted row.
         parentMessageId: wireParentId,
+      });
+      // Replaying the same idempotency key must never inherit a new chat
+      // tip, session binding or preference from the currently visible draft.
+      const savedStart = options?.retrySubmissionId && replaySnapshot?.startRequest;
+      let command = savedStart && savedStart.type === "start_turn" && savedStart.client_submission_id === submissionId
+        ? { ...savedStart, content, attachments: effectiveAttachments ?? [] }
+        : buildCommand();
+      if (!replacesSubmissionId) {
+        if (submissionId) {
+          const { content: _content, attachments: _attachments, ...wire } = command;
+          requestSnapshot.startRequest = wire;
+        }
+        showSubmission();
+      }
+      // Persist before attempting the socket, including a first turn that
+      // has no server session yet. Replays reuse their original identity.
+      const submissionStorageKey = failedSubmissionStorageKey(session);
+      const unconfirmed = Boolean(options?.retrySubmissionId && session.messages.some(
+        message => message.failedSubmissionId === submissionId && message.submissionUnconfirmed,
+      ));
+      if (persistSubmission && submissionId && !replacesSubmissionId) {
+        const saved = storeFailedSubmission(submissionStorageKey, {
+          content,
+          capability: effectiveCapability,
+          requestSnapshot,
+          submissionId,
+          unconfirmed,
         });
+        dispatch({
+          type: "SET_SUBMISSION_PERSISTENCE", key, submissionId,
+          saved: saved !== null,
+        });
+        if (!saved) {
+          notify(i18n.t(
+            "This message could not be saved in your browser. Copy it before leaving this page.",
+          ), { tone: "error", durationMs: 10_000 });
+        }
+      }
+      if (submissionId) {
+        pendingSubmissionIdsRef.current.set(key, {
+          storageKey: submissionStorageKey,
+          submissionId,
+          unconfirmed,
+          priorDeliveryUnconfirmed: unconfirmed,
+          visibleSubmissionIds: [
+            ...session.messages
+              .map((message) => message.failedSubmissionId)
+              .filter((id): id is string => Boolean(id)),
+            submissionId,
+          ],
+        });
+      }
       if (replacesSubmissionId && submissionId) {
         command = (replaySnapshot?.replacementRequest ?? command) as typeof command;
         requestSnapshot.replacesSubmissionId = replacesSubmissionId;
@@ -3946,6 +3971,7 @@ export function ChatStateAdapterProvider({
         }
         const snapshot = { ...(sameEdit ? pending.requestSnapshot as MessageRequestSnapshot : local.requestSnapshot), content: trimmed };
         if (!sameEdit) {
+          delete snapshot.startRequest;
           delete snapshot.replacementRequest;
           delete snapshot.replacesSubmissionId;
         }
