@@ -308,8 +308,16 @@ export class TurnRuntimeClient {
 
   private handleOpen(socket: TurnSocket): void {
     if (socket !== this.socket || this.stopped) return;
+    if (this.admissionInterrupted && !this.canReconnect()) {
+      // A timer or handshake can finish after the retry window. Never
+      // re-upload a pending attachment from that late socket.
+      this.stop();
+      return;
+    }
     this.generation += 1;
-    this.reconnectAttempt = 0;
+    // A handshake followed immediately by another close is still the same
+    // interrupted start. Reset its backoff only on an admission verdict.
+    if (!this.admissionPending) this.reconnectAttempt = 0;
     this.setState("connected");
     if (this.turnId) {
       this.sendNow(
@@ -351,6 +359,7 @@ export class TurnRuntimeClient {
         "unsupported_protocol_version", "unknown_message_type",
       ].includes(event.error_code)) {
         this.admissionPending = false;
+        this.reconnectAttempt = 0;
         this.pending = this.pending.filter(({ command }) =>
           command.type !== "start_turn" && command.type !== "message");
       }
@@ -371,7 +380,10 @@ export class TurnRuntimeClient {
 
   private acceptStreamEvent(event: StreamEvent): void {
     const eventTurnId = event.turn_id?.trim() || null;
-    if (eventTurnId) this.admissionPending = false;
+    if (eventTurnId && this.admissionPending) {
+      this.admissionPending = false;
+      this.reconnectAttempt = 0;
+    }
     if (eventTurnId && eventTurnId !== this.turnId) {
       this.clearReplayProbe();
       this.turnId = eventTurnId;
@@ -434,17 +446,19 @@ export class TurnRuntimeClient {
     this.scheduleReconnect();
   }
 
+  private canReconnect(): boolean {
+    return shouldReconnect({
+      attempt: this.reconnectAttempt,
+      activeTurnId: this.turnId,
+      admissionPending: this.admissionPending,
+      admissionInterruptedMs: this.admissionInterruptedAt === null
+        ? 0 : Date.now() - this.admissionInterruptedAt,
+      pageVisible: this.pageVisible,
+    });
+  }
+
   private scheduleReconnect(): void {
-    if (
-      !shouldReconnect({
-        attempt: this.reconnectAttempt,
-        activeTurnId: this.turnId,
-        admissionPending: this.admissionPending,
-        admissionInterruptedMs: this.admissionInterruptedAt === null
-          ? 0 : Date.now() - this.admissionInterruptedAt,
-        pageVisible: this.pageVisible,
-      })
-    ) {
+    if (!this.canReconnect()) {
       this.setState("idle");
       return;
     }

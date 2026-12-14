@@ -65,7 +65,9 @@ class FakeSocket implements TurnSocket {
 
 class FakeScheduler implements RuntimeScheduler {
   tasks: Array<() => void> = [];
-  setTimeout(callback: () => void): unknown {
+  delays: number[] = [];
+  setTimeout(callback: () => void, delay: number): unknown {
+    this.delays.push(delay);
     this.tasks.push(callback);
     return callback;
   }
@@ -437,6 +439,30 @@ test("acknowledged commands get a generated command_id when crypto.randomUUID is
   }
 });
 
+
+test("rapid closes before SESSION back off even when every handshake succeeds", (t) => {
+  let now = 1_000;
+  t.mock.method(Date, "now", () => now);
+  const { client, sockets, scheduler } = harness();
+  client.connect();
+  sockets[0].open();
+  client.send({ type: "start_turn", content: "probe", client_submission_id: "one-id",
+    attachments: [{ filename: "scan.jpg", base64: "YQ==" }] } as never);
+  for (const delay of [250, 500, 1_000, 2_000, 4_000, 8_000]) {
+    now += 90;
+    sockets.at(-1)!.close();
+    assert.equal(scheduler.delays.at(-1), delay);
+    now += delay;
+    scheduler.runNext();
+    sockets.at(-1)!.open();
+  }
+  const sent = sockets.flatMap(socket => socket.sent);
+  assert.equal(sent.length, 6);
+  assert.ok(sent.every(command => command.client_submission_id === "one-id"));
+  assert.equal(sockets.at(-1)!.sent.length, 0);
+  assert.equal(scheduler.tasks.length, 0);
+  assert.equal(client.state, "stopped");
+});
 
 test("a socket reopen does not reset the pending admission budget", () => {
   const input = { attempt: 8, activeTurnId: null, pageVisible: true, admissionPending: true };
