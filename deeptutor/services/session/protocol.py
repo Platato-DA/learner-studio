@@ -13,6 +13,22 @@ from typing import Any, Protocol, runtime_checkable
 # Internal admission fields shared by the store and turn runtime. The runtime
 # consumes them before returning a public turn receipt (#1793).
 SUBMISSION_REPLAY_FIELD = "_submission_replay"
+SUBMISSION_USER_FIELD = "_submission_user_message_id"
+SUBMISSION_ASSISTANT_FIELD = "_submission_assistant_message_id"
+SUBMISSION_PREVIOUS_TURN_FIELD = "_submission_previous_turn_id"
+
+
+def can_resend_lost_submission(turn: dict[str, Any]) -> bool:
+    """Only the worker reaper invites a resend under the original submission ID.
+
+    A retryable provider error still represents a completed attempt. The
+    learner can regenerate it, but automatic reconciliation must replay it.
+    """
+    return (
+        turn.get("status") == "failed"
+        and turn.get("failure_code") == "worker_lost"
+        and bool(turn.get("retryable"))
+    )
 
 
 class ActiveTurnConflict(RuntimeError):

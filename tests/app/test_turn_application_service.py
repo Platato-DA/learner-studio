@@ -380,6 +380,45 @@ async def test_late_admission_cannot_overwrite_a_terminal_submission(tmp_path, s
 
 
 @pytest.mark.asyncio
+@pytest.mark.parametrize("failure_code", ["provider_unavailable", "material_unreadable"])
+async def test_only_one_resend_can_claim_a_worker_loss_before_a_model_failure(
+    tmp_path, failure_code
+):
+    from deeptutor.services.session.protocol import SUBMISSION_REPLAY_FIELD, SUBMISSION_USER_FIELD
+
+    store = SQLiteSessionStore(tmp_path / "reaped.db")
+    competing = SQLiteSessionStore(store.db_path)
+    session_id = await store.reserve_submission("lost", "digest")
+    lost = await store.begin_turn(session_id, submission_id="lost")
+    user_id = await store.add_message(
+        session_id, "user", "Hello", metadata={"client_submission_id": "lost"}
+    )
+    assert await store.transition_turn(
+        lost["id"], "failed", failure_code="worker_lost", retryable=True
+    )
+    receipts = await asyncio.gather(
+        store.begin_turn(session_id, submission_id="lost"),
+        competing.begin_turn(session_id, submission_id="lost"),
+    )
+    (resend,) = [turn for turn in receipts if not turn.get(SUBMISSION_REPLAY_FIELD)]
+    (replay,) = [turn for turn in receipts if turn.get(SUBMISSION_REPLAY_FIELD)]
+    assert resend["id"] != lost["id"]
+    assert resend[SUBMISSION_USER_FIELD] == user_id
+    assert replay["id"] == resend["id"]
+
+    # A late resend must honor the replacement's verdict, even if the
+    # provider says that an explicit retry could succeed.
+    assert await store.transition_turn(
+        resend["id"], "failed", failure_code=failure_code, retryable=True
+    )
+    late = await competing.begin_turn(session_id, submission_id="lost")
+    assert late[SUBMISSION_REPLAY_FIELD] is True
+    assert late["id"] == resend["id"]
+    assert late["failure_code"] == failure_code
+    assert await store.get_active_turn(session_id) is None
+
+
+@pytest.mark.asyncio
 async def test_submission_key_cannot_be_reused_for_different_content(submission_service):
     service, store, _coordinator, _registry, calls = submission_service
     payload = {"content": "Hello", "client_submission_id": "same-key"}
