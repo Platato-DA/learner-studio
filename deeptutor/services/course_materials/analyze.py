@@ -13,6 +13,7 @@ is reported as unmatched instead of being assigned the nearest-looking title;
 
 from __future__ import annotations
 
+from collections.abc import Iterator
 from dataclasses import dataclass, field
 import hashlib
 import json
@@ -785,21 +786,19 @@ def _page_point_candidates(
     *,
     slide_mode: bool,
     furniture: set[str],
-) -> list[tuple[KnowledgePoint, set[str], bool]]:
-    """One page's viable points in reading order, before any budget is spent.
+) -> Iterator[tuple[KnowledgePoint, set[str], bool]]:
+    """Yield one page's candidates in reading order.
 
     Each entry is ``(point, title_tokens, allow_chapter_title)`` — the same
-    triple the chapter loop hands to its acceptance closure, so gathering them
-    ahead of time changes nothing about what is filtered or why.
+    triple the chapter loop hands to its acceptance closure.
     """
-    candidates: list[tuple[KnowledgePoint, set[str], bool]] = []
     slide_body: _Sentence | None = None
     if slide_mode:
         structure = _slide_structure(record.text, furniture)
         if structure is None:
             # No title line, or no substantive body line: a slide-shaped
             # fragment must not become a confident knowledge point.
-            return candidates
+            return
         slide_title, slide_body = structure
         point = _point_from_span(
             material_id,
@@ -809,7 +808,7 @@ def _page_point_candidates(
             start=slide_body.start,
             end=slide_body.end,
         )
-        candidates.append((point, _tokens(slide_title), True))
+        yield point, _tokens(slide_title), True
 
     for sentence in sentence_spans(record.text):
         if slide_mode:
@@ -858,8 +857,7 @@ def _page_point_candidates(
             start=sentence.start,
             end=sentence.end,
         )
-        candidates.append((point, _tokens(title), False))
-    return candidates
+        yield point, _tokens(title), False
 
 
 def derive_knowledge_points(
@@ -917,30 +915,26 @@ def derive_knowledge_points(
             seen_titles.append(title_tokens)
             return True
 
-        # Candidates are collected per page first, then admitted in two passes:
-        # pass one offers every readable page its first viable candidate, pass
-        # two spends the remaining budget in reading order. A dense opening
-        # page can no longer consume the whole chapter budget before a later
-        # page is even considered, while the dedupe rules inside ``accept``
-        # (which only ever tighten as titles accumulate) stay exactly the same.
-        per_page = [
-            _page_point_candidates(
-                material_id, chapter, record, slide_mode=slide_mode, furniture=furniture
-            )
-            for record in readable
-        ]
-        for pass_one in (True, False):
-            for candidates in per_page:
-                if len(chapter_points) >= MAX_POINTS_PER_CHAPTER:
-                    break
-                for point, title_tokens, allow_chapter_title in candidates:
-                    if len(chapter_points) >= MAX_POINTS_PER_CHAPTER:
-                        break
-                    admitted = accept(point, title_tokens, allow_chapter_title=allow_chapter_title)
-                    if pass_one and admitted:
-                        break
+        # Give each page its first accepted claim, then resume those same
+        # iterators in reading order. Never construct a point past the cap.
+        remaining = []
+        for record in readable:
             if len(chapter_points) >= MAX_POINTS_PER_CHAPTER:
                 break
+            candidates = _page_point_candidates(
+                material_id, chapter, record, slide_mode=slide_mode, furniture=furniture
+            )
+            for point, title_tokens, allow_title in candidates:
+                if accept(point, title_tokens, allow_chapter_title=allow_title):
+                    remaining.append(candidates)
+                    break
+        for candidates in remaining:
+            if len(chapter_points) >= MAX_POINTS_PER_CHAPTER:
+                break
+            for point, title_tokens, allow_title in candidates:
+                accept(point, title_tokens, allow_chapter_title=allow_title)
+                if len(chapter_points) >= MAX_POINTS_PER_CHAPTER:
+                    break
         points.extend(chapter_points)
     if previous_points:
         # A cleaned PDF heading changes the chapter-derived ID and quote offsets.
