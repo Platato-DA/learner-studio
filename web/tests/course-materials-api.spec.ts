@@ -98,17 +98,17 @@ it('re-reads a stored file and removes a material without a second upload', asyn
 
 it('sends consent for the confirmed photo version only', async () => {
   fixture.fetch.mockResolvedValue(response({ material: { id: 'cm_1' }, job: { task_id: 'job_2' } }))
-  await retryCourseMaterial('course-1', 'cm_1', 'v2/opaque')
-  expect(fixture.fetch).toHaveBeenCalledWith('/api/courses/course-1/materials/cm_1/retry?use_vision=true&version=v2%2Fopaque', { method: 'POST' })
+  await retryCourseMaterial('course-1', 'cm_1', { version: 'v2/opaque', recipient: 'b'.repeat(64) })
+  expect(fixture.fetch).toHaveBeenCalledWith('/api/courses/course-1/materials/cm_1/retry?use_vision=true&version=v2%2Fopaque&vision_recipient=' + 'b'.repeat(64), { method: 'POST' })
 })
 
 it('binds the vision request and metadata-free JPEG draft to the selected version and page', async () => {
   const version = 'a'.repeat(64)
   const page = '/api/courses/math/materials/cm_1/pages/3'
   fixture.fetch.mockResolvedValueOnce(response({ material: { version }, page: { visual_text: 'sin(x)' } }))
-  expect((await readMaterialPageWithVision('math', 'cm_1', 3, version)).page.visual_text).toBe('sin(x)')
+  expect((await readMaterialPageWithVision('math', 'cm_1', 3, version, 'b'.repeat(64))).page.visual_text).toBe('sin(x)')
   expect(fixture.fetch).toHaveBeenCalledWith(page + '/vision-read', expect.objectContaining({
-    method: 'POST', body: JSON.stringify({ version, confirmed_by_user: true }),
+    method: 'POST', body: JSON.stringify({ version, confirmed_by_user: true, vision_recipient: 'b'.repeat(64) }),
   }))
   const blob = new Blob([new Uint8Array([255, 216, 255, 217])], { type: 'image/jpeg' })
   fixture.fetch.mockResolvedValueOnce({ ok: true, blob: async () => blob })

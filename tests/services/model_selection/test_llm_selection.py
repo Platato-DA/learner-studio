@@ -55,6 +55,23 @@ def _catalog():
     }
 
 
+def test_only_literal_loopback_or_exact_localhost_is_local():
+    from deeptutor.services.model_selection.llm import _is_local_endpoint
+
+    for host in ("localhost", "LOCALHOST", "127.0.0.1", "127.23.5.18", "[::1]"):
+        assert _is_local_endpoint("openai", f"http://{host}:8000/v1")
+    for host in (
+        "127.example.invalid",
+        "127.999.0.1",
+        "localhost.invalid",
+        "localhost@remote.invalid",
+        "192.168.0.1",
+        "[::2]",
+        "[::1",
+    ):
+        assert not _is_local_endpoint("ollama", f"https://{host}/v1")
+
+
 def test_list_llm_options_is_redacted_and_marks_active_default():
     payload = list_llm_options(_catalog())
     assert payload["active"] == {"profile_id": "p1", "model_id": "m1"}

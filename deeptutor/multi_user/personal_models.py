@@ -95,6 +95,8 @@ def personal_llm_rows() -> list[dict[str, Any]]:
     user's own sign-in rather than an administrator's grant, so it can offer
     them a connect/disconnect card instead of a read-only assignment.
     """
+    from deeptutor.services.model_selection.llm import endpoint_flags
+
     rows: list[dict[str, Any]] = []
     for profile in _personal_catalog_profiles():
         profile_id = str(profile.get("id") or "")
@@ -111,6 +113,7 @@ def personal_llm_rows() -> list[dict[str, Any]]:
                     "name": model.get("name") or model_id,
                     "model": model.get("model") or "",
                     "provider": profile.get("binding") or "",
+                    **endpoint_flags(profile, profile.get("binding") or ""),
                     "reasoning_effort": model.get("reasoning_effort"),
                     "supported_reasoning_efforts": model.get("codex_supported_reasoning_levels"),
                     **{

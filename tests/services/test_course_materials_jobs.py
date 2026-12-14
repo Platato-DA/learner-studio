@@ -437,7 +437,9 @@ def test_vision_replaces_low_confidence_ocr_without_indexing_it(
     monkeypatch.setattr(extract_module, "_ocr_backend", lambda: "tesseract")
     monkeypatch.setattr(extract_module, "_tesseract_tsv", lambda image, *, timeout: (garbage, 0.42))
     monkeypatch.setattr(
-        service_module, "extract_pdf_page_with_vision", lambda source, *, page_number: transcript
+        service_module,
+        "extract_pdf_page_with_vision",
+        lambda source, *, page_number, config: transcript,
     )
     material = service.import_material(
         "course-1", filename="scan.pdf", data=_image_pdf(), background=False
@@ -447,8 +449,9 @@ def test_vision_replaces_low_confidence_ocr_without_indexing_it(
     rejected_point = material.knowledge_points[0]
     assert not service.search("course-1", "Misreadcipher")["passages"]
 
+    monkeypatch.setattr(service_module, "_confirmed_vision_config", lambda _: object())
     current, page = service.read_page_with_vision(
-        "course-1", material.id, 1, version=material.version
+        "course-1", material.id, 1, version=material.version, vision_recipient="a" * 64
     )
     assert page.status == status and page.reason == "visual_read"
     assert page.visual_read and page.ocr_confidence == pytest.approx(0.42)

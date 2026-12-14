@@ -31,7 +31,6 @@ logger = logging.getLogger(__name__)
 from deeptutor.api.routers import auth as auth_router
 from deeptutor.api.routers.auth import require_auth, revalidate_request_session
 from deeptutor.multi_user.context import get_current_user
-from deeptutor.multi_user.model_access import allowed_llm_options
 from deeptutor.runtime.home import get_runtime_data_root
 from deeptutor.services.auth import TokenPayload
 from deeptutor.services.codebuddy_auth import get_codebuddy_auth_service
@@ -74,7 +73,6 @@ from deeptutor.services.config.settings_profile import (
     review_settings_profile_import,
 )
 from deeptutor.services.llm.config import clear_llm_config_cache
-from deeptutor.services.model_selection import list_llm_options
 from deeptutor.services.path_service import get_path_service
 from deeptutor.services.session.usage_statistics import UsageStatistics
 from deeptutor.services.settings.interface_settings import (
@@ -1840,9 +1838,10 @@ async def test_mineru_connection(payload: MinerUSettingsUpdate):
 
 @router.get("/llm-options")
 async def get_llm_options():
-    if not get_current_user().is_admin:
-        return allowed_llm_options()
-    return list_llm_options(get_model_catalog_service().load())
+    from deeptutor.services.model_selection.runtime import vision_model_options
+
+    choices, _ = vision_model_options(get_model_catalog_service().load())
+    return choices
 
 
 @router.put("/catalog")

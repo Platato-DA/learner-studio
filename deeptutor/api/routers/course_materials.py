@@ -334,6 +334,7 @@ async def read_material_page(
 
 
 class PageVisionRequest(BaseModel):
+    vision_recipient: str = Field(pattern=r"^[0-9a-f]{64}$")
     version: str = Field(pattern=r"^[0-9a-f]{64}$")
     #: Reading a page with a vision model sends that page's image to the
     #: configured provider, so the request is only meaningful when the student
@@ -359,7 +360,11 @@ def read_pdf_page_with_vision(
     try:
         get_course_service().get(course_id)
         material, page = get_course_material_service().read_page_with_vision(
-            course_id, material_id, page_number, version=body.version
+            course_id,
+            material_id,
+            page_number,
+            version=body.version,
+            vision_recipient=body.vision_recipient,
         )
     except (CourseNotFoundError, MaterialNotFoundError) as exc:
         raise HTTPException(status_code=404, detail="PDF page not found") from exc
@@ -491,20 +496,33 @@ def download_course_material(
 
 @router.post("/{course_id}/materials/{material_id}/retry")
 async def retry_course_material(
-    course_id: str, material_id: str, use_vision: bool = False, version: str | None = None
+    course_id: str,
+    material_id: str,
+    use_vision: bool = False,
+    version: str | None = None,
+    vision_recipient: str | None = Query(None, pattern=r"^[0-9a-f]{64}$"),
 ) -> dict[str, object]:
     """Read the stored original again — never a second upload of the same name."""
     units = _units_for(course_id)
     service = get_course_material_service()
     try:
         material = service.retry(
-            course_id, material_id, units=units, use_vision=use_vision, version=version
+            course_id,
+            material_id,
+            units=units,
+            use_vision=use_vision,
+            version=version,
+            vision_recipient=vision_recipient,
         )
         job = service.get_job(course_id, material_id)
     except MaterialNotFoundError as exc:
         raise HTTPException(status_code=404, detail="Material not found") from exc
     except MaterialConflictError as exc:
-        raise HTTPException(status_code=409, detail=str(exc)) from exc
+        raise HTTPException(
+            status_code=409, detail={"code": exc.code} if exc.code else str(exc)
+        ) from exc
+    except MaterialExtractionError as exc:
+        raise HTTPException(status_code=422, detail={"code": exc.reason}) from exc
     return {"material": _material_payload(material), "job": _job_payload(job)}
 
 

@@ -541,11 +541,15 @@ def _material_or_http(exc: Exception) -> HTTPException:
         MaterialConflictError,
         MaterialNotFoundError,
     )
+    from deeptutor.services.course_materials.extract import MaterialExtractionError
 
     if isinstance(exc, MaterialNotFoundError):
         return HTTPException(status_code=404, detail="Material not found")
+
     if isinstance(exc, MaterialConflictError):
-        return HTTPException(status_code=409, detail=str(exc))
+        return HTTPException(status_code=409, detail={"code": exc.code} if exc.code else str(exc))
+    if isinstance(exc, MaterialExtractionError):
+        return HTTPException(status_code=422, detail={"code": exc.reason})
     return _library_or_http(exc)
 
 
@@ -649,6 +653,7 @@ async def post_library_material_retry(
     material_id: str,
     source: str | None = Query(None),
     use_vision: bool = False,
+    vision_recipient: str | None = Query(None, pattern=r"^[0-9a-f]{64}$"),
     version: str | None = None,
 ) -> dict[str, object]:
     """Re-read the stored original under the same material id — works for
@@ -657,7 +662,12 @@ async def post_library_material_retry(
     the same material id."""
     try:
         return await retry_library_material(
-            library_id, material_id, source=source or "", use_vision=use_vision, version=version
+            library_id,
+            material_id,
+            source=source or "",
+            use_vision=use_vision,
+            version=version,
+            vision_recipient=vision_recipient,
         )
     except Exception as exc:
         raise _material_or_http(exc) from exc

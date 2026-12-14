@@ -344,7 +344,7 @@ function CourseMaterialsView({
   const [batchProgress, setBatchProgress] = useState({ imported: 0, total: 0 })
   const [batchProblems, setBatchProblems] = useState<{ file: File; message: string }[]>([])
   const [confirmPage, setConfirmPage] = useState(false)
-  const [visionTarget, setVisionTarget] = useState<CourseMaterial | null>(null)
+  const [visionTarget, setVisionTarget] = useState<{ material: CourseMaterial; changed?: boolean } | null>(null)
   const [replacement, setReplacement] = useState<Replacement | null>(null)
   const [replacing, setReplacing] = useState(false)
   const [sameBytesUpload, setSameBytesUpload] = useState<{ file: File; details: SameBytesConfirmationDetails } | null>(null)
@@ -684,16 +684,20 @@ function CourseMaterialsView({
     }
   }
 
-  async function onRetry(material: CourseMaterial, useVision = false) {
+  async function onRetry(material: CourseMaterial, recipient?: string) {
     if (retryingId || inFlight(material) || filePending.current) return
-    if (needsVision(material.reason) && !useVision) { setVisionTarget(material); return }
+    if (needsVision(material.reason) && !recipient) { setVisionTarget({ material }); return }
     setRetryingId(material.id)
     setActionError('')
     try {
-      const payload = useVision ? await retryCourseMaterial(courseId, material.id, material.version) : await retryCourseMaterial(courseId, material.id)
+      const payload = recipient
+        ? await retryCourseMaterial(courseId, material.id, { version: material.version, recipient })
+        : await retryCourseMaterial(courseId, material.id)
       applyFileReceipt(payload)
     } catch (error) {
-      if (useVision && error instanceof ApiError && error.status === 409) {
+      if (recipient && error instanceof ApiError && error.code === 'vision_recipient_changed') {
+        setVisionTarget({ material, changed: true })
+      } else if (recipient && error instanceof ApiError && error.status === 409) {
         await load()
         setActionError(ux('照片已更换。请查看当前原件，再确认读取。', 'The photo changed. Check the current original and confirm again.'))
       } else setActionError(copy.courseware.uploadFailure)
@@ -851,12 +855,12 @@ function CourseMaterialsView({
     }
   }
 
-  async function readPage(target: PagePanel) {
+  async function readPage(target: PagePanel, recipient: string) {
     setConfirmPage(false)
     const request = pageRequest.current
     setPanel({ ...target, reading: true, visionError: undefined })
     try {
-      const { material, page } = await readMaterialPageWithVision(courseId, target.materialId, target.page, target.version)
+      const { material, page } = await readMaterialPageWithVision(courseId, target.materialId, target.page, target.version, recipient)
       setMaterials(current => current.map(item => item.id === material.id && item.version === material.version ? material : item))
       setPageRows(current => {
         const entry = current[material.id]
@@ -875,6 +879,11 @@ function CourseMaterialsView({
     } catch (error) {
       if (request !== pageRequest.current) return
       const code = error instanceof ApiError ? error.code : ''
+      if (code === 'vision_recipient_changed') {
+        setPanel({ ...target, reading: false, visionError: code })
+        setConfirmPage(true)
+        return
+      }
       const changed = error instanceof ApiError && error.status === 409 && code !== 'vision_read_in_progress'
       setPanel({ ...target, reading: false, visionError: changed ? 'version_conflict' : code || 'vision_read_failed' })
     }
@@ -882,6 +891,7 @@ function CourseMaterialsView({
 
   const isPdf = panelMaterial?.filename.toLowerCase().endsWith('.pdf')
   const pageErrors: Record<string, string> = {
+    vision_recipient_changed: ux('请重新确认接收图片的模型。', 'Confirm the model that will receive the image again.'),
     vision_model_required: ux('请在模型设置中连接或切换到支持图片的视觉模型后重试。', 'Connect or switch to a vision-capable model in settings, then try again.'),
     vision_read_failed: ux('画面识别失败，原有文字已保留。请稍后重试。', 'Could not read the page image. Your text is unchanged. Try again later.'),
     vision_read_in_progress: ux('本页正在识别，请稍后重新打开查看。', 'This page is already being read. Reopen it shortly.'),
@@ -1023,17 +1033,17 @@ function CourseMaterialsView({
       {photoAwaitingConsent && <div className="rounded-xl border border-[var(--border)] px-3 py-2 text-sm leading-6">
         <p>{reasonText(copy.courseware, selected.reason || 'vision_consent_required')}</p>
         <div className="mt-2 flex flex-wrap gap-2">
-          {selected.reason === 'vision_model_required' && <a href={scopedUrl('/settings/multimodal', workspace)} className={primaryClass}>
+          {selected.reason === 'vision_model_required' && <a href={scopedUrl('/settings/llm', workspace)} className={primaryClass}>
             {ux('连接视觉模型', 'Connect a vision model')}</a>}
           <button type="button" className={selected.reason === 'vision_model_required' ? secondaryClass : primaryClass}
-            disabled={fileBusy || Boolean(retryingId)} onClick={() => setVisionTarget(selected)}>
+            disabled={fileBusy || Boolean(retryingId)} onClick={() => setVisionTarget({ material: selected })}>
             {ux('用视觉模型读取', 'Read with vision model')}
           </button>
         </div>
       </div>}
       {selected.status === 'failed' && !photoAwaitingConsent && <div className="rounded-xl border border-amber-500/30 bg-amber-500/5 px-3 py-2 text-sm leading-6">
         <p>{reasonText(copy.courseware, selected.reason || 'read_failed')}</p>
-        {selected.reason === 'vision_model_required' && <a href={scopedUrl('/settings/multimodal', workspace)} className="inline-flex min-h-9 items-center underline">
+        {selected.reason === 'vision_model_required' && <a href={scopedUrl('/settings/llm', workspace)} className="inline-flex min-h-9 items-center underline">
           {ux('连接视觉模型', 'Connect a vision model')}
         </a>}
         {view !== 'points' && <div className="mt-2 flex flex-wrap items-center gap-2">
@@ -1195,8 +1205,8 @@ function CourseMaterialsView({
 
   </section>
 
-    <VisionReadDialog filename={visionTarget?.filename} onCancel={() => setVisionTarget(null)}
-      onConfirm={() => { const material = visionTarget; setVisionTarget(null); if (material) void onRetry(material, true) }} />
+    <VisionReadDialog filename={visionTarget?.material.filename} recipientChanged={visionTarget?.changed} onCancel={() => setVisionTarget(null)}
+      onConfirm={recipient => { const material = visionTarget?.material; setVisionTarget(null); if (material) void onRetry(material, recipient) }} />
     <ConfirmDialog open={Boolean(sameBytesUpload)} title={ux('这份文件已经上传过', 'This file was already uploaded')} tone="danger"
       confirmLabel={ux('继续并重新读取', 'Continue and read again')} cancelLabel={ux('取消', 'Cancel')}
       busy={uploading} busyLabel={copy.courseware.uploading}
@@ -1246,7 +1256,8 @@ function CourseMaterialsView({
     </ConfirmDialog>
 
     {confirmPage && panel && panelMaterial && <VisionReadDialog filename={panelMaterial.filename} page={panel.page}
-      onCancel={() => setConfirmPage(false)} onConfirm={() => void readPage(panel)} />}
+      recipientChanged={panel.visionError === 'vision_recipient_changed'}
+      onCancel={() => setConfirmPage(false)} onConfirm={recipient => void readPage(panel, recipient)} />}
     <Modal isOpen={Boolean(panel)} title={copy.courseware.originalPage} width="xl" suspended={confirmPage || Boolean(practice) || Boolean(replacement)} onClose={() => {
       pageRequest.current++
       setPanel(null)
@@ -1316,7 +1327,7 @@ function CourseMaterialsView({
           </p>}
           {panel.visionError && <div role="alert" className="basis-full text-sm text-[var(--destructive)]">
             {pageErrors[panel.visionError] ?? pageErrors.vision_read_failed}
-            {panel.visionError === 'vision_model_required' && <a className="ml-2 underline" href={scopedUrl('/settings/multimodal', workspace)}>
+            {panel.visionError === 'vision_model_required' && <a className="ml-2 underline" href={scopedUrl('/settings/llm', workspace)}>
               {ux('模型设置', 'Model settings')}
             </a>}
           </div>}

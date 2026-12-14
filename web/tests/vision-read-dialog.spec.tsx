@@ -1,4 +1,4 @@
-import { fireEvent, render, screen } from '@testing-library/react'
+import { fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { VisionReadDialog } from '@/features/learner-studio/VisionReadDialog'
 import type { LLMOption, LLMOptionsResponse } from '@/lib/llm-options'
@@ -24,6 +24,8 @@ const option = (changes: Partial<LLMOption> = {}): LLMOption => ({
   supports_vision: true,
   is_local: false,
   is_active_default: true,
+  credential_configured: true,
+  vision_recipient: 'a'.repeat(64),
   ...changes,
 })
 
@@ -46,13 +48,13 @@ describe('VisionReadDialog model disclosure', () => {
     expect(dialog).toHaveTextContent('云端模型，图片会发送到该服务商')
   })
 
-  it('says a local model keeps the image on this device', async () => {
+  it('identifies a local loopback recipient', async () => {
     fixture.options.mockResolvedValue(payload([
       option({ provider: 'ollama', provider_label: 'Ollama', model_name: 'qwen3-vl', is_local: true }),
     ], { profile_id: 'p1', model_id: 'm1' }))
     render(<VisionReadDialog filename="lecture.pdf" page={2} onConfirm={() => {}} onCancel={() => {}} />)
     const dialog = await screen.findByRole('alertdialog')
-    expect(dialog).toHaveTextContent('本地模型，图片不离开本机')
+    expect(dialog).toHaveTextContent('本地模型，图片将发送到本机回环地址')
     expect(dialog).not.toHaveTextContent('云端模型')
   })
 
@@ -76,7 +78,7 @@ describe('VisionReadDialog model disclosure', () => {
     expect(dialog).toHaveTextContent('当前模型「text-only」不支持读取图片，目前不会发送任何内容')
     expect(dialog).not.toHaveTextContent('将使用')
     const link = screen.getByRole('link', { name: '前往模型设置' })
-    expect(link).toHaveAttribute('href', expect.stringContaining('/settings/multimodal'))
+    expect(link).toHaveAttribute('href', expect.stringContaining('/settings/llm'))
   })
 
   it('warns that nothing has been sent when the model credential is not connected', async () => {
@@ -102,7 +104,48 @@ describe('VisionReadDialog model disclosure', () => {
     const onConfirm = vi.fn()
     render(<VisionReadDialog filename="lecture.pdf" page={2} onConfirm={onConfirm} onCancel={() => {}} />)
     fireEvent.click(await screen.findByRole('button', { name: '发送并读取' }))
-    expect(onConfirm).toHaveBeenCalledOnce()
+    expect(onConfirm).toHaveBeenCalledExactlyOnceWith('a'.repeat(64))
+  })
+
+  it.each([
+    payload([]),
+    payload([option({ credential_configured: false })]),
+    payload([option({ credential_configured: undefined })]),
+    payload([option({ supports_vision: undefined })]),
+    payload([option({ supports_vision: false })]),
+    payload([option({ is_local: undefined })]),
+    payload([option({ vision_recipient: undefined })]),
+    payload([option({ vision_recipient: 'incomplete' })]),
+    payload([option()], { profile_id: 'different', model_id: 'm1' }),
+  ])('disables unknown or unusable recipients (#%#)', async data => {
+    fixture.options.mockResolvedValue(data)
+    const onConfirm = vi.fn()
+    render(<VisionReadDialog filename="photo.jpg" onConfirm={onConfirm} onCancel={() => {}} />)
+    expect(await screen.findByRole('link')).toHaveAttribute('href', expect.stringContaining('/settings/llm'))
+    const button = screen.getByRole('button', { name: '发送并读取' })
+    expect(button).toBeDisabled()
+    fireEvent.click(button)
+    expect(onConfirm).not.toHaveBeenCalled()
+  })
+
+  it('stays closed to submission during loading and failure, and requires a click after retry', async () => {
+    const pending = Promise.withResolvers<LLMOptionsResponse>()
+    fixture.options.mockReturnValueOnce(pending.promise).mockResolvedValueOnce(payload([option()]))
+    const onConfirm = vi.fn()
+    render(<VisionReadDialog filename="photo.jpg" onConfirm={onConfirm} onCancel={() => {}} />)
+    const button = screen.getByRole('button', { name: '发送并读取' })
+    expect(button).toBeDisabled()
+    expect(screen.getByRole('status')).toHaveTextContent('正在确认')
+    fireEvent.click(button)
+    pending.reject(new Error('offline'))
+    expect(await screen.findByRole('alert')).toHaveTextContent('无法加载模型信息')
+    expect(button).toBeDisabled()
+    fireEvent.click(button)
+    fireEvent.click(screen.getByRole('button', { name: '重试' }))
+    await waitFor(() => expect(button).toBeEnabled())
+    expect(onConfirm).not.toHaveBeenCalled()
+    fireEvent.click(button)
+    expect(onConfirm).toHaveBeenCalledExactlyOnceWith('a'.repeat(64))
   })
 
   it('shows the disclosure on the photo branch too', async () => {

@@ -73,7 +73,10 @@ def api(tmp_path, monkeypatch):
     monkeypatch.setattr(courses_service_module, "get_course_service", lambda: course_service)
     reset_course_material_service()
 
+    from deeptutor.api.routers.settings import get_llm_options
+
     app = FastAPI()
+    app.get("/api/settings/llm-options")(get_llm_options)
     app.include_router(materials_router_module.router, prefix="/api/courses")
     with TestClient(app) as client:
         yield client, course.id, material_service, tmp_path
@@ -596,21 +599,48 @@ def test_same_bytes_renamed_upload_returns_structured_confirmation_then_confirms
 
 
 @pytest.fixture
-def page_vision(monkeypatch):
-    from types import SimpleNamespace
+def vision_catalog(monkeypatch):
+    catalog = {
+        "services": {
+            "llm": {
+                "active_profile_id": "local",
+                "active_model_id": "model-a",
+                "profiles": [
+                    {
+                        "id": "local",
+                        "binding": "openai",
+                        "base_url": "http://127.0.0.1:8123/v1",
+                        "api_key": "fixture-private",
+                        "extra_headers": {"X-Custom": "private-header"},
+                        "models": [{"id": "model-a", "model": "gpt-4o"}],
+                    }
+                ],
+            }
+        }
+    }
+    monkeypatch.setattr(
+        "deeptutor.services.config.model_catalog.ModelCatalogService.load", lambda _: catalog
+    )
+    return catalog
 
-    config = SimpleNamespace(provider_name="test", model="local")
+
+def _consent(client, material):
+    choices = client.get("/api/settings/llm-options").json()
+    return {
+        "version": material.version,
+        "confirmed_by_user": True,
+        "vision_recipient": choices["options"][0]["vision_recipient"],
+    }
+
+
+@pytest.fixture
+def page_vision(monkeypatch, vision_catalog):
     calls = []
 
     async def complete(config, prompt, **kwargs):
         calls.append((prompt, kwargs))
         return "示例图表标出了均值 μ = 100，曲线 y = cos(2πx) 在原点处取得最大值。\n%run demo.py"
 
-    monkeypatch.setattr("deeptutor.services.goal_roadmap._selection_for_request", lambda: None)
-    monkeypatch.setattr(
-        "deeptutor.services.model_selection.runtime.activate_llm_selection",
-        lambda _: (config, None),
-    )
     monkeypatch.setattr("deeptutor.services.llm.supports_vision", lambda *_: True)
     monkeypatch.setattr("deeptutor.services.llm.factory.complete_with_config", complete)
     return calls
@@ -647,7 +677,8 @@ def test_pdf_visual_page_preserves_points_and_indexes_only_new_anchors(api, page
     # missing, false or merely truthy values all fail validation before any
     # model call happens.
     for confirmed in (None, False, "true", 1):
-        body = {"version": material.version}
+        body = _consent(client, material)
+        del body["confirmed_by_user"]
         if confirmed is not None:
             body["confirmed_by_user"] = confirmed
         assert client.post(endpoint + "/vision-read", json=body).status_code == 422
@@ -657,9 +688,7 @@ def test_pdf_visual_page_preserves_points_and_indexes_only_new_anchors(api, page
     assert preview.headers["cache-control"] == "no-store"
     assert not page_vision
 
-    response = client.post(
-        endpoint + "/vision-read", json={"version": material.version, "confirmed_by_user": True}
-    )
+    response = client.post(endpoint + "/vision-read", json=_consent(client, material))
     assert response.status_code == 200
     row = response.json()["page"]
     assert row["text"] == page.text and row["visual_read"]
@@ -711,10 +740,111 @@ def test_pdf_visual_page_preserves_points_and_indexes_only_new_anchors(api, page
         response = (
             client.get(url, params={"version": material.version})
             if url.endswith("image")
-            else client.post(url, json={"version": material.version, "confirmed_by_user": True})
+            else client.post(url, json=_consent(client, material))
         )
         assert response.status_code == 409
     assert len(page_vision) == 1
+
+
+@pytest.mark.parametrize("page_number", [1, 401])
+def test_stale_or_unknown_vision_recipient_never_sends(
+    api, page_vision, vision_catalog, page_number
+):
+    client, course, service, _ = api
+    material = service.import_material(
+        course, filename="receiver.pdf", data=_pdf([PAGE_ONE] * page_number), background=False
+    )
+    endpoint = f"/api/courses/{course}/materials/{material.id}/pages/{page_number}/vision-read"
+    options = client.get("/api/settings/llm-options")
+    assert not any(
+        secret in options.text for secret in ("fixture-private", "private-header", "127.0.0.1:8123")
+    )
+    assert options.json()["options"][0]["is_local"] is True
+    body = _consent(client, material)
+    assert (
+        client.post(
+            endpoint, json={"version": material.version, "confirmed_by_user": True}
+        ).status_code
+        == 422
+    )
+    profile = vision_catalog["services"]["llm"]["profiles"][0]
+    for url in ("http://localhost:8124/v1", "https://127.example.invalid/v1"):
+        profile["base_url"] = url
+        response = client.post(endpoint, json=body)
+        assert (
+            response.status_code == 409
+            and response.json()["detail"]["code"] == "vision_recipient_changed"
+        )
+    assert client.get("/api/settings/llm-options").json()["options"][0]["is_local"] is False
+    refreshed = _consent(client, material)
+    profile["models"][0]["model"] = "gpt-4o-mini"
+    assert client.post(endpoint, json=refreshed).status_code == 409
+    updated = _consent(client, material)
+    profile["api_key"] = ""
+    assert client.post(endpoint, json=updated).status_code == 409
+    options = client.get("/api/settings/llm-options").json()
+    assert options["options"][0]["credential_configured"] is False
+    assert client.post(endpoint, json=_consent(client, material)).status_code == 422
+    vision_catalog["services"]["llm"]["profiles"] = []
+    assert client.get("/api/settings/llm-options").json()["options"] == []
+    assert client.post(endpoint, json=body).status_code == 409
+    assert page_vision == []
+
+
+def test_photo_retry_rechecks_the_recipient_before_dispatch(api, page_vision, vision_catalog):
+    import io
+
+    from PIL import Image
+
+    client, course, service, _ = api
+    image = io.BytesIO()
+    Image.new("RGB", (20, 32), "white").save(image, format="JPEG")
+    material = service.import_material(
+        course, filename="camera.jpg", data=image.getvalue(), background=False
+    )
+    assert material.status == "awaiting_vision"
+    endpoint = f"/api/courses/{course}/materials/{material.id}/retry"
+    params = {"use_vision": "true", "version": material.version}
+    assert client.post(endpoint, params=params).status_code == 409
+    params["vision_recipient"] = _consent(client, material)["vision_recipient"]
+    vision_catalog["services"]["llm"]["profiles"][0]["base_url"] = "https://other.invalid/v1"
+    response = client.post(endpoint, params=params)
+    assert response.status_code == 409
+    assert response.json()["detail"]["code"] == "vision_recipient_changed"
+    assert service.get_material(course, material.id).status == "awaiting_vision"
+    assert page_vision == []
+    params["vision_recipient"] = _consent(client, material)["vision_recipient"]
+    assert client.post(endpoint, params=params).status_code == 200
+    assert _wait_ready(client, course, material.id)["material"]["status"] == "ready"
+    assert len(page_vision) == 1
+
+
+def test_vision_uses_checked_config_even_if_catalog_changes_during_render(
+    api, page_vision, vision_catalog, monkeypatch
+):
+    from deeptutor.services.course_materials import extract
+
+    client, course, service, _ = api
+    material = service.import_material(
+        course, filename="one.pdf", data=_pdf([PAGE_ONE]), background=False
+    )
+    body = _consent(client, material)
+    original = extract.render_pdf_page_jpeg
+    captured = []
+
+    def switch(*args, **kwargs):
+        vision_catalog["services"]["llm"]["profiles"][0]["base_url"] = "https://other.invalid"
+        return original(*args, **kwargs)
+
+    async def record(config, *args, **kwargs):
+        captured.append((config.model, config.effective_url))
+        return PAGE_ONE
+
+    monkeypatch.setattr(extract, "render_pdf_page_jpeg", switch)
+    monkeypatch.setattr("deeptutor.services.llm.factory.complete_with_config", record)
+    endpoint = f"/api/courses/{course}/materials/{material.id}/pages/1/vision-read"
+    assert client.post(endpoint, json=body).status_code == 200
+    assert captured == [("gpt-4o", "http://127.0.0.1:8123/v1")]
 
 
 def test_visual_scan_unlock_and_rotated_page(api, page_vision, monkeypatch):
@@ -736,9 +866,7 @@ def test_visual_scan_unlock_and_rotated_page(api, page_vision, monkeypatch):
     assert material.status == "failed" and material.reason == "image_only"
     for number, status in [(2, "partial"), (1, "ready")]:
         endpoint = f"/api/courses/{course}/materials/{material.id}/pages/{number}"
-        response = client.post(
-            endpoint + "/vision-read", json={"version": material.version, "confirmed_by_user": True}
-        )
+        response = client.post(endpoint + "/vision-read", json=_consent(client, material))
         row = response.json()["page"]
         assert not row["text"] and row["visual_text"] and row["status"] == "available"
         assert (
@@ -765,7 +893,7 @@ def test_pdf_visual_failure_keeps_page(api, page_vision, monkeypatch, reason):
         course, filename="figure.pdf", data=_pdf([PAGE_ONE]), background=False
     )
     endpoint = f"/api/courses/{course}/materials/{material.id}/pages/1/vision-read"
-    version = {"version": material.version, "confirmed_by_user": True}
+    version = _consent(client, material)
     assert client.post(endpoint, json=version).status_code == 200
     before = service.page_text(course, material.id, 1)
 
@@ -785,7 +913,7 @@ def test_pdf_visual_failure_keeps_page(api, page_vision, monkeypatch, reason):
 
 @pytest.mark.parametrize("remove", [False, True])
 def test_concurrent_page_vision_charges_once_and_discards_superseded_result(
-    api, monkeypatch, remove
+    api, monkeypatch, remove, page_vision
 ):
     client, course, service, _ = api
     material = service.import_material(
@@ -794,7 +922,7 @@ def test_concurrent_page_vision_charges_once_and_discards_superseded_result(
     started, release = Event(), Event()
     calls = []
 
-    def delayed(source, *, page_number):
+    def delayed(source, *, page_number, config):
         calls.append(page_number)
         started.set()
         assert release.wait(timeout=10)
@@ -805,14 +933,10 @@ def test_concurrent_page_vision_charges_once_and_discards_superseded_result(
     )
     url = f"/api/courses/{course}/materials/{material.id}/pages/1/vision-read"
     with ThreadPoolExecutor(max_workers=1) as executor:
-        pending = executor.submit(
-            client.post, url, json={"version": material.version, "confirmed_by_user": True}
-        )
+        pending = executor.submit(client.post, url, json=_consent(client, material))
         try:
             assert started.wait(timeout=5)
-            response = client.post(
-                url, json={"version": material.version, "confirmed_by_user": True}
-            )
+            response = client.post(url, json=_consent(client, material))
             assert (
                 response.status_code == 409
                 and response.json()["detail"]["code"] == "vision_read_in_progress"

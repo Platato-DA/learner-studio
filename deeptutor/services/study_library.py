@@ -2304,6 +2304,7 @@ async def retry_library_material(
     *,
     source: str = "",
     use_vision: bool = False,
+    vision_recipient: str | None = None,
     version: str | None = None,
 ) -> dict[str, Any]:
     """Re-read the stored original — never a second upload of its name.
@@ -2329,7 +2330,13 @@ async def retry_library_material(
         units = []
     service = get_course_material_service()
     material = await asyncio.to_thread(
-        service.retry, owner_id, material_id, units=units, use_vision=use_vision, version=version
+        service.retry,
+        owner_id,
+        material_id,
+        units=units,
+        use_vision=use_vision,
+        version=version,
+        vision_recipient=vision_recipient,
     )
     job = await asyncio.to_thread(service.get_job, owner_id, material_id)
     return {
