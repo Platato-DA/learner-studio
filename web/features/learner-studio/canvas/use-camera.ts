@@ -1,6 +1,7 @@
 'use client'
 
 import { useCallback, useEffect, useRef, type RefObject } from 'react'
+import { parallaxOffset } from './scatter-layout'
 
 export interface CamTarget { x: number; y: number; s: number }
 interface Cam extends CamTarget {
@@ -32,6 +33,7 @@ interface FlyOptions {
 export function useCamera(
   stageRef: RefObject<HTMLElement | null>,
   worldRef: RefObject<HTMLElement | null>,
+  homeRef: RefObject<CamTarget | null>,
 ) {
   const cam = useRef<Cam>({ x: 0, y: 0, s: 1, vx: 0, vy: 0, vs: 0, tx: 0, ty: 0, ts: 1, raf: 0 })
 
@@ -41,12 +43,13 @@ export function useCamera(
     const stage = stageRef.current
     if (!world || !stage) return
     world.style.transform = `translate3d(${c.x}px, ${c.y}px, 0) scale(${c.s})`
-    world.style.setProperty('--px', `${c.x / c.s}px`)
-    world.style.setProperty('--py', `${c.y / c.s}px`)
+    const offset = parallaxOffset(c, homeRef.current ?? c)
+    world.style.setProperty('--px', `${offset.x}px`)
+    world.style.setProperty('--py', `${offset.y}px`)
     stage.style.setProperty('--grid-x', `${c.x}px`)
     stage.style.setProperty('--grid-y', `${c.y}px`)
     stage.style.setProperty('--grid-size', `${28 * c.s}px`)
-  }, [stageRef, worldRef])
+  }, [homeRef, stageRef, worldRef])
 
   // Named function expression: the inner `tick` binds inside its own body,
   // so the self-rescheduling rAF below never touches the outer binding.

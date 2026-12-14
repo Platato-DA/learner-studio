@@ -144,3 +144,31 @@ test("groups as many related cards as fit without covering the capture or dock",
     }
   }
 });
+
+test("successive default notes have separate rotated screen rectangles after the home transform", () => {
+  const stage = { w: 1280, h: 800, heroW: 440, heroH: 220 };
+  const home = homeCamera(stage);
+  const items: ReturnType<typeof mk>[] = [];
+  let layout: ReturnType<typeof stableScatterLayout> = {};
+  for (let index = 0; index < 12; index++) {
+    items.unshift(mk("note-" + index, new Date(Date.UTC(2026, 0, index + 1)).toISOString()));
+    const next = stableScatterLayout(items, layout, stage);
+    for (const id of Object.keys(layout)) assert.deepEqual(next[id], layout[id]);
+    const occupied = [{ x: stage.w / 2, y: stage.h / 2, w: stage.heroW, h: stage.heroH }];
+    for (const position of Object.values(next)) {
+      const angle = Math.abs(position.r) * Math.PI / 180;
+      const card = cardSize("note");
+      const w = (card.w * Math.cos(angle) + card.h * Math.sin(angle)) * home.s;
+      const h = (card.h * Math.cos(angle) + card.w * Math.sin(angle)) * home.s;
+      const x = home.x * (1 + position.d) + position.x * home.s;
+      const y = home.y * (1 + position.d) + position.y * home.s;
+      assert.ok(x - w / 2 >= 24 && x + w / 2 <= stage.w - 24);
+      assert.ok(y - h / 2 >= 62 && y + h / 2 <= stage.h - CANVAS_DOCK_CLEARANCE);
+      for (const other of occupied) {
+        assert.ok(Math.abs(x - other.x) >= (w + other.w) / 2 || Math.abs(y - other.y) >= (h + other.h) / 2);
+      }
+      occupied.push({ x, y, w, h });
+    }
+    layout = next;
+  }
+});

@@ -4,8 +4,6 @@ import {
   useCallback,
   useEffect,
   useLayoutEffect,
-  useMemo,
-  useReducer,
   useRef,
   useState,
   type RefObject,
@@ -14,7 +12,10 @@ import {
   type ReactNode,
 } from 'react'
 import { clampScale, useCamera, reducedMotion, type CamTarget } from './use-camera'
-import { cardSize, nodeKind, stableScatterLayout, clampToStage, groupPositions, homeCamera } from './scatter-layout'
+import {
+  CANVAS_DOCK_CLEARANCE, cardSize, nodeKind, stableScatterLayout, clampToStage,
+  homeCamera, parallaxOffset, rotatedSize, type ScatterPosition,
+} from './scatter-layout'
 import { releasedDrags, type CanvasItem } from './canvas-store'
 import styles from './canvas.module.css'
 
@@ -31,6 +32,8 @@ interface IdeaCanvasProps {
   related?: string[]
   captured?: string
   hero?: RefObject<HTMLDivElement | null>
+  dock?: RefObject<HTMLDivElement | null>
+  renderOverflow?: (count: number) => ReactNode
   persistedCamera?: MutableRefObject<CamTarget | undefined>
   renderCard: (item: CanvasItem, onOpen?: (invoker: HTMLButtonElement) => void) => ReactNode
   onOpen: (item: CanvasItem, invoker: HTMLElement) => void
@@ -38,7 +41,7 @@ interface IdeaCanvasProps {
   cam?: MutableRefObject<IdeaCanvasApi | null>
 }
 
-interface LaidPos { x: number; y: number; r: number; d?: number }
+type LaidPos = ScatterPosition
 
 function Node({
   item,
@@ -61,6 +64,7 @@ function Node({
       className={styles.node}
       data-node={item.ref}
       data-captured={captured || undefined}
+      data-overflow={pos.overflow || undefined}
       data-grouped={grouped || undefined}
       style={{
         left: pos.x, top: pos.y, width: size.w,
@@ -73,59 +77,29 @@ function Node({
   )
 }
 
-export function IdeaCanvas({ items, related, captured, hero, persistedCamera, renderCard, onOpen, onMove, cam: apiRef }: IdeaCanvasProps) {
-  const [dimensions, setDimensions] = useState({ w: 0, h: 0, heroW: 440, heroH: 220, cardHeights: {} as Record<string, number> })
+export function IdeaCanvas({ items, related, captured, hero: heroRef, dock: dockRef, renderOverflow, persistedCamera, renderCard, onOpen, onMove, cam: apiRef }: IdeaCanvasProps) {
+  const [{ layout, dockClearance }, setStage] = useState({
+    layout: {} as Record<string, LaidPos>, dockClearance: CANVAS_DOCK_CLEARANCE,
+  })
   const stageRef = useRef<HTMLDivElement>(null)
   const worldRef = useRef<HTMLDivElement>(null)
-  const { cam, flyTo, halt } = useCamera(stageRef, worldRef)
   const appliedHome = useRef<CamTarget | null>(null)
+  const { cam: cameraRef, flyTo, halt } = useCamera(stageRef, worldRef, appliedHome)
   const dragPos = useRef<Record<string, LaidPos>>({})
   const pendingMoves = useRef(new Set<string>())
   const byRef = useRef(new Map<string, CanvasItem>())
-  const [, force] = useReducer(v => v + 1, 0)
+  const [drops, setDrops] = useState<Record<string, LaidPos>>({})
   const suppressClick = useRef(false)
   const detachGesture = useRef<(() => void) | null>(null)
-  const repositioned = useRef(new Set<string>())
-  useEffect(() => { repositioned.current.clear() }, [related])
   useEffect(() => () => detachGesture.current?.(), [])
 
-  byRef.current = new Map(items.map(item => [item.ref, item]))
+  useLayoutEffect(() => {
+    byRef.current = new Map(items.map(item => [item.ref, item]))
+  }, [items])
 
   const layoutKey = items
     .map(item => `${item.ref}:${item.pos ? `${item.pos.x},${item.pos.y},${item.pos.r}` : ''}:${item.createdAt}`)
     .join('|')
-  // Positions the scatter assigned to unpositioned cards, pinned across
-  // renders so a new card can never rearrange the ones already on screen.
-  // Only a stage resize reopens the layout; the hero's own content can grow
-  // during capture without moving cards that were already placed.
-  const assignedScatter = useRef<{ key: string; positions: Record<string, LaidPos> }>({ key: '', positions: {} })
-  const layout = useMemo(() => {
-    const viewportKey = `${dimensions.w}x${dimensions.h}`
-    const prior = assignedScatter.current.key === viewportKey ? assignedScatter.current.positions : {}
-    const laid = stableScatterLayout(items.map(item => ({
-      id: item.ref,
-      createdAt: item.createdAt,
-      kind: nodeKind(item.entity),
-      height: dimensions.cardHeights[item.ref],
-      pos: item.pos,
-    })), prior, dimensions)
-    // Pin only a measured layout: the first pass falls back to a default
-    // viewport that must not become permanent. Rebuilding from the current
-    // items drops entries for removed cards; user-positioned cards are
-    // fixed by their own pos and need no pin.
-    if (dimensions.w) {
-      const assigned: Record<string, LaidPos> = {}
-      for (const item of items) {
-        if (!item.pos && laid[item.ref]) assigned[item.ref] = laid[item.ref]
-      }
-      assignedScatter.current = { key: viewportKey, positions: assigned }
-    }
-    return laid
-    // layoutKey already encodes every input the memo uses (ref:pos:createdAt);
-    // depending on `items` would re-scatter on unrelated card edits.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [layoutKey, dimensions])
-
   const stageBox = useCallback(() => {
     const el = stageRef.current
     return el ? { w: el.clientWidth, h: el.clientHeight } : { w: 1000, h: 700 }
@@ -135,29 +109,17 @@ export function IdeaCanvas({ items, related, captured, hero, persistedCamera, re
     return homeCamera(stageBox())
   }, [stageBox])
 
-  const positions = useMemo(() => {
-    if (!related?.length || !dimensions.w) return {}
-    const cards = related.flatMap(ref => {
-      const item = items.find(row => row.ref === ref)
-      return item ? [{ id: ref, kind: nodeKind(item.entity), height: dimensions.cardHeights[ref] }] : []
-    })
-    return groupPositions(cards, dimensions, { w: dimensions.heroW, h: dimensions.heroH }, frameHome())
-  }, [related, dimensions, frameHome, items])
-
   const posOf = useCallback((item: CanvasItem): LaidPos => {
-    if (dragPos.current[item.ref]) return dragPos.current[item.ref]
-    if (positions[item.ref] && !repositioned.current.has(item.ref)) return positions[item.ref]
-    if (item.pos) return { d: 0, ...item.pos }
-    return layout[item.ref] ?? { x: 0, y: 0, r: 0, d: 0 }
-  }, [layout, positions])
+    return dragPos.current[item.ref] ?? layout[item.ref] ?? { x: 0, y: 0, r: 0, d: 0 }
+  }, [layout])
 
   const snapshot = useCallback((): CamTarget => {
     // A collapsed column may already have its phone width at unmount. Store
     // the offset from the center that was used to position this camera.
     const home = appliedHome.current ?? frameHome()
-    const c = cam.current
+    const c = cameraRef.current
     return { x: c.tx - home.x, y: c.ty - home.y, s: c.ts }
-  }, [cam, frameHome])
+  }, [cameraRef, frameHome])
 
   const restore = useCallback((offset: CamTarget, instant = false) => {
     const home = frameHome()
@@ -178,45 +140,72 @@ export function IdeaCanvas({ items, related, captured, hero, persistedCamera, re
     // erase a drag between pointer movement and the mutation receipt.
     let pruned = false
     for (const ref of releasedDrags(dragPos.current, items, pendingMoves.current)) {
-      const pos = byRef.current.get(ref)?.pos
-      const transient = dragPos.current[ref]
-      pruned ||= !!pos && (
-        Math.round(pos.x) !== Math.round(transient.x) ||
-        Math.round(pos.y) !== Math.round(transient.y)
-      )
+      // The fitted position can differ from the stored position even
+      // after a successful drop (for example after a resize).
+      pruned = true
       delete dragPos.current[ref]
     }
-    if (pruned) force()
+    if (pruned) setDrops({ ...dragPos.current })
   }, [items])
 
-  useEffect(() => {
+  const measure = useCallback(() => {
     const el = stageRef.current
-    if (!el) return undefined
+    if (!el) return
     const nodes = Array.from(el.querySelectorAll<HTMLElement>('[data-node]'))
-    const resize = () => {
-      const box = stageBox()
-      const home = homeCamera(box)
-      const previousHome = appliedHome.current ?? home
-      const dx = home.x - previousHome.x
-      const dy = home.y - previousHome.y
-      appliedHome.current = home
-      const cardHeights = Object.fromEntries(nodes.map(node => [node.dataset.node!, node.offsetHeight]))
-      setDimensions({ ...box, heroW: hero?.current?.offsetWidth ?? 440, heroH: hero?.current?.offsetHeight ?? 220, cardHeights })
-      if (dx || dy) {
-        const c = cam.current
-        const atHome = Math.abs(c.tx - previousHome.x) < 1 && Math.abs(c.ty - previousHome.y) < 1 && c.ts === previousHome.s
-        if (related?.length || atHome) flyTo(home, { instant: true })
-        else flyTo({ x: c.tx + dx, y: c.ty + dy, s: c.ts }, { stiffness: 140, damping: 24 })
-      }
+    const box = stageBox()
+    const home = homeCamera(box)
+    const previousHome = appliedHome.current ?? home
+    const dx = home.x - previousHome.x
+    const dy = home.y - previousHome.y
+    appliedHome.current = home
+    if (!box.w || !box.h) return
+    const cards = nodes.flatMap(node => {
+      const item = byRef.current.get(node.dataset.node!)
+      if (!item) return []
+      return [{
+        id: item.ref, createdAt: item.createdAt, kind: nodeKind(item.entity),
+        height: node.offsetHeight, saved: item.pos,
+      }]
+    }).sort((a, b) => Number(Boolean(b.saved)) - Number(Boolean(a.saved)))
+    // Leave room for the capture receipt before its first appearance.
+    const heroHeight = (heroRef?.current?.offsetHeight ?? 0) + (!captured && heroRef?.current?.querySelector('form') ? 44 : 0)
+    const dockTop = dockRef?.current?.offsetTop
+    const dockClearance = dockTop ? Math.max(CANVAS_DOCK_CLEARANCE, box.h - dockTop + 12) : CANVAS_DOCK_CLEARANCE
+    const c = cameraRef.current
+    if (dx || dy) {
+      const atHome = Math.abs(c.tx - previousHome.x) < 1 && Math.abs(c.ty - previousHome.y) < 1 && c.ts === previousHome.s
+      if (atHome) flyTo(home, { instant: true })
+      else flyTo({ x: c.tx + dx, y: c.ty + dy, s: c.ts }, { stiffness: 140, damping: 24 })
     }
-    resize()
-    if (typeof ResizeObserver === 'undefined') return undefined
-    const observer = new ResizeObserver(resize)
+    const viewport = {
+      ...box, heroW: heroRef?.current?.offsetWidth || 440,
+      heroH: Math.max(320, heroHeight), dockClearance,
+      camera: { x: c.tx, y: c.ty, s: c.ts },
+    }
+    setStage(previous => {
+      // Reserve saved positions first, fitting stale pins on screen
+      // without writing new coordinates back to the board.
+      const prior = { ...previous.layout }
+      for (const card of cards) {
+        if (card.saved) prior[card.id] = { ...card.saved, d: 0 }
+      }
+      return { layout: stableScatterLayout(cards, prior, viewport), dockClearance }
+    })
+  }, [cameraRef, captured, dockRef, flyTo, heroRef, stageBox])
+
+  useLayoutEffect(() => { measure() }, [layoutKey, measure])
+
+  useEffect(() => {
+    // Sibling refs (hero and dock) are attached after this child's layout effects.
+    const el = stageRef.current
+    if (!el || typeof ResizeObserver === 'undefined') return
+    const observer = new ResizeObserver(measure)
     observer.observe(el)
-    if (hero?.current) observer.observe(hero.current)
-    nodes.forEach(node => observer.observe(node))
+    if (heroRef?.current) observer.observe(heroRef.current)
+    if (dockRef?.current) observer.observe(dockRef.current)
+    el.querySelectorAll('[data-node]').forEach(node => observer.observe(node))
     return () => observer.disconnect()
-  }, [cam, flyTo, hero, layoutKey, related, stageBox])
+  }, [dockRef, heroRef, layoutKey, measure])
 
   const openCard = useCallback((item: CanvasItem, invoker: HTMLElement) => {
     if (suppressClick.current) return
@@ -230,7 +219,7 @@ export function IdeaCanvas({ items, related, captured, hero, persistedCamera, re
     const cardEl = target.closest('[data-node]') as HTMLElement | null
     const startX = event.clientX
     const startY = event.clientY
-    const c = cam.current
+    const c = cameraRef.current
     const pointerId = event.pointerId
     let moved = false
     suppressClick.current = false
@@ -286,15 +275,17 @@ export function IdeaCanvas({ items, related, captured, hero, persistedCamera, re
         // The drop must stay inside the visible stage: a card released under
         // the floating dock or past the margins is unreachable. Clamping
         // here means the persisted position is already inside the bounds.
+        const offset = parallaxOffset(c, appliedHome.current ?? c)
         const dragged = clampToStage(
-          { x: origin.x + dx, y: origin.y + dy },
-          { w: cardEl.offsetWidth, h: cardEl.offsetHeight },
-          stageBox(),
+          { x: origin.x + offset.x * origin.d + dx, y: origin.y + offset.y * origin.d + dy },
+          rotatedSize({ w: cardEl.offsetWidth + 2, h: cardEl.offsetHeight + 2 }, origin.r),
+          { ...stageBox(), dockClearance },
           { x: c.x, y: c.y, s: c.s },
         )
         const next = { x: dragged.x, y: dragged.y, r: origin.r, d: 0 }
         latest = next
         dragPos.current[ref] = next
+        cardEl.style.setProperty('--d', '0')
         cardEl.style.left = `${next.x}px`
         cardEl.style.top = `${next.y}px`
       }
@@ -308,10 +299,11 @@ export function IdeaCanvas({ items, related, captured, hero, persistedCamera, re
           const restored = posOf(byRef.current.get(ref) ?? item)
           // Movement writes directly to the node, so React's last style
           // snapshot may already match the position we are restoring.
+          cardEl.style.setProperty('--d', String(restored.d))
           cardEl.style.left = `${restored.x}px`
           cardEl.style.top = `${restored.y}px`
           suppressClick.current = false
-          force()
+          setDrops({ ...dragPos.current })
           return
         }
         setTimeout(() => { suppressClick.current = false }, 0)
@@ -325,22 +317,21 @@ export function IdeaCanvas({ items, related, captured, hero, persistedCamera, re
         Promise.resolve(onMove(item, { x: Math.round(next.x), y: Math.round(next.y), r: next.r }))
           .then(ok => {
             pendingMoves.current.delete(ref)
-            repositioned.current.add(ref)
             if (ok === false) {
               // The write lost to the authoritative snapshot: drop the bridge
               // so the card falls back to the persisted position.
               delete dragPos.current[ref]
-              force()
+              setDrops({ ...dragPos.current })
             } else {
               const saved = byRef.current.get(ref)?.pos
               if (saved?.x === Math.round(next.x) && saved?.y === Math.round(next.y)) {
                 delete dragPos.current[ref]
-                force()
+                setDrops({ ...dragPos.current })
               }
             }
           })
           .catch(() => pendingMoves.current.delete(ref))
-        force()
+        setDrops({ ...dragPos.current })
       })
       return
     }
@@ -370,11 +361,11 @@ export function IdeaCanvas({ items, related, captured, hero, persistedCamera, re
   }
 
   const zoomAt = useCallback((factor: number, cx: number, cy: number, instant = true) => {
-    const c = cam.current
+    const c = cameraRef.current
     const s = clampScale(c.ts * factor)
     const k = s / c.ts
     flyTo({ x: cx - (cx - c.tx) * k, y: cy - (cy - c.ty) * k, s }, { instant, stiffness: 160, damping: 24 })
-  }, [cam, flyTo])
+  }, [cameraRef, flyTo])
 
   useEffect(() => {
     const el = stageRef.current
@@ -385,13 +376,13 @@ export function IdeaCanvas({ items, related, captured, hero, persistedCamera, re
       if (event.ctrlKey || event.metaKey) {
         zoomAt(Math.exp(-event.deltaY * 0.01), event.clientX - rect.left, event.clientY - rect.top)
       } else {
-        const c = cam.current
+        const c = cameraRef.current
         flyTo({ x: c.tx - event.deltaX, y: c.ty - event.deltaY, s: c.ts }, { instant: true })
       }
     }
     el.addEventListener('wheel', onWheel, { passive: false })
     return () => el.removeEventListener('wheel', onWheel)
-  }, [cam, flyTo, zoomAt])
+  }, [cameraRef, flyTo, zoomAt])
 
   // Tabbing to an offscreen card follows it with the camera.
   const onFocusIn = (event: React.FocusEvent<HTMLDivElement>) => {
@@ -401,14 +392,14 @@ export function IdeaCanvas({ items, related, captured, hero, persistedCamera, re
     if (!node || !target.matches(':focus-visible') || !stage) return
     const stageRect = stage.getBoundingClientRect()
     const rect = node.getBoundingClientRect()
-    const c = cam.current
-    const margin = 72
+    const c = cameraRef.current
+    const margin = 24
     let dx = 0
     let dy = 0
     if (rect.left < stageRect.left + margin) dx = stageRect.left + margin - rect.left
     else if (rect.right > stageRect.right - margin) dx = stageRect.right - margin - rect.right
-    if (rect.top < stageRect.top + margin) dy = stageRect.top + margin - rect.top
-    else if (rect.bottom > stageRect.bottom - margin) dy = stageRect.bottom - margin - rect.bottom
+    if (rect.top < stageRect.top + 62) dy = stageRect.top + 62 - rect.top
+    else if (rect.bottom > stageRect.bottom - dockClearance) dy = stageRect.bottom - dockClearance - rect.bottom
     if (dx || dy) flyTo({ x: c.tx + dx, y: c.ty + dy, s: c.ts })
   }
 
@@ -427,6 +418,7 @@ export function IdeaCanvas({ items, related, captured, hero, persistedCamera, re
     return () => { apiRef.current = null }
   }, [apiRef, flyTo, frameHome, restore, snapshot, stageBox, zoomAt])
 
+  const overflowCount = Object.values(layout).filter(position => position.overflow).length
   return (
     <div
       className={styles.stage}
@@ -434,14 +426,15 @@ export function IdeaCanvas({ items, related, captured, hero, persistedCamera, re
       onPointerDown={onPointerDown}
       onFocus={onFocusIn}
     >
+      {overflowCount > 0 && renderOverflow?.(overflowCount)}
       <div className={styles.world} ref={worldRef}>
         {items.map(item => (
           <Node
             key={item.ref}
             item={item}
-            pos={posOf(item)}
+            pos={drops[item.ref] ?? layout[item.ref] ?? { x: 0, y: 0, r: 0, d: 0 }}
             captured={captured === item.ref}
-            grouped={Boolean(positions[item.ref])}
+            grouped={Boolean(related?.includes(item.ref))}
             onOpen={openCard}
             renderCard={renderCard}
           />

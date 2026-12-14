@@ -135,12 +135,17 @@
   background-position: var(--grid-x, 0) var(--grid-y, 0);
 }
 .stage.panning { cursor: grabbing; }
+.overflow {
+  position: absolute; z-index: 8; top: 8px; right: 24px;
+  min-height: 42px; padding: 0 14px; border-radius: 14px;
+  background: var(--card); color: var(--ink); box-shadow: var(--shadow-soft); font-size: 13px;
+}
 .world { position: absolute; left: 0; top: 0; width: 0; height: 0; transform-origin: 0 0; will-change: transform; }
 
 .node {
   position: absolute; z-index: 1;
   transform: translate(-50%, -50%) translate(calc(var(--px, 0px) * var(--d, 0)), calc(var(--py, 0px) * var(--d, 0)));
-  transition: opacity .45s var(--ease), filter .45s var(--ease), left .6s var(--ease), top .6s var(--ease);
+  transition: opacity .45s var(--ease), filter .45s var(--ease);
 }
 .node:hover, .node:focus-within { z-index: 6; }
 .node.dragging { z-index: 20; transition: none; }
@@ -401,6 +406,7 @@ p.notice { padding-block: 7px; }
 .feedSection { margin: 0 auto 16px; max-width: 1500px; }
 .root .feedSection h2 { margin: 0 0 8px; color: var(--ink2); font-size: 13px; font-weight: 600; }
 .node[data-grouped] { z-index: 4; }
+.node[data-grouped]:not([data-captured]) .card { outline: 1px solid var(--accent); outline-offset: -1px; }
 .node[data-captured] .card,
 .wallCell[data-captured] .card { outline: 2px solid var(--accent); outline-offset: -2px; }
 
