@@ -25,6 +25,7 @@ import React, {
   useMemo,
   useReducer,
   useRef,
+  useState,
 } from "react";
 import type { ClientCommand, StartTurnCommand } from "@/contracts/generated/turn-protocol";
 import {
@@ -491,7 +492,8 @@ type Action =
       key?: string;
       configuration: SessionConfiguration;
     }
-  | { type: "ENSURE_DRAFT_SESSION"; key: string; failedRecords?: FailedSubmissionRecord[] }
+  | { type: "ENSURE_DRAFT_SESSION"; key: string }
+  | { type: "RESTORE_DRAFT_SUBMISSIONS"; key: string; storageKey: string; failedRecords: FailedSubmissionRecord[] }
   | {
       type: "SET_SELECTED_BRANCH";
       key: string;
@@ -544,16 +546,11 @@ function createSessionEntry(
   };
 }
 
-function draftFailedSubmissionKey(scope?: { workspaceId?: string | null; courseId?: string; capability?: string | null }): string {
-  const base = `draft:${(scope?.workspaceId ?? activeWorkspaceId()) || "general"}`;
-  if (scope?.courseId) return `${base}:course:${encodeURIComponent(scope.courseId)}`;
-  return scope?.capability === "study_agenda" ? `${base}:agenda` : base;
-}
-
 function failedSubmissionStorageKey(session: SessionEntry): string {
-  return session.sessionId ?? draftFailedSubmissionKey({
-    workspaceId: session.workspaceId, courseId: session.courseId, capability: session.activeCapability,
-  });
+  if (session.sessionId) return session.sessionId;
+  const base = `draft:${(session.workspaceId ?? activeWorkspaceId()) || "general"}`;
+  if (session.courseId) return `${base}:course:${encodeURIComponent(session.courseId)}`;
+  return session.activeCapability === "study_agenda" ? `${base}:agenda` : base;
 }
 
 function restoredFailedMessage(
@@ -1503,27 +1500,23 @@ function reducer(state: ProviderState, action: Action): ProviderState {
         },
       };
     }
-    // A chat page's child effect can create and configure a draft before this
-    // provider's mount effect runs. Hydrate that empty draft in place; never
-    // replace its configuration or a URL-selected server session. Repeated
-    // mount effects are harmless once the failed rows have been attached.
-    case "ENSURE_DRAFT_SESSION": {
-      const fresh = state.selectedKey && state.sessions[state.selectedKey]
+    case "ENSURE_DRAFT_SESSION":
+      return state.selectedKey && state.sessions[state.selectedKey]
         ? state
         : selectFreshDraft(state, action.key);
-      const selectedKey = fresh.selectedKey;
-      if (!selectedKey || !action.failedRecords?.length) return fresh;
-      const selected = fresh.sessions[selectedKey];
-      if (selected.sessionId || selected.messages.length) return fresh;
+    case "RESTORE_DRAFT_SUBMISSIONS": {
+      const selected = state.sessions[action.key];
+      if (!selected || state.selectedKey !== action.key || selected.sessionId ||
+          selected.messages.length || failedSubmissionStorageKey(selected) !== action.storageKey) return state;
       const messages: MessageItem[] = [];
       for (const record of action.failedRecords) {
         messages.push(restoredFailedMessage(record, messages.at(-1)?.id ?? null));
       }
       return {
-        ...fresh,
+        ...state,
         sessions: {
-          ...fresh.sessions,
-          [selectedKey]: {
+          ...state.sessions,
+          [action.key]: {
             ...selected,
             messages,
             status: "failed",
@@ -1918,7 +1911,8 @@ export function ChatStateAdapterProvider({
   >(null);
   const siblingTabs = useRef<BroadcastChannel | null>(null);
   const followedTurns = useRef(new Map<string, string>());
-  const principalRef = useRef(recoveryPrincipal());
+  const [recoveryOwner, setRecoveryOwner] = useState(recoveryPrincipal);
+  const principalRef = useRef(recoveryOwner);
   const principalResolvedRef = useRef(principalRef.current !== null);
 
   useEffect(() => {
@@ -1927,6 +1921,7 @@ export function ChatStateAdapterProvider({
       if (principal === principalRef.current) return;
       const firstResolution = !principalResolvedRef.current && principalRef.current === null;
       principalRef.current = principal;
+      setRecoveryOwner(principal);
       if (principal !== null) principalResolvedRef.current = true;
       if (!firstResolution) {
         runtimeGeneration.current += 1;
@@ -1947,8 +1942,7 @@ export function ChatStateAdapterProvider({
         dispatch({ type: "RESET_ACCOUNT" });
         writeStoredActiveSessionId(null);
       }
-      dispatch({ type: "ENSURE_DRAFT_SESSION", key: `draft_${Date.now()}_${++draftCounterRef.current}`,
-        failedRecords: readFailedSubmissions(draftFailedSubmissionKey()) });
+      dispatch({ type: "ENSURE_DRAFT_SESSION", key: `draft_${Date.now()}_${++draftCounterRef.current}` });
     };
     window.addEventListener(RECOVERY_PRINCIPAL_CHANGED, onPrincipalChanged);
     onPrincipalChanged();
@@ -2907,12 +2901,23 @@ export function ChatStateAdapterProvider({
   // reducer decides on live state; this only supplies the key it may need.
   useEffect(() => {
     if (typeof window === "undefined") return;
-    dispatch({
-      type: "ENSURE_DRAFT_SESSION",
-      key: makeDraftKey(),
-      failedRecords: readFailedSubmissions(draftFailedSubmissionKey()),
-    });
+    dispatch({ type: "ENSURE_DRAFT_SESSION", key: makeDraftKey() });
   }, []); // eslint-disable-line react-hooks/exhaustive-deps
+
+  // A course URL can select a draft before authentication resolves. Always
+  // read the selected scope once both are known, including on route changes
+  // under a persistent provider. Never fill an empty course from general chat.
+  const selectedDraft = state.selectedKey ? state.sessions[state.selectedKey] : undefined;
+  const draftStorageKey = selectedDraft && !selectedDraft.sessionId
+    ? failedSubmissionStorageKey(selectedDraft)
+    : null;
+  useEffect(() => {
+    if (!state.selectedKey || !draftStorageKey || !recoveryOwner || recoveryOwner !== recoveryPrincipal()) return;
+    const failedRecords = readFailedSubmissions(draftStorageKey);
+    if (failedRecords.length) {
+      dispatch({ type: "RESTORE_DRAFT_SUBMISSIONS", key: state.selectedKey, storageKey: draftStorageKey, failedRecords });
+    }
+  }, [state.selectedKey, draftStorageKey, recoveryOwner]);
 
   // Idle recovery: if a streaming session receives no events for the
   // configured window (default 180s, set in Settings > Network), re-subscribe
@@ -3890,13 +3895,6 @@ export function ChatStateAdapterProvider({
     (configuration?: SessionConfiguration) => {
       const key = makeDraftKey();
       dispatch({ type: "NEW_SESSION", key, configuration });
-      // The provider stays mounted while /chat pages come and go. Restore
-      // unsent first turns every time a page creates a fresh draft, too.
-      dispatch({
-        type: "ENSURE_DRAFT_SESSION",
-        key,
-        failedRecords: readFailedSubmissions(draftFailedSubmissionKey(configuration)),
-      });
       return key;
     },
     [makeDraftKey],

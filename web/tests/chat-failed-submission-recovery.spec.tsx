@@ -187,6 +187,9 @@ function Harness({ parent }: { parent?: number | null } = {}) {
       <output data-testid="admission">{String(admission)}</output>
       <button onClick={() => sendMessage("Second offline")}>Send another</button>
       <button onClick={() => sendMessage("", [{ type: "image", filename: "figure.png", base64: "YWJj" }])}>Send image only</button>
+      <button onClick={() => sendMessage("Course question", [1, 2, 3, 4].map(index => ({
+        type: "image", filename: "page-7.jpg", base64: btoa(String(index)),
+      })))}>Send course images</button>
       <button onClick={() => void resendLastMessage()}>Resend</button>
       <button onClick={() => {
         const draft = state.messages.find((message) => message.failedSubmission);
@@ -260,6 +263,14 @@ function Harness({ parent }: { parent?: number | null } = {}) {
       </div>
     </>
   );
+}
+
+function BootstrapCourseDraft({ courseId }: { courseId: string }) {
+  const { newSession } = useChatStateAdapter();
+  useEffect(() => {
+    newSession({ workspaceId: "", courseId });
+  }, [courseId, newSession]);
+  return null;
 }
 
 function BootstrapDraft() {
@@ -1188,6 +1199,52 @@ it("Stop before admission cannot erase another tab's newer same-ID retry", async
   } finally {
     vi.useRealTimers();
   }
+});
+
+it("restores only the selected course after delayed identity resolution and clears its confirmed request", async () => {
+  const courseView = (courseId: string) => (
+    <StrictMode>
+      <ChatStateAdapterProvider>
+        <BootstrapCourseDraft courseId={courseId} />
+        <Harness />
+      </ChatStateAdapterProvider>
+    </StrictMode>
+  );
+  const general = storeFailedSubmission("draft:general", {
+    content: "General question", requestSnapshot: { content: "General question" },
+  });
+  const other = storeFailedSubmission("draft:general:course:B", {
+    content: "Other course", requestSnapshot: { content: "Other course" },
+  });
+  fixture.connected = true;
+  const first = render(courseView("A"));
+  expect(readMessages()).toEqual([]);
+  fireEvent.click(screen.getByText("Send course images"));
+  const original = JSON.parse(JSON.stringify(fixture.sent[0]));
+  expect(original.course_id).toBe("A");
+  expect(original.attachments).toHaveLength(4);
+  expect(readFailedSubmission("draft:general:course:A")?.unconfirmed).toBe(true);
+  first.unmount();
+
+  updateRecoveryPrincipal(null);
+  const restored = render(courseView("A"));
+  expect(readMessages()).toEqual([]);
+  await act(async () => updateRecoveryPrincipal({ enabled: false, authenticated: true }));
+  expect(readMessages()).toEqual([{ role: "user", content: "Course question", failed: true }]);
+  expect(screen.getByTestId("uncertain")).toHaveTextContent("true");
+  await act(async () => fireEvent.click(screen.getByText("Retry first unsent")));
+  expect(JSON.parse(JSON.stringify(fixture.sent[1]))).toStrictEqual(original);
+  await act(async () => {
+    fixture.emit?.({ type: "session", turn_id: "turn-a", session_id: "session-a", seq: 1 });
+    fixture.emit?.({ type: "done", turn_id: "turn-a", session_id: "session-a", seq: 2,
+      metadata: { status: "completed", user_message_id: 1, assistant_message_id: 2 } });
+  });
+  expect(readFailedSubmissions("draft:general:course:A")).toEqual([]);
+  expect(readFailedSubmissions("session-a")).toEqual([]);
+  expect(readFailedSubmission("draft:general")?.submissionId).toBe(general);
+  expect(readFailedSubmission("draft:general:course:B")?.submissionId).toBe(other);
+  restored.rerender(courseView("B"));
+  expect(readMessages()).toEqual([{ role: "user", content: "Other course", failed: true }]);
 });
 
 it("hydrates an already selected empty draft after the chat page's child effect", () => {
