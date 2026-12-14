@@ -152,6 +152,38 @@ def test_short_mooc_watermark_and_angleless_fragments_never_enter_text_or_citati
         assert reading["quote"].splitlines()[0] not in {"中", "国"}
 
 
+@pytest.mark.parametrize("count", [2, 3, 4])
+@pytest.mark.parametrize("marked", [False, True])
+def test_short_tables_keep_black_cells_and_numbered_groups(count, marked):
+    with fitz.open() as doc:
+        for number in range(1, count + 1):
+            page = doc.new_page(width=600, height=800)
+            if marked:
+                _diagonal(page, (200, 490), "中国大学MOOC")
+                page.insert_text(
+                    (220, 460), "大学", fontname="china-s", fontsize=16, color=(0.85,) * 3
+                )
+            page.insert_text((50, 40), f"实验组{number}", fontname="china-s", fontsize=12)
+            for x, cell in enumerate(["国家", "中国", "大学", "中", "成绩"]):
+                page.insert_text((50 + 95 * x, 155), cell, fontname="china-s", fontsize=12)
+            page.insert_text((50, 225), "这是一段用于核对表头的普通课程正文。", fontname="china-s")
+            page.insert_text((50, 760), f"Page {number}", fontsize=10)
+            page.insert_text((250, 760), f"{number}/{count}", fontsize=10)
+            page.insert_text((450, 760), f"第{number}页", fontname="china-s", fontsize=10)
+        result = extract_original(doc.tobytes(), filename="table.pdf")
+    assert len(result.pages) == count
+    for page in result.pages:
+        assert page.text.splitlines() == [
+            f"实验组{page.number}",
+            "国家",
+            "中国",
+            "大学",
+            "中",
+            "成绩",
+            "这是一段用于核对表头的普通课程正文。",
+        ]
+
+
 def test_page_limit_applies_after_removing_watermarks_drawn_before_body():
     rows = [
         f"Sample {number:02d}: The sampling interval is the time between consecutive observations."

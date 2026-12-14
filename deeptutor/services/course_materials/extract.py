@@ -320,6 +320,7 @@ class _PdfLine:
     size: float
     angle: float | None = None
     light: bool = False
+    near_edge: bool = False
     band: int | None = None
     margin: tuple[str, str] | None = None
 
@@ -339,9 +340,14 @@ def _pdf_lines(data: dict) -> list[_PdfLine]:
                 continue
             line = _PdfLine(text, index, max(span["size"] for span in spans))
             dx, dy = row["dir"]
+            line.light = all(
+                ((span["color"] >> shift) & 255) >= 190 for span in spans for shift in (16, 8, 0)
+            )
             if abs(dy) <= 0.05:
                 if height > 0:
-                    _, top, _, bottom = row["bbox"]
+                    left, top, right, bottom = row["bbox"]
+                    width = data["width"]
+                    line.near_edge = width > 0 and min(left, width - right) <= width * 0.04
                     if 2 <= len(text) <= 48:
                         line.band = int(3 * (top + bottom) / (2 * height))
                     header = 0 <= top and bottom <= height * 0.1
@@ -352,11 +358,6 @@ def _pdf_lines(data: dict) -> list[_PdfLine]:
                             line.margin = ("top" if header else "bottom", template)
             elif abs(dx) > 0.05 and len(text) <= 48:
                 line.angle = round(math.degrees(math.atan2(dy, dx)), 2)
-                line.light = all(
-                    ((span["color"] >> shift) & 255) >= 190
-                    for span in spans
-                    for shift in (16, 8, 0)
-                )
             lines.append(line)
             remaining -= len(text) + 1
             if remaining <= 0:
@@ -431,18 +432,20 @@ def _clean_pdf_lines(pages: list[list[_PdfLine]], page_count: int) -> None:
     clips = _watermark_fragments(angles, confirmed)
 
     def short_document_template(key: tuple[str, str], count: int) -> bool:
-        # A document below five pages never reaches the document-frequency
-        # evidence the long-file rule needs, so repetition has to be stronger:
-        # on *every* page, and either varying only in its digits ("Page 1 of
-        # 3" vs "Page 2 of 3") or repeating the identical line several times
-        # inside the same margin band. Several raw forms prove a running page
-        # number; a byte-identical line appearing once per page — a table
-        # header repeated on every continuation page, say — carries no such
-        # evidence and stays.
-        return (
-            2 <= page_count < 5
-            and count == page_count
-            and (len(margin_texts[key]) > 1 or margin_repeat_pages[key] == page_count)
+        if not 2 <= page_count < 5 or count != page_count:
+            return False
+        if margin_repeat_pages[key] == page_count and len(margin_texts[key]) == 1:
+            return next(iter(margin_texts[key])) in confirmed
+        # Numbered content such as 实验组1 is not pagination. Require an
+        # explicit page label or a separated running lecture header.
+        template = key[1]
+        return len(margin_texts[key]) > 1 and bool(
+            re.search(
+                r"(?:第\s*#\s*页(?:\s*[/·]\s*共\s*#\s*页)?|"
+                r"\bpage\s*#(?:\s*of\s*#)?|^#\s*/\s*#|[·|]\s*第\s*#\s*讲)$",
+                template,
+                re.IGNORECASE,
+            )
         )
 
     templates = {
@@ -465,6 +468,14 @@ def _clean_pdf_lines(pages: list[list[_PdfLine]], page_count: int) -> None:
         if margin_repeat_pages[key] == page_count
         for text in margin_texts[key]
     }
+    # Some older PDFs render clipped glyphs in black. Require both an
+    # edge position and the size of a repeated horizontal margin mark.
+    edge_styles = {
+        (line.text, line.size)
+        for lines in pages
+        for line in lines
+        if line.margin in templates and line.text in repeated_margin_texts
+    }
     noise_marks = set(confirmed) | repeated_margin_texts
     horizontal_clips = {
         text
@@ -479,7 +490,15 @@ def _clean_pdf_lines(pages: list[list[_PdfLine]], page_count: int) -> None:
 
     def is_noise(line: _PdfLine) -> bool:
         if line.angle is None:
-            return line.margin in templates or line.text in horizontal_clips
+            if line.margin in templates:
+                return True
+            if line.text not in horizontal_clips:
+                return False
+            return line.light or (
+                line.near_edge
+                and len(line.text) == 1
+                and any(line.size == size and line.text in mark for mark, size in edge_styles)
+            )
         return (
             line.text in confirmed
             or (line.light and line.size >= oversized)

@@ -162,6 +162,49 @@ def test_chapter_budget_covers_every_readable_page_before_dense_ones() -> None:
     assert 3 in covered, "a dense first page must not starve page 3 of the chapter budget"
 
 
+def test_dense_chapter_stops_building_candidates_at_the_budget(monkeypatch):
+    import random
+
+    from deeptutor.services.course_materials import analyze
+
+    randomizer = random.Random(813)
+    pages = []
+    for number in range(1, 41):
+        text = "".join(
+            "".join(chr(randomizer.randrange(0x4E00, 0x9FA5)) for _ in range(15)) + "。\n"
+            for _ in range(250)
+        )
+        pages.append(
+            PageRecord(
+                number=number,
+                status="available",
+                reason="text_layer",
+                characters=len(text),
+                text=text,
+            )
+        )
+    chapter = Chapter(
+        id="ch-1",
+        title="信号处理",
+        start_page=1,
+        end_page=40,
+        pages=list(range(1, 41)),
+        source="pages",
+    )
+    built = []
+    original = analyze._point_from_span
+
+    def counted(*args, **kwargs):
+        point = original(*args, **kwargs)
+        built.append(point.page)
+        return point
+
+    monkeypatch.setattr(analyze, "_point_from_span", counted)
+    points = derive_knowledge_points("synthetic", [chapter], pages)
+    assert [point.page for point in points] == list(range(1, MAX_POINTS_PER_CHAPTER + 1))
+    assert built == [point.page for point in points]
+
+
 def test_page_text_is_served_from_the_stored_page(service) -> None:
     material = _import(service, _pdf([PAGE_ONE, PAGE_TWO]))
 
