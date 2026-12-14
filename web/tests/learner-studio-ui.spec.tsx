@@ -137,8 +137,10 @@ describe('student workspace', () => {
     const canvas = <IdeaCanvas cam={cam} persistedCamera={persistedCamera} items={[]} renderCard={() => null} onMove={() => {}} onOpen={() => {}} />
     try {
       const first = render(canvas)
-      if (zoomed) cam.current!.zoomAt(1.3, 40, 60)
+      const initialScale = cam.current!.snapshot().s
+      if (zoomed) act(() => cam.current!.zoomAt(1.3, 40, 60))
       const expected = cam.current!.snapshot()
+      expect(expected.s).toBe(zoomed ? initialScale * 1.3 : initialScale)
       size = { width: 390, height: 775 }
       first.unmount()
       expect(persistedCamera.current).toEqual(expected)
