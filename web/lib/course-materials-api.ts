@@ -1,6 +1,8 @@
 import { extractBase64FromDataUrl, readFileAsDataUrl } from "@/lib/file-attachments";
 import { apiFetch, apiUrl } from "@/lib/api";
 import type { StudyCourse } from "@/lib/courses-api";
+import { randomUuid } from "@/lib/random-uuid";
+import type { CoursePageAttachment } from "@/lib/workspace-drafts";
 import { scopedUrl } from "@/lib/workspace-scope";
 import { ApiError, type AppErrorDetailValue } from "@/shared/api/errors";
 
@@ -602,7 +604,7 @@ export async function materialPageAttachment(
   materialId: string,
   page: number,
   version: string,
-) {
+): Promise<CoursePageAttachment> {
   const url = `${base(courseId)}/${encodeURIComponent(materialId)}/pages/${page}/image`;
   const response = await apiFetch(apiUrl(`${url}?${new URLSearchParams({ version })}`), { cache: "no-store" });
   if (!response.ok) return expectJson<never>(response);
@@ -610,7 +612,12 @@ export async function materialPageAttachment(
   const blob = await response.blob();
   if (blob.type !== "image/jpeg" || !blob.size) throw new Error("Invalid page image");
   const file = new File([blob], filename, { type: blob.type });
-  return { filename, base64: extractBase64FromDataUrl(await readFileAsDataUrl(file)), mimeType: file.type };
+  return {
+    filename,
+    base64: extractBase64FromDataUrl(await readFileAsDataUrl(file)),
+    mimeType: file.type,
+    source: { kind: "course_page_snapshot", courseId, materialId, version, page, snapshotId: randomUuid() },
+  };
 }
 
 export async function retryCourseMaterial(

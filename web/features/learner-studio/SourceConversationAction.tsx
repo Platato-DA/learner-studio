@@ -6,7 +6,7 @@ import { ApiError } from '@/shared/api/errors'
 import { notify } from '@/lib/notifications'
 import { recoveryPrincipalEpoch } from '@/lib/recovery-principal'
 import { courseScope, recentStudySessions, studioConversationHref, studioDraftSlot, studySessionScope } from '@/lib/studio-conversation'
-import { saveWorkspaceDraft, type WorkspaceDraft } from '@/lib/workspace-drafts'
+import { saveWorkspaceDraft, type CoursePageAttachment } from '@/lib/workspace-drafts'
 import { activeWorkspaceId } from '@/lib/workspace-scope'
 import { secondaryClass } from './shared'
 import { useSpaceCopy } from './space-copy'
@@ -14,7 +14,7 @@ import { useSpaceCopy } from './space-copy'
 export function SourceConversationAction({ courseId, workspace, prompt, label, returnTo, mode, card, pageImage }: {
   courseId: string; workspace: string; prompt: string; label: string;
   returnTo?: string; mode?: string; card?: string;
-  pageImage?: () => Promise<WorkspaceDraft['attachments'][number]>
+  pageImage?: () => Promise<CoursePageAttachment>
 }) {
   const router = useRouter()
   const { copy } = useSpaceCopy()
@@ -36,8 +36,10 @@ export function SourceConversationAction({ courseId, workspace, prompt, label, r
       const recent = mode ? null : (await recentStudySessions(workspace, true).catch(() => []))
         .find(row => studySessionScope(row) === scope)
       assertCurrent()
-      const attachments = pageImage ? [await pageImage()] : []
+      const image = pageImage ? await pageImage() : undefined
       assertCurrent()
+      if (image && image.source.courseId !== courseId) throw new Error('The page belongs to another course.')
+      const attachments = image ? [image] : []
       await saveWorkspaceDraft({ text: prompt, attachments }, workspace, studioDraftSlot(scope, card), { append: !card, seed: Boolean(card), assertCurrent })
       assertCurrent()
       const href = studioConversationHref({ workspace, scope, sessionId: recent?.session_id, card, returnTo })

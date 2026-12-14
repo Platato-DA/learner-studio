@@ -3,7 +3,7 @@ import fc from 'fast-check'
 import { afterEach, expect, it, vi } from 'vitest'
 import { SourceConversationAction } from '@/features/learner-studio/SourceConversationAction'
 import { courseScope, studioDraftSlot } from '@/lib/studio-conversation'
-import { readWorkspaceDraft, saveWorkspaceDraft, type WorkspaceDraft } from '@/lib/workspace-drafts'
+import { readWorkspaceDraft, saveWorkspaceDraft, type CoursePageAttachment, type WorkspaceDraft } from '@/lib/workspace-drafts'
 
 const account = vi.hoisted(() => ({ id: 'learner' }))
 vi.mock('@/lib/auth', () => ({
@@ -17,7 +17,7 @@ afterEach(() => vi.unstubAllGlobals())
 // jsdom has no IndexedDB. Run each transaction's requests in order, including
 // writes queued by a read's success handler, before the next transaction.
 // Returns the raw records so a test can assert what actually persisted.
-function installDraftStore() {
+function installDraftStore(control: { abortNext?: boolean } = {}) {
   const records = new Map<string, WorkspaceDraft>()
   function transaction() {
     const pending: (() => void)[] = []
@@ -33,9 +33,20 @@ function installDraftStore() {
       put(draft: WorkspaceDraft, key: string) { pending.push(() => records.set(key, structuredClone(draft))) },
       delete(key: string) { pending.push(() => records.delete(key)) },
     }
-    const tx = { objectStore: () => store, oncomplete() {} }
+    const tx = {
+      objectStore: () => store, error: new DOMException('Aborted', 'AbortError'),
+      oncomplete() {}, onabort() {},
+    }
     queueMicrotask(() => {
+      const prior = new Map(records)
       for (const request of pending) request()
+      if (control.abortNext) {
+        control.abortNext = false
+        records.clear()
+        for (const [key, value] of prior) records.set(key, value)
+        tx.onabort()
+        return
+      }
       tx.oncomplete()
     })
     return tx
@@ -114,42 +125,88 @@ it('keeps each page prompt once through concurrent clicks, edits and revisits, p
   })
 })
 
-it('keeps one page snapshot per filename, replacing the stale one instead of accumulating base64-less duplicates', async () => {
-  installDraftStore()
-  history.replaceState(null, '', '/courses/course?dt_workspace=study')
-  const slot = studioDraftSlot(courseScope('course'))
-  const image = { filename: 'page-2.jpg', mimeType: 'image/jpeg', base64: '/9j/2Q==' }
-  const prior = { ...image, base64: 'YWJj' }
-  await saveWorkspaceDraft({ text: '原问题', attachments: [prior] }, 'study', slot)
-  const view = render(<SourceConversationAction workspace="study" courseId="course" label="带画面提问"
-    prompt="讲解正弦曲线" pageImage={async () => image} />)
-  for (let index = 0; index < 2; index++) {
-    await act(async () => { fireEvent.click(view.getByRole('button', { name: '带画面提问' })) })
-  }
-  // The same filename cannot accumulate copies: the newest click wins, and
-  // the in-session read still carries its image for the current turn.
-  expect(await readWorkspaceDraft('study', slot)).toEqual({
-    text: '原问题\n\n讲解正弦曲线', attachments: [image],
-  })
+const pageImage = (snapshotId: string, base64 = '/9j/2Q==', materialId = 'book', version = 'v1'): CoursePageAttachment => ({
+  filename: 'page-2.jpg', mimeType: 'image/jpeg', base64,
+  source: { kind: 'course_page_snapshot', courseId: 'course', materialId, version, page: 2, snapshotId },
 })
 
-it('persists the draft text but never the page image base64, while ordinary user images persist in full', async () => {
+it('preserves different contents and origins with the same filename while repeating one page handoff only once', async () => {
   const records = installDraftStore()
   history.replaceState(null, '', '/courses/course?dt_workspace=study')
   const slot = studioDraftSlot(courseScope('course'))
-  const image = { filename: 'page-2.jpg', mimeType: 'image/jpeg', base64: '/9j/2Q==' }
-  const own = { filename: 'whiteboard.jpg', mimeType: 'image/jpeg', base64: 'c2hvdA==' }
-  await saveWorkspaceDraft({ text: '看图提问', attachments: [image, own] }, 'study', slot)
+  const upload = { filename: 'page-2.jpg', mimeType: 'image/jpeg', base64: 'YWJj' }
+  const other = pageImage('other', 'T1RIRVI=', 'other-book')
+  const old = pageImage('prior-version', 'dmVyc2lvbg==', 'book', 'v0')
+  await saveWorkspaceDraft({ text: '原问题', attachments: [upload, other, old] }, 'study', slot)
+  let count = 0
+  const view = render(<SourceConversationAction workspace="study" courseId="course" label="带画面提问"
+    prompt="讲解正弦曲线" pageImage={async () => pageImage('click-' + ++count)} />)
+  for (let index = 0; index < 2; index++) {
+    await act(async () => { fireEvent.click(view.getByRole('button', { name: '带画面提问' })) })
+  }
+  expect(await readWorkspaceDraft('study', slot)).toEqual({
+    text: '原问题\n\n讲解正弦曲线', attachments: [upload, other, old, pageImage('click-2')],
+  })
+  expect([...records.values()][0].attachments.map(file => file.base64)).toEqual(['YWJj', undefined, undefined, undefined])
+})
 
-  const stored = [...records.values()].find(record => record.text === '看图提问')
-  expect(stored).toBeDefined()
-  // The write boundary strips only the material page snapshot.
-  expect(stored?.attachments).toEqual([
-    { filename: 'page-2.jpg', mimeType: 'image/jpeg' },
-    own,
-  ])
-  // In the same session the image still restores for the current turn…
-  expect(await readWorkspaceDraft('study', slot)).toEqual({ text: '看图提问', attachments: [image, own] })
-  // …but the persisted record is all a refresh has, and it carries no base64.
-  expect(stored?.attachments[0].base64).toBeUndefined()
+it('persists the draft text and same-named ordinary uploads but never a page JPEG, even after a second save', async () => {
+  const records = installDraftStore()
+  const slot = studioDraftSlot(courseScope('course'))
+  const image = pageImage('reference')
+  const own = { filename: 'page-7.jpg', mimeType: 'image/jpeg', base64: 'c2hvdA==' }
+  const also = { ...own, filename: 'whiteboard.jpg' }
+  const draft = { text: '看图提问', attachments: [image, own, also] }
+  await saveWorkspaceDraft(draft, 'study', slot)
+  const read = await readWorkspaceDraft('study', slot)
+  expect(read).toEqual(draft)
+  await saveWorkspaceDraft({ ...read!, text: '继续提问' }, 'study', slot)
+  const stored = [...records.values()][0]
+  expect(stored).toEqual({
+    text: '继续提问',
+    attachments: [{ filename: image.filename, mimeType: image.mimeType, source: image.source }, own, also],
+  })
+  expect(stored.attachments[0]).not.toHaveProperty('base64')
+  expect((await readWorkspaceDraft('study', slot))?.attachments).toEqual(draft.attachments)
+  vi.resetModules()
+  const fresh = await import('@/lib/workspace-drafts')
+  expect(await fresh.readWorkspaceDraft('study', slot)).toEqual(stored)
+})
+
+it('does not publish an aborted replacement or deletion to the session cache', async () => {
+  const control = { abortNext: false }
+  installDraftStore(control)
+  const original = { text: 'original', attachments: [pageImage('original', 'QQ==')] }
+  await saveWorkspaceDraft(original, 'study', '/chat')
+  for (const next of [
+    { text: 'other', attachments: [pageImage('other', 'Qg==')] },
+    { text: 'changed', attachments: [pageImage('original', 'Qg==')] },
+    { text: '', attachments: [] },
+  ]) {
+    control.abortNext = true
+    await expect(saveWorkspaceDraft(next, 'study', '/chat')).rejects.toMatchObject({ name: 'AbortError' })
+    expect(await readWorkspaceDraft('study', '/chat')).toEqual(original)
+  }
+  control.abortNext = true
+  await expect(saveWorkspaceDraft({ text: 'append', attachments: [pageImage('next')] },
+    'study', '/chat', { append: true })).rejects.toMatchObject({ name: 'AbortError' })
+  expect(await readWorkspaceDraft('study', '/chat')).toEqual(original)
+})
+
+it('does not hydrate another tab’s new snapshot from a same-name image in the old tab', async () => {
+  const records = installDraftStore()
+  const first = { text: 'doc A', attachments: [pageImage('tab-a', 'QQ==')] }
+  await saveWorkspaceDraft(first, 'study', '/chat')
+  vi.resetModules()
+  const secondTab = await import('@/lib/workspace-drafts')
+  for (const book of ['book', 'other-book']) {
+    const id = book === 'book' ? 'tab-b' : 'tab-a'
+    const second = { text: 'doc B', attachments: [pageImage(id, 'Qg==', book)] }
+    await secondTab.saveWorkspaceDraft(second, 'study', '/chat')
+    const stale = await readWorkspaceDraft('study', '/chat')
+    expect(stale).toEqual([...records.values()][0])
+    expect(stale?.text).toBe('doc B')
+    expect(stale?.attachments[0]).not.toHaveProperty('base64')
+    expect(await secondTab.readWorkspaceDraft('study', '/chat')).toEqual(second)
+  }
 })

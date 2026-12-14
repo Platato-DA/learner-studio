@@ -4,14 +4,25 @@ import {
   extractBase64FromDataUrl,
   readFileAsDataUrl,
 } from "@/lib/file-attachments";
+import type { CoursePageSnapshot, WorkspaceDraftAttachment } from "@/lib/workspace-drafts";
 
-export interface PendingAttachment {
+export interface PendingAttachment extends WorkspaceDraftAttachment {
   type: string;
-  filename: string;
-  base64?: string;
   previewUrl?: string;
   size?: number;
-  mimeType?: string;
+}
+
+// Only File objects created from a saved page inherit a source. A picker
+// upload with the same filename, bytes and MIME type is still a user file.
+const pageSources = new WeakMap<File, CoursePageSnapshot>();
+
+export function draftAttachmentFile(item: WorkspaceDraftAttachment): File {
+  const bytes = Uint8Array.from(atob(item.base64 ?? ""), char => char.charCodeAt(0));
+  const file = new File([bytes], item.filename, {
+    type: item.mimeType || "application/octet-stream",
+  });
+  if (item.source?.kind === "course_page_snapshot") pageSources.set(file, item.source);
+  return file;
 }
 
 export type AttachmentRejectionReason =
@@ -56,6 +67,7 @@ export function selectAttachmentFiles(
 export async function fileToPendingAttachment(
   file: File,
 ): Promise<PendingAttachment> {
+  const source = pageSources.get(file);
   const raw = await readFileAsDataUrl(file);
   const svg = isSvgFilename(file.name) || file.type === "image/svg+xml";
   const isImage = !svg && file.type.startsWith("image/");
@@ -66,5 +78,6 @@ export async function fileToPendingAttachment(
     previewUrl: isImage || svg ? raw : undefined,
     size: file.size,
     mimeType: file.type || undefined,
+    ...(source && { source }),
   };
 }

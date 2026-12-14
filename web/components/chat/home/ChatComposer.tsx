@@ -18,6 +18,7 @@ import {
   saveWorkspaceDraft,
   readWorkspaceDraft,
   type WorkspaceDraft,
+  type WorkspaceDraftAttachment,
 } from "@/lib/workspace-drafts";
 import {
   ArrowUp,
@@ -98,16 +99,8 @@ import { useVoiceRecorder } from "@/hooks/useVoiceRecorder";
 import type { CapabilityDef } from "@/features/capabilities/presentation";
 import AttachmentProcessingStatus from "./AttachmentProcessingStatus";
 import type { AttachmentProcessingItem } from "@/features/chat/selectors/attachment-processing";
+import { draftAttachmentFile, type PendingAttachment } from "@/features/chat/controllers/pending-attachments";
 import Tooltip from "@/shared/ui/Tooltip";
-
-interface PendingAttachment {
-  type: string;
-  filename: string;
-  base64?: string;
-  previewUrl?: string;
-  size?: number;
-  mimeType?: string;
-}
 
 interface KnowledgeBase {
   name: string;
@@ -492,9 +485,15 @@ export default memo(function ChatComposer({
   const restoreFocusOnReturnRef = useRef(false);
   const inputHandleRef = useRef<ComposerInputHandle>(null);
   const fileInputRef = useRef<HTMLInputElement>(null);
-  const draftAttachmentsRef = useRef(attachments);
+  const draftAttachmentsRef = useRef<WorkspaceDraftAttachment[]>(attachments);
+  const missingDraftFiles = useRef<WorkspaceDraftAttachment[]>([]);
+  const [missingDraftNames, setMissingDraftNames] = useState<string[]>([]);
+  const forgetMissingFiles = useCallback(() => {
+    missingDraftFiles.current = [];
+    setMissingDraftNames([]);
+  }, []);
   const addDraftFilesRef = useRef(onAddFiles);
-  useEffect(() => {
+  useLayoutEffect(() => {
     draftAttachmentsRef.current = attachments;
   }, [attachments]);
   useEffect(() => {
@@ -528,17 +527,17 @@ export default memo(function ChatComposer({
           const current = inputHandleRef.current?.getValue() || "";
           if (current) return; // Typing during restoration takes precedence.
           inputHandleRef.current?.setValue(draft.text, false);
-          const files = draft.attachments
-            .filter((item) => item.base64)
-            .map((item) => {
-              const bytes = Uint8Array.from(atob(item.base64!), (char) =>
-                char.charCodeAt(0),
-              );
-              return new File([bytes], item.filename, {
-                type: item.mimeType || "application/octet-stream",
-              });
-            });
-          if (files.length) addDraftFilesRef.current(files);
+          // Old stripped drafts have no source metadata. Keep every missing
+          // record visible across autosaves, without guessing from its name.
+          const missing = draft.attachments.filter(item => !item.base64);
+          missingDraftFiles.current = missing;
+          setMissingDraftNames(missing.map(item => item.filename));
+          const available = draft.attachments.filter(item => item.base64);
+          if (available.length) {
+            // A workspace switch can flush before FileReader has finished.
+            draftAttachmentsRef.current = available;
+            addDraftFilesRef.current(available.map(draftAttachmentFile));
+          }
         })
         .catch((error) => {
           if (!alive) return;
@@ -551,9 +550,12 @@ export default memo(function ChatComposer({
     }
     const collectDraft = () => ({
       text: draftSlot ? lastDraftText.current : inputHandleRef.current?.getValue() || "",
-      attachments: draftAttachmentsRef.current.map(
-        ({ filename, base64, mimeType }) => ({ filename, base64, mimeType }),
-      ),
+      attachments: [
+        ...draftAttachmentsRef.current.map(
+          ({ filename, base64, mimeType, source }) => ({ filename, base64, mimeType, ...(source && { source }) }),
+        ),
+        ...missingDraftFiles.current,
+      ],
     });
     // The stored draft never made it into the composer, so saving the composer
     // as-is could clobber it. Skip when nothing new was typed; otherwise merge
@@ -727,6 +729,7 @@ export default memo(function ChatComposer({
           draftTimer.current = null;
           void putDraft({ text: "", attachments: [] }).catch(() => {});
         }
+        forgetMissingFiles();
         input?.clear();
         requestAnimationFrame(() => {
           if (document.activeElement === focusedElement) textareaRef.current?.focus();
@@ -749,7 +752,7 @@ export default memo(function ChatComposer({
       }
     },
     [active, awaitingUserReply, capabilityConfigConfirmed, capabilityNeedsConfig,
-      isStreaming, onRequestConfigConfirm, onSend, onSendBlocked, putDraft, sendDisabled, t],
+      forgetMissingFiles, isStreaming, onRequestConfigConfirm, onSend, onSendBlocked, putDraft, sendDisabled, t],
   );
 
   const { board: taskBoard } = useTaskBoard();
@@ -1151,6 +1154,16 @@ export default memo(function ChatComposer({
             </div>
           )}
 
+          {missingDraftNames.length > 0 && (
+            <div role="alert" className="break-words px-4 pb-2 text-xs text-[var(--muted-foreground)]">
+              {t("Some draft attachments could not be restored. Reattach them before sending.")}{" "}
+              {missingDraftNames.join(", ")}
+              <button type="button" className="ml-2 min-h-9 px-1 underline" onClick={() => {
+                forgetMissingFiles();
+                void saveDraftRef.current?.().catch(() => {});
+              }}>{t("Dismiss")}</button>
+            </div>
+          )}
           {attachmentError && (
             <div role="alert" className="px-4 pb-2 text-[11px] text-red-600 dark:text-red-400">
               {attachmentError}

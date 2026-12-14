@@ -3,54 +3,52 @@ import { activeWorkspaceId } from './workspace-scope'
 import { fetchAuthStatus } from './auth'
 import { recoveryPrincipal } from './recovery-principal'
 
+export type CoursePageSnapshot = {
+  kind: 'course_page_snapshot'
+  courseId: string
+  materialId: string
+  version: string
+  page: number
+  snapshotId: string
+}
+
+export type WorkspaceDraftAttachment = {
+  filename: string
+  base64?: string
+  mimeType?: string
+  source?: CoursePageSnapshot
+}
+
+export type CoursePageAttachment = WorkspaceDraftAttachment & { source: CoursePageSnapshot; base64: string }
+
 export type WorkspaceDraft = {
   text: string
-  attachments: { filename: string; base64?: string; mimeType?: string }[]
+  attachments: WorkspaceDraftAttachment[]
 }
 
-// Material page snapshots are memory-only. Their JPEG base64 never enters
-// IndexedDB: within the session the in-memory copy still restores the image
-// for the current turn, but after a refresh only the stripped record remains,
-// so a stale page image cannot be sent against a document that may have
-// changed. Ordinary user image attachments keep persisting in full.
-const PAGE_IMAGE = /^page-\d+\.jpg$/
+// JPEG bytes live only in the tab which fetched this exact snapshot. A
+// different tab may have committed a new image under the same draft key.
 const sessionPageImages = new Map<string, Map<string, string>>()
 
-function stripPageImages(draft: WorkspaceDraft): WorkspaceDraft {
-  if (!draft.attachments.some(file => PAGE_IMAGE.test(file.filename) && file.base64)) return draft
-  return {
-    ...draft,
-    attachments: draft.attachments.map(file => (
-      PAGE_IMAGE.test(file.filename) && file.base64
-        ? { filename: file.filename, mimeType: file.mimeType }
-        : file
-    )),
-  }
+function snapshotKey(source: CoursePageSnapshot) {
+  return JSON.stringify([source.snapshotId, source.courseId, source.materialId, source.version, source.page])
 }
 
-/** Mirror the base64 a write carries into session memory, keyed by the draft's
-   page-image filenames. Entries a draft no longer carries drop out, so a
-   removed attachment cannot resurrect, and a replaced page keeps only the
-   newest image. */
-function rememberPageImages(draftKey: string, attachments: WorkspaceDraft['attachments']): void {
-  const images = new Map<string, string>()
-  for (const file of attachments) {
-    if (!PAGE_IMAGE.test(file.filename)) continue
-    const base64 = file.base64 ?? sessionPageImages.get(draftKey)?.get(file.filename)
-    if (base64) images.set(file.filename, base64)
-  }
-  if (images.size) sessionPageImages.set(draftKey, images)
-  else sessionPageImages.delete(draftKey)
+function samePage(a: CoursePageSnapshot, b: CoursePageSnapshot) {
+  return a.courseId === b.courseId && a.materialId === b.materialId && a.version === b.version && a.page === b.page
 }
 
 function restorePageImages(draftKey: string, draft: WorkspaceDraft | undefined): WorkspaceDraft | undefined {
   const images = sessionPageImages.get(draftKey)
   if (!draft || !images?.size) return draft
   for (const file of draft.attachments) {
-    if (!file.base64 && images.has(file.filename)) file.base64 = images.get(file.filename)
+    if (file.source?.kind !== 'course_page_snapshot') continue
+    const base64 = images.get(snapshotKey(file.source))
+    if (base64) file.base64 = base64
   }
   return draft
 }
+
 async function key(
   workspaceId = activeWorkspaceId(),
   pathname = window.location.pathname
@@ -93,7 +91,28 @@ export async function saveWorkspaceDraft(
     await new Promise<void>((resolve, reject) => {
       const tx = db.transaction('drafts', 'readwrite')
       const store = tx.objectStore('drafts')
-      tx.oncomplete = () => resolve()
+      // Stage the memory update alongside the IDB write. A successful put
+      // can still be rolled back, and a seed may not write anything at all.
+      let nextImages: Map<string, string> | undefined
+      const write = (value: WorkspaceDraft) => {
+        const images = new Map<string, string>()
+        const attachments = value.attachments.map(file => {
+          const source = file.source
+          if (source?.kind !== 'course_page_snapshot') return file
+          const id = snapshotKey(source)
+          const base64 = file.base64 ?? sessionPageImages.get(draftKey)?.get(id)
+          if (base64) images.set(id, base64)
+          return { filename: file.filename, mimeType: file.mimeType, source }
+        })
+        if (value.text || attachments.length) store.put({ text: value.text, attachments }, draftKey)
+        else store.delete(draftKey)
+        nextImages = images
+      }
+      tx.oncomplete = () => {
+        if (nextImages?.size) sessionPageImages.set(draftKey, nextImages)
+        else if (nextImages) sessionPageImages.delete(draftKey)
+        resolve()
+      }
       tx.onerror = () => reject(tx.error)
       tx.onabort = () => reject(tx.error)
       if (options.append || options.seed) {
@@ -108,39 +127,27 @@ export async function saveWorkspaceDraft(
             const priorText = prior?.text ?? ''
             const hasPrompt = options.append && priorText.replace(/\r\n?/g, '\n')
               .includes(draft.text.replace(/\r\n?/g, '\n'))
-            // A repeat hand-off of the same page is idempotent. Page snapshots
-            // persist without their base64, so content comparison cannot tell
-            // them apart: the newest click replaces the same-named snapshot
-            // rather than accumulating base64-less duplicates.
-            const incomingPages = new Set(draft.attachments
-              .filter(file => PAGE_IMAGE.test(file.filename))
-              .map(file => file.filename))
-            const kept = (prior?.attachments ?? []).filter(existing => !(
-              PAGE_IMAGE.test(existing.filename) && incomingPages.has(existing.filename)
-            ))
-            const additions = draft.attachments.filter(file => (
-              PAGE_IMAGE.test(file.filename) || !file.base64 || !prior?.attachments.some(
-                existing => existing.filename === file.filename && existing.base64 === file.base64,
-              )
-            ))
+            // A repeated page hand-off replaces only that page/version.
+            // User uploads are content-deduplicated independently of snapshots.
+            const incoming = draft.attachments.flatMap(file =>
+              file.source?.kind === 'course_page_snapshot' ? [file.source] : [])
+            const kept = (prior?.attachments ?? []).filter(({ source }) =>
+              source?.kind !== 'course_page_snapshot' || !incoming.some(page => samePage(source, page)))
+            const additions = draft.attachments.filter(file =>
+              file.source || !file.base64 || !kept.some(existing =>
+                !existing.source && existing.filename === file.filename && existing.base64 === file.base64))
             if (prior && hasPrompt && !additions.length) return
-            const merged = {
+            write({
               text: hasPrompt ? priorText : [priorText, draft.text].filter(Boolean).join('\n\n'),
               attachments: [...kept, ...additions],
-            }
-            rememberPageImages(draftKey, merged.attachments)
-            store.put(stripPageImages(merged), draftKey)
+            })
           } catch (error) {
             reject(error)
             tx.abort()
           }
         }
-      } else if (draft.text || draft.attachments.length) {
-        rememberPageImages(draftKey, draft.attachments)
-        store.put(stripPageImages(draft), draftKey)
       } else {
-        sessionPageImages.delete(draftKey)
-        store.delete(draftKey)
+        write(draft)
       }
     })
   } finally {
@@ -201,9 +208,6 @@ export async function clearWorkspaceDrafts(workspaceId?: string): Promise<void> 
   if (principal === null) return
   const owner = `${principal.startsWith('user:') ? principal.slice(5) : 'local-admin'}:`
   const prefix = workspaceId === undefined ? owner : `${owner}${workspaceId}:`
-  for (const draftKey of sessionPageImages.keys()) {
-    if (draftKey.startsWith(prefix)) sessionPageImages.delete(draftKey)
-  }
   const db = await database()
   try {
     await new Promise<void>((resolve, reject) => {
@@ -216,7 +220,12 @@ export async function clearWorkspaceDrafts(workspaceId?: string): Promise<void> 
         if (String(cursor.key).startsWith(prefix)) store.delete(cursor.key)
         cursor.continue()
       }
-      tx.oncomplete = () => resolve()
+      tx.oncomplete = () => {
+        for (const draftKey of sessionPageImages.keys()) {
+          if (draftKey.startsWith(prefix)) sessionPageImages.delete(draftKey)
+        }
+        resolve()
+      }
       tx.onerror = () => reject(tx.error)
       tx.onabort = () => reject(tx.error)
     })

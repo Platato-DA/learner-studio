@@ -4494,6 +4494,7 @@
   "Some block types need an optional package that is not installed. Leave those types out of the book, or install the extra.": "有些内容块类型需要额外的可选依赖，当前没有安装。可以在生成前排除这些类型，或者安装对应的扩展。",
   "Some blocks failed": "部分内容块生成失败",
   "Some changes could not be completed. Please refresh and try again.": "部分操作未能完成，请刷新后重试。",
+  "Some draft attachments could not be restored. Reattach them before sending.": "部分草稿附件未能恢复，请在发送前重新附上。",
   "Some dragged files are not supported": "拖拽的文件里有不受支持的类型",
   "Some embedding models (e.g. Qwen text-embedding-v4) reject the `dimensions` request param. Turn this off if your provider returns HTTP 400.": "部分 embedding 模型（如 Qwen text-embedding-v4）不支持 `dimensions` 请求参数。若你的服务返回 HTTP 400，请关闭此开关。",
   "Some imported text is only in this page because browser storage is unavailable. Copy it before leaving.": "浏览器存储不可用，部分导入内容仅保留在本页，离开前请复制。",
