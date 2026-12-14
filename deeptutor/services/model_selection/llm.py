@@ -5,6 +5,7 @@ from __future__ import annotations
 
 from copy import deepcopy
 from dataclasses import dataclass
+from ipaddress import ip_address
 from typing import Any
 
 from deeptutor.services.provider_registry import find_by_name
@@ -120,23 +121,29 @@ def vision_capability(binding: str, model: str, declared: Any = None) -> bool:
 
 
 def _is_local_endpoint(binding: str, base_url: str) -> bool:
-    """Whether one option's endpoint is this machine, judged by its address.
-
-    The host decides, not the provider's brand: an Ollama binding pointed at a
-    LAN box still sends the image across the network, and a custom endpoint on
-    127.0.0.1 stays on-device however exotic its name is. Only when no address
-    resolves at all does the registry's own local flag answer.
-    """
-    from urllib.parse import urlparse
+    """Only a literal loopback address or localhost is a local endpoint."""
+    from urllib.parse import urlsplit
 
     url = str(base_url or "").strip()
-    spec = find_by_name(binding)
-    if not url and spec is not None:
+    if not url:
+        spec = find_by_name(binding)
         url = str(getattr(spec, "default_api_base", "") or "")
-    host = urlparse(url).hostname if url else None
-    if host:
-        return host == "localhost" or host == "::1" or host.startswith("127.")
-    return bool(spec is not None and spec.is_local)
+    try:
+        endpoint = urlsplit(url)
+        if endpoint.scheme not in {"http", "https"} or not endpoint.hostname:
+            return False
+        host = endpoint.hostname
+        return host == "localhost" or ip_address(host).is_loopback
+    except ValueError:
+        return False
+
+
+def endpoint_flags(profile: dict[str, Any], provider: str) -> dict[str, bool]:
+    """Public connection facts for both the catalog and grant views."""
+    return {
+        "credential_configured": _credential_ready(profile, provider),
+        "is_local": _is_local_endpoint(provider, str(profile.get("base_url") or "")),
+    }
 
 
 def list_llm_options(catalog: dict[str, Any]) -> dict[str, Any]:
@@ -182,7 +189,7 @@ def list_llm_options(catalog: dict[str, Any]) -> dict[str, Any]:
                 "provider_label": model_spec.label
                 if model_spec
                 else model_provider or provider_label,
-                "credential_configured": _credential_ready(effective, model_provider),
+                **endpoint_flags(effective, model_provider),
                 "is_active_default": (
                     profile_id == active_profile_id and model_id == active_model_id
                 ),
@@ -209,9 +216,6 @@ def list_llm_options(catalog: dict[str, Any]) -> dict[str, Any]:
             # machine.
             option["supports_vision"] = vision_capability(
                 model_provider, model_value, declared.get("vision")
-            )
-            option["is_local"] = _is_local_endpoint(
-                model_provider, str(effective.get("base_url") or "")
             )
             options.append(option)
 

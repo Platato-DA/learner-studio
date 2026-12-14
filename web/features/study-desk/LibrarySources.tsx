@@ -57,7 +57,7 @@ export function LibrarySources({ view, workspace, choices, applyChoices, refresh
   const [busy, setBusy] = useState('')
   const uploading = useRef(false)
   const [progress, setProgress] = useState({ imported: 0, total: 0 })
-  const [visionTarget, setVisionTarget] = useState<LibrarySource | null>(null)
+  const [visionTarget, setVisionTarget] = useState<{ source: LibrarySource; changed?: boolean } | null>(null)
   const [error, setError] = useState('')
   const [add, setAdd] = useState<'original' | 'link' | null>(null)
   const [url, setUrl] = useState('')
@@ -125,14 +125,20 @@ export function LibrarySources({ view, workspace, choices, applyChoices, refresh
     }
   }
 
-  function retryRead(source: LibrarySource, useVision = false) {
+  function retryRead(source: LibrarySource, recipient?: string) {
     if (!source.ref.material_id) return
-    if (needsVision(source.detail?.reason || source.qa_reason) && !useVision) { setVisionTarget(source); return }
-    const path = libraryMaterialPath(library.id, source.ref.material_id, source.key, useVision ? source.ref.version : undefined, '/retry')
-    void update(source.key, () => studyRequest(useVision ? path + '&use_vision=true' : path, workspace, {}), error =>
-      error instanceof StudyRequestError && error.status === 409
+    if (needsVision(source.detail?.reason || source.qa_reason) && !recipient) { setVisionTarget({ source }); return }
+    const path = libraryMaterialPath(library.id, source.ref.material_id, source.key, recipient ? source.ref.version : undefined, '/retry')
+    const requestPath = recipient ? path + '&use_vision=true&vision_recipient=' + encodeURIComponent(recipient) : path
+    void update(source.key, () => studyRequest(requestPath, workspace, {}), error => {
+      if (error instanceof StudyRequestError && error.code === 'vision_recipient_changed') {
+        setVisionTarget({ source, changed: true })
+        return ''
+      }
+      return error instanceof StudyRequestError && error.status === 409
         ? copy('照片已更换。请查看当前原件，再确认读取。', 'The photo changed. Check the current original and confirm again.')
-        : copy('未能开始读取，请再试一次。', 'Reading could not start. Try again.'))
+        : copy('未能开始读取，请再试一次。', 'Reading could not start. Try again.')
+    })
   }
 
   const reasonCopy = (reason: string) => {
@@ -201,8 +207,8 @@ export function LibrarySources({ view, workspace, choices, applyChoices, refresh
     {progress.total > 1 && <p role="status" className="text-xs tabular-nums">{copy(
       `已导入 ${progress.imported} / ${progress.total}`, `Imported ${progress.imported} / ${progress.total}`,
     )}</p>}
-    <VisionReadDialog filename={visionTarget?.label} onCancel={() => setVisionTarget(null)}
-      onConfirm={() => { const source = visionTarget; setVisionTarget(null); if (source) retryRead(source, true) }} />
+    <VisionReadDialog filename={visionTarget?.source.label} recipientChanged={visionTarget?.changed} onCancel={() => setVisionTarget(null)}
+      onConfirm={recipient => { const source = visionTarget?.source; setVisionTarget(null); if (source) retryRead(source, recipient) }} />
     {add === 'original' && <ReuseOriginal workspace={workspace} busy={Boolean(busy)} onAttach={(course, material) => {
       void update('attach', async () => {
         await studyRequest(`${base}/sources`, workspace, { course_id: course, material_id: material })
@@ -249,7 +255,7 @@ export function LibrarySources({ view, workspace, choices, applyChoices, refresh
           </div>
           {(!source.qa_ready || status === 'partial') && reason && !sourceInProgress(source) &&
             <div className="px-6 text-xs text-[var(--muted-foreground)]">{reasonCopy(reason) || copy('暂时无法用于问答。可以打开原件核对或重新读取。', 'Not available for questions yet. Check the original or read it again.')}
-              {reason === 'vision_model_required' && <a className="ml-2 underline" href={scopedUrl('/settings/multimodal', workspace)}>{copy('连接视觉模型', 'Connect a vision model')}</a>}
+              {reason === 'vision_model_required' && <a className="ml-2 underline" href={scopedUrl('/settings/llm', workspace)}>{copy('连接视觉模型', 'Connect a vision model')}</a>}
               {!reasonCopy(reason) && <details><summary className="cursor-pointer py-1">{copy('诊断信息', 'Diagnostic details')}</summary><code>{reason}</code></details>}
             </div>}
         </li>

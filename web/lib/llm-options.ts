@@ -19,6 +19,8 @@ export interface LLMOption extends LLMSelection {
   supports_vision?: boolean;
   /** Whether the model's endpoint is this machine, judged by its address. */
   is_local?: boolean;
+  /** Opaque identifier for the effective recipient of a vision read. */
+  vision_recipient?: string;
   credential_configured?: boolean;
   is_active_default: boolean;
 }

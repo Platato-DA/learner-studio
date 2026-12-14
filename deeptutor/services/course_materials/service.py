@@ -25,8 +25,11 @@ import re
 import shutil
 import threading
 import time
-from typing import Callable, Iterable
+from typing import TYPE_CHECKING, Callable, Iterable
 import uuid
+
+if TYPE_CHECKING:
+    from deeptutor.services.llm.config import LLMConfig
 
 from deeptutor.services.file_io import atomic_write_json
 from deeptutor.services.path_service import get_path_service
@@ -134,6 +137,28 @@ class MaterialConflictError(CourseMaterialError):
     def __init__(self, message: str, *, code: str = ""):
         super().__init__(message)
         self.code = code
+
+
+def _confirmed_vision_config(vision_recipient: str) -> LLMConfig:
+    from deeptutor.multi_user.learning_access import apply_learning_policy, assert_learning_surface
+    from deeptutor.services.config.model_catalog import get_model_catalog_service
+    from deeptutor.services.model_selection.runtime import vision_model_options
+
+    try:
+        assert_learning_surface("chat")
+        apply_learning_policy({"capability": "chat"})
+        choices, config = vision_model_options(get_model_catalog_service().load())
+    except (PermissionError, ValueError) as exc:
+        raise MaterialExtractionError("vision_model_required") from exc
+    if not vision_recipient or not any(
+        item.get("vision_recipient") == vision_recipient for item in choices["options"]
+    ):
+        raise MaterialConflictError(
+            "Confirm the current vision model.", code="vision_recipient_changed"
+        )
+    if config is None:
+        raise MaterialExtractionError("vision_model_required")
+    return config
 
 
 class MaterialRejectedError(CourseMaterialError):
@@ -1082,7 +1107,13 @@ class CourseMaterialService:
         self._save(material)
 
     def read_page_with_vision(
-        self, course_id: str, material_id: str, page_number: int, *, version: str
+        self,
+        course_id: str,
+        material_id: str,
+        page_number: int,
+        *,
+        version: str,
+        vision_recipient: str,
     ) -> tuple[CourseMaterial, PageRecord]:
         """Bind consent to a snapshot. Never hold the workspace lock over model IO."""
         key = (self.root.resolve(), course_id, material_id, version, page_number)
@@ -1102,7 +1133,8 @@ class CourseMaterialService:
                     )
                 _VISION_READS.add(key)
         try:
-            text = extract_pdf_page_with_vision(source, page_number=page_number)
+            config = _confirmed_vision_config(vision_recipient)
+            text = extract_pdf_page_with_vision(source, page_number=page_number, config=config)
             with study_data_lock(self.root.parent), self._lock:
                 current, job = self.get_material_with_job(course_id, material_id)
                 if (
@@ -1293,11 +1325,11 @@ class CourseMaterialService:
         *,
         units: list[dict[str, object]] | None = None,
         time_budget: float | None = None,
-        vision_version: str | None = None,
+        vision: tuple[str, LLMConfig] | None = None,
     ) -> CourseMaterial:
         """Parse the stored original into pages, chapters and knowledge points."""
         material = self.get_material(course_id, material_id)
-        if vision_version and material.version != vision_version:
+        if vision and material.version != vision[0]:
             return material
         previous_points = {point.id: point for point in material.knowledge_points}
         key = f"{course_id}:{material_id}"
@@ -1371,7 +1403,7 @@ class CourseMaterialService:
                 filename=material.filename,
                 time_budget=DEFAULT_TIME_BUDGET_SECONDS if time_budget is None else time_budget,
                 progress=progress,
-                **({"use_vision": True} if vision_version else {}),
+                **({"vision_config": vision[1]} if vision else {}),
             )
             if not self._claim_current(material, job):
                 self._abandon_job(job, "Superseded by a newer job")
@@ -1497,7 +1529,7 @@ class CourseMaterialService:
         material_id: str,
         units: list[dict[str, object]] | None,
         time_budget: float | None,
-        vision_version: str | None = None,
+        vision: tuple[str, LLMConfig] | None = None,
     ) -> None:
         from contextvars import copy_context
 
@@ -1507,7 +1539,7 @@ class CourseMaterialService:
             kwargs={
                 "units": units,
                 "time_budget": time_budget,
-                **({"vision_version": vision_version} if vision_version else {}),
+                **({"vision": vision} if vision else {}),
             },
             name=f"course-material-{material_id}",
             daemon=True,
@@ -1523,6 +1555,7 @@ class CourseMaterialService:
         background: bool = True,
         time_budget: float | None = None,
         use_vision: bool = False,
+        vision_recipient: str | None = None,
         version: str | None = None,
     ) -> CourseMaterial:
         """Re-parse the same stored original.
@@ -1531,8 +1564,13 @@ class CourseMaterialService:
         version under test, so a retry cannot silently become a different file.
         """
         material = self.get_material(course_id, material_id)
-        if version and material.version != version:
+        if (version or use_vision) and material.version != version:
             raise MaterialConflictError("The original file has changed.")
+        vision = None
+        if use_vision:
+            # The worker must use the same private configuration validated at
+            # confirmation. It never enters the durable job or material data.
+            vision = (material.version, _confirmed_vision_config(vision_recipient or ""))
         if material.status == MATERIAL_PARSING:
             raise MaterialConflictError("This file is still being parsed.")
         path = self._original_path(course_id, material_id, material.filename)
@@ -1560,7 +1598,7 @@ class CourseMaterialService:
                 material_id,
                 units,
                 time_budget,
-                **({"vision_version": material.version} if use_vision else {}),
+                **({"vision": vision} if vision else {}),
             )
         else:
             self.process(
@@ -1568,7 +1606,7 @@ class CourseMaterialService:
                 material_id,
                 units=units,
                 time_budget=time_budget,
-                **({"vision_version": material.version} if use_vision else {}),
+                **({"vision": vision} if vision else {}),
             )
         return self.get_material(course_id, material_id)
 

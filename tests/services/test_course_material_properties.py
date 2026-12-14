@@ -265,8 +265,8 @@ def test_p1_image_waits_for_consent_then_uses_one_versioned_visual_call(
     with (
         TemporaryDirectory() as folder,
         patch(
-            "deeptutor.services.model_selection.runtime.activate_llm_selection",
-            return_value=(config, None),
+            "deeptutor.services.course_materials.service._confirmed_vision_config",
+            return_value=config,
         ),
         patch("deeptutor.services.llm.factory.complete_with_config", complete),
     ):
@@ -287,12 +287,22 @@ def test_p1_image_waits_for_consent_then_uses_one_versioned_visual_call(
             )
         with patch("deeptutor.services.llm.supports_vision", return_value=False):
             refused = service.retry(
-                "course", material.id, background=False, use_vision=True, version=material.version
+                "course",
+                material.id,
+                background=False,
+                use_vision=True,
+                version=material.version,
+                vision_recipient="a" * 64,
             )
             assert (refused.status, refused.reason) == ("awaiting_vision", "vision_model_required")
         complete.assert_not_awaited()
         ready = service.retry(
-            "course", material.id, background=False, use_vision=True, version=material.version
+            "course",
+            material.id,
+            background=False,
+            use_vision=True,
+            version=material.version,
+            vision_recipient="a" * 64,
         )
         assert ready.status == "ready", ready.reason
         assert service.page_text("course", ready.id, 1)["page"]["text"] == complete.return_value

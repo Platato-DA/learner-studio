@@ -19,6 +19,7 @@ from typing import Any
 from deeptutor.services.config.model_catalog import ModelCatalogService
 from deeptutor.services.config.provider_links import resolve_profile_provider
 from deeptutor.services.model_selection import list_llm_options, vision_capability
+from deeptutor.services.model_selection.llm import endpoint_flags
 
 from .context import get_current_user
 from .grants import load_grant
@@ -69,12 +70,15 @@ def is_owner_bound(profile: dict[str, Any]) -> bool:
     return bool(profile.get("owner_bound"))
 
 
-def redacted_model_access(user_id: str | None = None) -> dict[str, list[dict[str, Any]]]:
+def redacted_model_access(
+    user_id: str | None = None, *, catalog: dict[str, Any] | None = None
+) -> dict[str, list[dict[str, Any]]]:
     user = get_current_user()
     if user_id is None:
         user_id = user.id
     grant = load_grant(user_id)
-    catalog = admin_catalog()
+    if catalog is None:
+        catalog = admin_catalog()
     result: dict[str, list[dict[str, Any]]] = {"llm": []}
     for item in grant.get("models", {}).get("llm", []) or []:
         profile_id = str(item.get("profile_id") or item.get("id") or "")
@@ -109,6 +113,7 @@ def redacted_model_access(user_id: str | None = None) -> dict[str, list[dict[str
                     "name": (model or {}).get("name") or str(model_id),
                     "model": (model or {}).get("model") or "",
                     "provider": effective.get("binding") or "",
+                    **endpoint_flags(effective, effective.get("binding") or ""),
                     "profile_name": effective.get("name") or profile_id,
                     "reasoning_effort": (model or {}).get("reasoning_effort"),
                     "supported_reasoning_efforts": (model or {}).get(
@@ -134,11 +139,12 @@ def redacted_model_access(user_id: str | None = None) -> dict[str, list[dict[str
     return result
 
 
-def allowed_llm_options() -> dict[str, Any]:
+def allowed_llm_options(catalog: dict[str, Any] | None = None) -> dict[str, Any]:
     user = get_current_user()
+    if catalog is None:
+        catalog = admin_catalog()
     if user.is_admin:
-        return list_llm_options(admin_catalog())
-    catalog = admin_catalog()
+        return list_llm_options(catalog)
     llm_service = catalog.get("services", {}).get("llm", {})
     active_profile_id = str(llm_service.get("active_profile_id") or "")
     active_model_id = str(llm_service.get("active_model_id") or "")
@@ -160,13 +166,15 @@ def allowed_llm_options() -> dict[str, Any]:
             "supports_vision": vision_capability(
                 item.get("provider") or "", item.get("model") or "", item.get("declared_vision")
             ),
+            "credential_configured": item["credential_configured"],
+            "is_local": item["is_local"],
             "source": item.get("source") or "admin",
             "is_active_default": (
                 item.get("profile_id") == active_profile_id
                 and item.get("model_id") == active_model_id
             ),
         }
-        for item in redacted_model_access(user.id).get("llm", [])
+        for item in redacted_model_access(user.id, catalog=catalog).get("llm", [])
         if item.get("available")
     ]
     active = next(

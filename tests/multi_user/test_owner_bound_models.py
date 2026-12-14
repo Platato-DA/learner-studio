@@ -93,6 +93,35 @@ def test_owner_bound_profile_is_not_offered_as_assignable(tmp_path, monkeypatch)
     assert multi_user_router._admin_catalog_summary() == {"llm": []}
 
 
+def test_granted_vision_target_is_redacted_and_tracks_the_effective_endpoint(tmp_path, monkeypatch):
+    from deeptutor.services.model_selection.runtime import vision_model_options
+
+    catalog = _catalog(owner_bound=False)
+    profile = catalog["services"]["llm"]["profiles"][0]
+    profile.update(api_key="fixture-private", base_url="http://[::1]:1234/v1")
+    profile["models"][0]["capabilities"] = {"vision": True}
+    monkeypatch.setattr(model_access, "load_grant", _grant)
+    token = set_current_user(make_user(tmp_path))
+    try:
+        choices, config = vision_model_options(catalog)
+        option = choices["options"][0]
+        assert option["is_local"] and option["credential_configured"] and option["supports_vision"]
+        assert config.model == option["model"] and config.api_key == "fixture-private"
+        assert "fixture-private" not in str(choices) and "[::1]:1234" not in str(choices)
+        profile["base_url"] = "https://127.example.invalid/v1"
+        changed, _ = vision_model_options(catalog)
+        assert not changed["options"][0]["is_local"]
+        assert changed["options"][0]["vision_recipient"] != option["vision_recipient"]
+        profile["api_key"] = ""
+        disconnected, config = vision_model_options(catalog)
+        assert not disconnected["options"][0]["credential_configured"] and config is None
+        monkeypatch.setattr(model_access, "load_grant", lambda _: {})
+        denied, config = vision_model_options(catalog)
+        assert denied["options"] == [] and config is None
+    finally:
+        reset_current_user(token)
+
+
 def test_ordinary_shared_profiles_stay_grantable(tmp_path, monkeypatch):
     """The filter has to stay narrow: an API-key profile is still shareable."""
     monkeypatch.setattr(model_access, "admin_catalog", lambda: _catalog(owner_bound=False))

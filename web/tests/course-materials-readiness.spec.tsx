@@ -8,6 +8,13 @@ import type { CourseMaterial, KnowledgePoint } from '@/lib/course-materials-api'
 const fixture = vi.hoisted(() => ({ language: 'en', list: vi.fn(), pages: vi.fn(), page: vi.fn(), retry: vi.fn(), reading: vi.fn(), onReadiness: vi.fn() }))
 
 vi.mock('next/navigation', () => ({ useRouter: () => ({ push: vi.fn() }) }))
+vi.mock('@/lib/llm-options', () => ({ listLLMOptions: async () => ({
+  active: null,
+  options: [{
+    profile_id: 'p1', model_id: 'm1', provider: 'openai', model: 'fixture-vl',
+    is_local: true, credential_configured: true, supports_vision: true, vision_recipient: 'a'.repeat(64),
+  }],
+}) }))
 vi.mock('react-i18next', () => ({
   useTranslation: () => ({ t: (text: string) => text, i18n: { language: fixture.language, resolvedLanguage: fixture.language } }),
 }))
@@ -194,8 +201,10 @@ it.each(['awaiting_vision', 'failed'] as const)('keeps a saved photo local in %s
   fireEvent.click(within(dialog).getByRole('button', { name: 'Cancel' }))
   expect(fixture.retry).not.toHaveBeenCalled()
   fireEvent.click(read)
-  fireEvent.click(within(screen.getByRole('alertdialog')).getByRole('button', { name: 'Send and read' }))
-  await waitFor(() => expect(fixture.retry).toHaveBeenCalledExactlyOnceWith('course-1', 'material-1', 'photo-v2'))
+  const submit = within(screen.getByRole('alertdialog')).getByRole('button', { name: 'Send and read' })
+  await waitFor(() => expect(submit).toBeEnabled())
+  fireEvent.click(submit)
+  await waitFor(() => expect(fixture.retry).toHaveBeenCalledExactlyOnceWith('course-1', 'material-1', { version: 'photo-v2', recipient: 'a'.repeat(64) }))
 })
 
 it('P3-03 makes replacement the primary recovery and rereads the stored original only on explicit retry', async () => {

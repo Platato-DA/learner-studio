@@ -19,6 +19,7 @@ interface ConfirmDialogProps {
   tone?: "default" | "danger";
   /** Disables the buttons and swaps the confirm label while pending. */
   busy?: boolean;
+  confirmDisabled?: boolean;
   busyLabel?: string;
   onConfirm: () => void;
   onCancel: () => void;
@@ -38,6 +39,7 @@ export function ConfirmDialog({
   cancelLabel,
   tone = "default",
   busy = false,
+  confirmDisabled = false,
   busyLabel,
   onConfirm,
   onCancel,
@@ -83,7 +85,7 @@ export function ConfirmDialog({
               ? "bg-destructive text-destructive-foreground"
               : "bg-primary text-primary-foreground"}`}
             onClick={onConfirm}
-            disabled={busy}
+            disabled={busy || confirmDisabled}
             aria-busy={busy || undefined}
           >
             {busy && <LoaderCircle size={16} className="animate-spin" aria-hidden />}

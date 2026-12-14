@@ -581,6 +581,7 @@ export async function readMaterialPageWithVision(
   materialId: string,
   page: number,
   version: string,
+  visionRecipient: string,
 ): Promise<{ material: CourseMaterial; page: CourseMaterialPage }> {
   // Only the confirmation dialog calls this, so every request carries the
   // student's consent: the server refuses the read without it, because the
@@ -590,7 +591,7 @@ export async function readMaterialPageWithVision(
     {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ version, confirmed_by_user: true }),
+      body: JSON.stringify({ version, confirmed_by_user: true, vision_recipient: visionRecipient }),
     },
   );
   return expectJson<{ material: CourseMaterial; page: CourseMaterialPage }>(response);
@@ -615,9 +616,11 @@ export async function materialPageAttachment(
 export async function retryCourseMaterial(
   courseId: string,
   materialId: string,
-  visionVersion?: string,
+  vision?: { version: string; recipient: string },
 ): Promise<{ material: CourseMaterial; job: MaterialJob }> {
-  const query = visionVersion ? "?" + new URLSearchParams({ use_vision: "true", version: visionVersion }) : "";
+  const query = vision ? "?" + new URLSearchParams({
+    use_vision: "true", version: vision.version, vision_recipient: vision.recipient,
+  }) : "";
   const response = await apiFetch(
     apiUrl(`${base(courseId)}/${encodeURIComponent(materialId)}/retry${query}`),
     { method: "POST" },

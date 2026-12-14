@@ -1,4 +1,4 @@
-import { fireEvent, render, screen, waitFor, within } from '@testing-library/react'
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { ApiError } from '@/shared/api/errors'
@@ -14,8 +14,17 @@ const fixture = vi.hoisted(() => ({
   evidence: vi.fn(),
   replace: vi.fn(),
   vision: vi.fn(),
+  options: vi.fn(),
 }))
 
+const recipient = {
+  active: null,
+  options: [{
+    profile_id: 'p1', model_id: 'm1', provider: 'openai', model: 'fixture-vl',
+    is_local: true, credential_configured: true, supports_vision: true, vision_recipient: 'a'.repeat(64),
+  }],
+}
+vi.mock('@/lib/llm-options', () => ({ listLLMOptions: fixture.options }))
 vi.mock('react-i18next', () => ({
   useTranslation: () => ({
     t: (key: string, params?: Record<string, unknown>) => params ? `${key}:${Object.values(params).join('/')}` : key,
@@ -64,6 +73,7 @@ beforeEach(() => {
   pdf = mockMaterialPdf()
   window.history.replaceState({}, "", "/")
   vi.clearAllMocks()
+  fixture.options.mockResolvedValue(recipient)
   fixture.list.mockResolvedValue({ materials: [material()], capability: null })
   fixture.pages.mockResolvedValue({ version: 'v1', pages: [] })
   fixture.page.mockResolvedValue({
@@ -76,7 +86,36 @@ beforeEach(() => {
   })
 })
 
+async function confirmRead() {
+  const submit = await screen.findByRole('button', { name: '发送并读取' })
+  await waitFor(() => expect(submit).toBeEnabled())
+  await act(async () => { fireEvent.click(submit) })
+}
+
 describe('PDF originals', () => {
+  it('reloads a changed recipient and waits for new consent before resending', async () => {
+    fixture.options.mockResolvedValueOnce(recipient).mockResolvedValueOnce({
+      active: null,
+      options: [{ ...recipient.options[0], model: 'new-model', is_local: false, vision_recipient: 'b'.repeat(64) }],
+    })
+    fixture.vision.mockRejectedValueOnce(new ApiError({
+      code: 'vision_recipient_changed', status: 409, message: 'changed', scope: 'network', retryable: false,
+    })).mockResolvedValueOnce({ material: material(), page: { number: 2, text: '', visual_text: 'new text', visual_read: true } })
+    render(<CourseMaterials courseId="course-1" />)
+    fireEvent.click(await screen.findByRole('button', { name: '第 2 页' }))
+    const reader = within(await screen.findByRole('dialog', { name: '原件' }))
+    fireEvent.click(await reader.findByRole('button', { name: '识别本页画面' }))
+    await confirmRead()
+    const updated = within(await screen.findByRole('alertdialog'))
+    expect(await updated.findByText(/new-model/)).toHaveTextContent('云端模型')
+    expect(updated.getByRole('alert')).toHaveTextContent('请重新确认接收方')
+    expect(fixture.options).toHaveBeenLastCalledWith({ force: true })
+    expect(fixture.vision).toHaveBeenCalledExactlyOnceWith('course-1', 'material-1', 2, 'v1', 'a'.repeat(64))
+    await confirmRead()
+    expect(fixture.vision).toHaveBeenLastCalledWith('course-1', 'material-1', 2, 'v1', 'b'.repeat(64))
+    expect(await reader.findByRole('button', { name: '重新识别画面' })).toBeEnabled()
+  })
+
   it.each(['', '图文讲义正文'])('confirms just the selected page, then makes its text available for study and chat (%s)', async text => {
     const pending = Promise.withResolvers<unknown>()
     fixture.vision.mockReturnValueOnce(pending.promise)
@@ -98,8 +137,8 @@ describe('PDF originals', () => {
     fireEvent.click(within(confirm).getByRole('button', { name: 'Cancel' }))
     expect(fixture.vision).not.toHaveBeenCalled()
     fireEvent.click(read)
-    fireEvent.click(await screen.findByRole('button', { name: '发送并读取' }))
-    expect(fixture.vision).toHaveBeenCalledWith('course-1', 'material-1', 2, 'v1')
+    await confirmRead()
+    expect(fixture.vision).toHaveBeenCalledWith('course-1', 'material-1', 2, 'v1', 'a'.repeat(64))
     expect(reader.getByRole('button', { name: '正在识别画面…' })).toBeDisabled()
     pending.resolve({ material: material(), page: { number: 2, text, visual_text: 'μ=100', visual_read: true, reason: 'visual_read' } })
     expect(await reader.findByRole('button', { name: '重新识别画面' })).toBeEnabled()
@@ -127,7 +166,7 @@ describe('PDF originals', () => {
     fixture.pages.mockResolvedValue({ version: 'v1', pages: [rescued] })
     fixture.page.mockResolvedValue({ version: 'v1', page: rescued })
     fireEvent.click(reader.getByRole('button', { name: '识别本页画面' }))
-    fireEvent.click(await screen.findByRole('button', { name: '发送并读取' }))
+    await confirmRead()
     expect(await reader.findByText(rescued.visual_text)).toBeVisible()
     expect(reader.queryByText(blurry.text)).toBeNull()
     expect(reader.getByRole('button', { name: '就这页提问' }).title).not.toContain(blurry.text)
@@ -165,11 +204,11 @@ describe('PDF originals', () => {
     const reader = within(await screen.findByRole('dialog', { name: '原件' }))
     fireEvent.click(await reader.findByRole('button', { name: '提取文本' }))
     fireEvent.click(reader.getByRole('button', { name: '重新识别画面' }))
-    fireEvent.click(await screen.findByRole('button', { name: '发送并读取' }))
+    await confirmRead()
     expect(await reader.findByRole('alert')).toHaveTextContent(message)
     expect(reader.getByText('正文')).toBeVisible()
     expect(reader.getByText('旧画面')).toBeVisible()
-    if (code === 'vision_model_required') expect(reader.getByRole('link', { name: '模型设置' })).toHaveAttribute('href', expect.stringContaining('/settings/multimodal'))
+    if (code === 'vision_model_required') expect(reader.getByRole('link', { name: '模型设置' })).toHaveAttribute('href', expect.stringContaining('/settings/llm'))
   })
 
   it('shares pending bytes across page turns, cancels painting and releases the previous version', async () => {
