@@ -12,6 +12,8 @@ import {
   useChatStateAdapter,
 } from "@/features/chat/ChatStateAdapter";
 import { initI18n } from "@/i18n/init";
+import { readFailedSubmission } from "@/lib/failed-submissions";
+import { updateRecoveryPrincipal } from "@/lib/recovery-principal";
 
 initI18n("en");
 
@@ -79,6 +81,7 @@ function Harness() {
       <button onClick={() => chat.sendMessage("Quiz me")}>Start turn</button>
       <span data-testid="streaming">{String(chat.state.isStreaming)}</span>
       <span data-testid="answer">{last?.content}</span>
+      <span data-testid="uncertain">{String(last?.submissionUnconfirmed === true)}</span>
       {card && <AskUserOptions key={card.payload.questions[0]?.prompt} data={card} onSubmit={chat.submitUserReply} />}
     </>
   );
@@ -269,4 +272,37 @@ it("resumes an ask_user in a shorter second turn without skipping its reply or d
     "Correct, the field is overwritten.",
   );
   expect(screen.getByTestId("streaming")).toHaveTextContent("false");
+});
+
+it.each([false, true])("distinguishes an initial rejection from a rejection after automatic replay (replay=%s)", async (replay) => {
+  vi.useFakeTimers();
+  vi.stubGlobal("WebSocket", TestSocket);
+  updateRecoveryPrincipal({ enabled: false, authenticated: true });
+  render(<ChatStateAdapterProvider><Harness /></ChatStateAdapterProvider>);
+  fireEvent.click(screen.getByRole("button", { name: "Start turn" }));
+  const first = TestSocket.instances.at(-1)!;
+  act(() => first.open());
+  await act(async () => { await vi.advanceTimersByTimeAsync(400); });
+  const start = first.sent.find(command => command.type === "start_turn")!;
+  expect(start.client_submission_id).toBeTruthy();
+  if (replay) {
+    act(() => first.close());
+    await act(async () => { await vi.advanceTimersByTimeAsync(400); });
+    const next = TestSocket.instances.at(-1)!;
+    expect(next).not.toBe(first);
+    act(() => next.open());
+    expect(next.sent).toEqual([start]);
+    expect(screen.getByTestId("streaming")).toHaveTextContent("true");
+  }
+  act(() => TestSocket.instances.at(-1)!.dispatchEvent(new MessageEvent("message", {
+    data: JSON.stringify({
+      protocol_version: "2.0", type: "protocol_error", error_code: "start_turn_rejected",
+      message: "The conversation workspace changed.", retryable: true, session_id: "", turn_id: "",
+    }),
+  })));
+  expect(screen.getByTestId("streaming")).toHaveTextContent("false");
+  expect(screen.getByTestId("uncertain")).toHaveTextContent(String(replay));
+  expect(readFailedSubmission("draft:general")).toMatchObject({
+    submissionId: start.client_submission_id, unconfirmed: replay,
+  });
 });
