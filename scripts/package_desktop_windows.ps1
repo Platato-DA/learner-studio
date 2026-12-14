@@ -32,8 +32,8 @@ function Write-Sha256Sidecar([string]$Path) {
 }
 
 $Root = (Resolve-Path (Join-Path $PSScriptRoot '..')).Path
-if ([string]::IsNullOrWhiteSpace($VersionLabel)) { $VersionLabel = '0.9.0b5' }
-if ([string]::IsNullOrWhiteSpace($TauriVersion)) { $TauriVersion = '0.9.0-beta.5' }
+if ([string]::IsNullOrWhiteSpace($VersionLabel)) { $VersionLabel = '0.9.0b6' }
+if ([string]::IsNullOrWhiteSpace($TauriVersion)) { $TauriVersion = '0.9.0-beta.6' }
 if (-not [string]::IsNullOrWhiteSpace($UpdaterPubkey) -and $UpdaterEndpoints.Count -eq 0) {
   Fail '--updater-pubkey requires at least one updater endpoint'
 }
