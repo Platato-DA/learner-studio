@@ -190,7 +190,6 @@ def extract_sample_text(data: bytes | bytearray | memoryview, *, filename: str) 
             bytes(data),
             filename=filename,
             time_budget=20.0,
-            use_vision=False,
         )
     except MaterialExtractionError as exc:
         raise ValueError(f"The writing sample could not be read: {exc.reason}.") from exc
