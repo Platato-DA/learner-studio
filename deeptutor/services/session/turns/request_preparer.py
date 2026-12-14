@@ -12,12 +12,7 @@ import uuid
 from deeptutor.core.stream import StreamEvent, StreamEventType
 from deeptutor.core.turn_request import TurnRequest
 from deeptutor.runtime.capability_routing import route_explicit_quiz_request
-from deeptutor.services.session.protocol import (
-    SUBMISSION_ASSISTANT_FIELD,
-    SUBMISSION_PREVIOUS_TURN_FIELD,
-    SUBMISSION_REPLAY_FIELD,
-    SUBMISSION_USER_FIELD,
-)
+from deeptutor.services.session.protocol import SUBMISSION_REPLAY_FIELD
 from deeptutor.services.session.workspace_preferences import (
     WORKSPACE_MODE_MASTERY,
     WORKSPACE_MODE_READING,
@@ -990,19 +985,6 @@ class TurnRequestPreparer:
             if lease is not None and self.coordinator is not None:
                 await self.coordinator.release_turn(lease)
             return session, turn
-        user_message_id = turn.pop(SUBMISSION_USER_FIELD, None)
-        prior_assistant_id = turn.pop(SUBMISSION_ASSISTANT_FIELD, None)
-        prior_turn_id = turn.pop(SUBMISSION_PREVIOUS_TURN_FIELD, None)
-        if user_message_id is not None:
-            payload = {
-                **payload,
-                "persist_user_message": False,
-                "regenerate": True,
-                "regenerated_from_message_id": user_message_id,
-                "superseded_turn_id": prior_turn_id,
-            }
-            if replace_assistant_message_id is None:
-                replace_assistant_message_id = prior_assistant_id
         execution = _TurnExecution(
             turn_id=turn["id"],
             session_id=session["id"],
