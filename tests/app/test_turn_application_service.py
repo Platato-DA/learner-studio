@@ -58,6 +58,10 @@ def submission_service(monkeypatch, tmp_path):
     class Orchestrator:
         async def handle(self, context):
             calls["count"] += 1
+            if calls.get("status_code"):
+                from deeptutor.services.llm.exceptions import LLMAPIError
+
+                raise LLMAPIError("controlled upstream failure", status_code=calls["status_code"])
             if calls["fail"]:
                 from deeptutor.services.llm.exceptions import LLMProviderTransportError
 
@@ -308,7 +312,15 @@ async def test_failed_first_submission_resends_in_its_original_conversation_with
     original_user = await store.get_last_message(first_session["id"], role="user")
     assert original_user is not None
     calls["fail"] = False
-    session, retried_turn = await service.start_turn(payload)
+    # Losing the failed turn's SESSION is not a request to run the model
+    # again. The explicit Retry action uses the existing regenerate command.
+    replay_session, replay_turn = await service.start_turn(payload)
+    assert replay_session["id"] == first_session["id"]
+    assert replay_turn["id"] == failed_turn["id"]
+    assert calls["count"] == 1
+    session, retried_turn = await service.regenerate_last_turn(
+        first_session["id"], overrides={"replay_snapshot": True}
+    )
     events = [event async for event in service.subscribe_turn(retried_turn["id"])]
     assert session["id"] == first_session["id"]
     assert retried_turn["id"] != failed_turn["id"]
@@ -318,6 +330,53 @@ async def test_failed_first_submission_resends_in_its_original_conversation_with
     done = next(event for event in events if event["type"] == "done")
     assert done["metadata"]["user_message_id"] == original_user["id"]
     assert calls["count"] == 2
+
+
+@pytest.mark.asyncio
+async def test_lost_503_replays_the_same_failed_turn_even_after_restart(submission_service):
+    service, store, coordinator, _, calls = submission_service
+    calls["status_code"] = 503
+    payload = {"content": "Recover me", "client_submission_id": "lost-503"}
+    session, original = await service.start_turn(payload)
+    events = [event async for event in service.subscribe_turn(original["id"])]
+    done = next(event for event in events if event["type"] == "done")
+    assert done["metadata"]["status"] == "failed"
+    assert calls["count"] == 1
+    restarted, _ = _service(SQLiteSessionStore(store.db_path), coordinator, "worker-b")
+    for client in (service, restarted):
+        recovered, turn = await client.start_turn(payload)
+        assert recovered["id"] == session["id"]
+        assert turn["id"] == original["id"]
+        replay = [event async for event in client.subscribe_turn(turn["id"])]
+        assert any(event["type"] == "error" for event in replay)
+        assert (
+            next(event for event in replay if event["type"] == "done")["metadata"]
+            == done["metadata"]
+        )
+    with pytest.raises(RuntimeError, match="different request or workspace"):
+        await restarted.start_turn({**payload, "parent_message_id": None})
+    assert calls["count"] == 1
+    assert len(await store.list_sessions()) == 1
+    assert (await store.submission_turn(payload["client_submission_id"]))["id"] == original["id"]
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("status", ["failed", "cancelled"])
+async def test_late_admission_cannot_overwrite_a_terminal_submission(tmp_path, status):
+    from deeptutor.services.session.protocol import SUBMISSION_REPLAY_FIELD
+
+    store = SQLiteSessionStore(tmp_path / "terminal.db")
+    session_id = await store.reserve_submission("late", "digest")
+    turn = await store.begin_turn(session_id, submission_id="late")
+    assert await store.transition_turn(turn["id"], status)
+    # A competing worker may reach BEGIN IMMEDIATE after the first turn
+    # already finished, even before a user message could be persisted.
+    competing = SQLiteSessionStore(store.db_path)
+    replay = await competing.begin_turn(session_id, submission_id="late")
+    assert replay[SUBMISSION_REPLAY_FIELD] is True
+    assert replay["id"] == turn["id"]
+    assert replay["status"] == status
+    assert await store.get_active_turn(session_id) is None
 
 
 @pytest.mark.asyncio

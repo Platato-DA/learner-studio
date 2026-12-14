@@ -1129,6 +1129,47 @@ it("keeps an admitted fast-failure terminal error instead of reviving it as unse
   ]);
 });
 
+it.each([true, false])("distinguishes a lost failure receipt from explicit retry (saved user = %s)", async (persisted) => {
+  fixture.connected = true;
+  render(<ChatStateAdapterProvider><Harness /></ChatStateAdapterProvider>);
+  fireEvent.click(screen.getByText("Send"));
+  const original = fixture.sent[0];
+  const receipt = { turn_id: "lost-503", session_id: "s1", timestamp: Date.now() / 1000, source: "chat", stage: "" };
+  await act(async () => {
+    fixture.close?.();
+    fixture.emit?.({ ...receipt, type: "session", seq: 1, content: "" });
+    fixture.emit?.({ ...receipt, type: "error", seq: 2, content: "Provider unavailable",
+      metadata: { turn_terminal: true, status: "failed", error_code: "provider_unavailable", retryable: true } });
+    fixture.emit?.({ ...receipt, type: "done", seq: 3, content: "",
+      metadata: { status: "failed", ...(persisted ? { user_message_id: 1 } : {}) } });
+  });
+  expect(fixture.sent).toHaveLength(1);
+  expect(readFailedSubmissions("draft:general")).toEqual([]);
+  expect(readFailedSubmissions("s1")).toEqual([]);
+  expect(screen.getByTestId("submissionFailed")).toHaveTextContent("false");
+  expect(screen.getByTestId("lastTurnFailed")).toHaveTextContent("true");
+  fixture.session = {
+    ...completedServerSession(), status: "failed",
+    messages: persisted ? [{
+      ...completedServerSession().messages[0], content: original.content,
+      metadata: { client_submission_id: original.client_submission_id },
+    }] : [],
+  };
+  await act(async () => fireEvent.click(screen.getByText("Resend")));
+  expect(fixture.sent).toHaveLength(2);
+  if (persisted) {
+    expect(fixture.sent[1]).toMatchObject({ type: "regenerate", session_id: "s1", overrides: { replay_snapshot: true } });
+  } else {
+    // No persisted user row exists to regenerate. Only after the user saw
+    // a server failure and asked to try again may we start a fresh attempt.
+    expect(fixture.sent[1]).toMatchObject({ type: "start_turn", session_id: "s1", content: original.content });
+    expect(fixture.sent[1].client_submission_id).toBeTruthy();
+    expect(fixture.sent[1].client_submission_id).not.toBe(original.client_submission_id);
+    expect(readFailedSubmission("s1")?.submissionId).toBe(fixture.sent[1].client_submission_id);
+    expect(readMessages().filter(message => message.role === "user")).toHaveLength(1);
+  }
+});
+
 it("retries a failed draft with its original settings after live settings change", async () => {
   vi.useFakeTimers();
   try {

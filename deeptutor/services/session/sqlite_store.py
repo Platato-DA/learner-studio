@@ -28,10 +28,7 @@ from deeptutor.core.assessment import (
 )
 from deeptutor.services.path_service import get_path_service
 from deeptutor.services.session.protocol import (
-    SUBMISSION_ASSISTANT_FIELD,
-    SUBMISSION_PREVIOUS_TURN_FIELD,
     SUBMISSION_REPLAY_FIELD,
-    SUBMISSION_USER_FIELD,
     ActiveTurnConflict,
 )
 from deeptutor.utils.secret_files import ensure_private_directory, ensure_private_file
@@ -1489,7 +1486,6 @@ class SQLiteSessionStore:
     ) -> dict[str, Any]:
         now = time.time()
         resolved_turn_id = turn_id or f"turn_{int(now * 1000)}_{uuid.uuid4().hex[:10]}"
-        replay_fields: dict[str, Any] = {}
         try:
             with self._connect() as conn:
                 # Serialize the active-turn check and insert across processes.
@@ -1513,18 +1509,9 @@ class SQLiteSessionStore:
                         (submission_id, session_id),
                     ).fetchone()
                     if old is not None:
-                        if old["status"] not in {"failed", "cancelled"}:
-                            return {**self._serialize_turn(old), SUBMISSION_REPLAY_FIELD: True}
-                        user = conn.execute(
-                            "SELECT id FROM messages WHERE session_id=? AND role='user' AND json_valid(metadata_json) AND json_extract(metadata_json, '$.client_submission_id')=? ORDER BY id LIMIT 1",
-                            (session_id, submission_id),
-                        ).fetchone()
-                        if user is not None:
-                            replay_fields = {
-                                SUBMISSION_USER_FIELD: user["id"],
-                                SUBMISSION_ASSISTANT_FIELD: old["assistant_message_id"],
-                                SUBMISSION_PREVIOUS_TURN_FIELD: old["id"],
-                            }
+                        # A competing request can finish between the service
+                        # lookup and this transaction. Keep its binding intact.
+                        return {**self._serialize_turn(old), SUBMISSION_REPLAY_FIELD: True}
                 active = conn.execute(
                     """
                     SELECT id
@@ -1569,7 +1556,6 @@ class SQLiteSessionStore:
             # after our read but before our insert.
             raise ActiveTurnConflict(f"Session already has an active turn: {session_id}") from exc
         return {
-            **replay_fields,
             "id": resolved_turn_id,
             "turn_id": resolved_turn_id,
             "session_id": session_id,

@@ -128,6 +128,7 @@ class TurnApplicationService:
         store, runtime = self._resolve()
         reserve = getattr(store, "reserve_submission", None)
         submission_turn = getattr(store, "submission_turn", None)
+        reserved_id = None
         if (
             request.client_submission_id
             and request.persist_user_message
@@ -139,8 +140,12 @@ class TurnApplicationService:
             payload["session_id"] = await reserve(
                 request.client_submission_id, digest, request.session_id
             )
-            prior = await submission_turn(request.client_submission_id)
-            if prior is not None and prior["status"] not in {"failed", "cancelled"}:
+            # A start_turn replay only reconciles this submission, even if
+            # the first response failed or was cancelled before SESSION was
+            # delivered. Explicit user retries use regenerate_last_turn.
+            reserved_id = request.client_submission_id
+            prior = await submission_turn(reserved_id)
+            if prior is not None:
                 session = await store.get_session(payload["session_id"])
                 if session is None:
                     raise RuntimeError("Conversation not found in this workspace.")
@@ -148,8 +153,8 @@ class TurnApplicationService:
         try:
             session, turn = await runtime.start_turn(payload)
         except ActiveTurnConflict:
-            if request.client_submission_id and callable(reserve) and callable(submission_turn):
-                prior = await submission_turn(request.client_submission_id)
+            if reserved_id and callable(submission_turn):
+                prior = await submission_turn(reserved_id)
                 if prior is not None:
                     session = await store.get_session(prior["session_id"])
                     if session is not None:

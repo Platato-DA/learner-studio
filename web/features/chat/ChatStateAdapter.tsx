@@ -437,7 +437,12 @@ type Action =
   | { type: "SET_SUBMISSION_PERSISTENCE"; key: string; submissionId: string; saved: boolean }
   | { type: "POP_LAST_ASSISTANT"; key: string }
   | { type: "RESTORE_ASSISTANT"; key: string; message: MessageItem }
-  | { type: "STREAM_START"; key: string; startedAt: number }
+  | {
+      type: "STREAM_START";
+      key: string;
+      startedAt: number;
+      retry?: { failedSubmissionId: string; requestSnapshot: MessageRequestSnapshot };
+    }
   | { type: "STREAM_TOUCH"; key: string }
   | { type: "STREAM_EVENT"; key: string; event: StreamEvent }
   | {
@@ -930,10 +935,10 @@ function reducer(state: ProviderState, action: Action): ProviderState {
       // in flight; a failing attempt re-flags it on STREAM_END (#1594).
       const flaggedTail = existing[existing.length - 1];
       const unflagged =
-        flaggedTail?.role === "user" && flaggedTail.failedSubmission
+        flaggedTail?.role === "user" && (flaggedTail.failedSubmission || action.retry)
           ? [
               ...existing.slice(0, -1),
-              { ...flaggedTail, failedSubmission: false },
+              { ...flaggedTail, ...action.retry, failedSubmission: false, submissionUnconfirmed: false },
             ]
           : existing;
       // Chain the placeholder assistant onto whatever message currently
@@ -3276,7 +3281,12 @@ export function ChatStateAdapterProvider({
           failedSubmissionId: submissionId,
         });
         }
-        dispatch({ type: "STREAM_START", key, startedAt: Date.now() / 1000 });
+        dispatch({
+          type: "STREAM_START", key, startedAt: Date.now() / 1000,
+          retry: options?.displayUserMessage === false && submissionId
+            ? { failedSubmissionId: submissionId, requestSnapshot }
+            : undefined,
+        });
       };
       const {
         _persist_user_message: legacyPersistUserMessage,
@@ -3645,7 +3655,18 @@ export function ChatStateAdapterProvider({
       // Remove the trailing failed assistant bubble so the new turn's
       // STREAM_START placeholder replaces it rather than stacking below.
       dispatch({ type: "POP_LAST_ASSISTANT", key });
-      const snapshot = liveLastUser.requestSnapshot;
+      // This path has no matching user row to regenerate. A confirmed
+      // server failure consumes the original ID, while an uncertain or
+      // rejected delivery must keep it for reconciliation.
+      const confirmedFailure = liveSession.sessionId && lastMessage?.role === "assistant" &&
+        lastMessage.events?.some(event => event.type === "error" && event.turn_id && event.metadata?.turn_terminal);
+      const snapshot = { ...liveLastUser.requestSnapshot };
+      if (confirmedFailure) {
+        delete snapshot.startRequest;
+        delete snapshot.replacementRequest;
+        delete snapshot.replacesSubmissionId;
+        delete snapshot.replacementRootSubmissionId;
+      }
       void sendMessage(
         snapshot.content,
         undefined,
@@ -3655,7 +3676,7 @@ export function ChatStateAdapterProvider({
         {
           displayUserMessage: false,
           requestSnapshotOverride: snapshot,
-          retrySubmissionId: liveLastUser.failedSubmissionId,
+          retrySubmissionId: confirmedFailure ? randomUuid() : liveLastUser.failedSubmissionId,
           parentMessageId:
             typeof liveLastUser.parentMessageId === "number" &&
             liveLastUser.parentMessageId <= 0
