@@ -253,6 +253,17 @@ it('fits zoom, recenter, and further captures to the screen and restores the sam
   assertSafeCards(container, stage)
   const centered = positionsOf(container)
   for (const ref in initial) expect(centered[ref], ref).toEqual(initial[ref])
+  const zoomIn = screen.getByRole('button', { name: 'Zoom in' })
+  for (let click = 0; click < 3; click++) {
+    await user.click(zoomIn)
+    const scale = Number(/scale\(([^)]+)\)/.exec(world.style.transform)![1])
+    expect(scale).toBeGreaterThan(0.8)
+    expect(container.querySelectorAll('[data-node]:not([data-overflow])').length).toBeGreaterThan(0)
+    assertSafeCards(container, stage)
+  }
+  await user.click(screen.getByRole('button', { name: 'Back to center' }))
+  expect(world.style.transform).toBe(initialTransform)
+  expect(positionsOf(container)).toEqual(centered)
   view.unmount()
 
   // The board can resolve before the samples when the tab reloads.

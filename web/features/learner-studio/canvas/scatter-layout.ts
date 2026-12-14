@@ -1,6 +1,8 @@
 export interface CanvasPos { x: number; y: number; r: number }
 export const HERO = { w: 540, h: 372 } as const
 export const CANVAS_DOCK_CLEARANCE = 84
+const SLOT_GAP = 12
+const MEASUREMENT_PADDING = 2
 
 interface Size { w: number; h: number }
 interface Viewport extends Size { heroW: number; heroH: number; dockClearance?: number; camera?: Camera }
@@ -89,6 +91,36 @@ function usableBounds(stage: Size & { dockClearance?: number }): Rect {
   return { left: 24, right: stage.w - 24, top: 62, bottom: stage.h - (stage.dockClearance ?? CANVAS_DOCK_CLEARANCE) }
 }
 
+function footprint(item: ScatterItem, rotation: number) {
+  const card = cardSize(item.kind)
+  const height = item.height || card.h
+  const rotated = rotatedSize({ w: card.w, h: height }, rotation)
+  // The hover state straightens, raises and enlarges the article.
+  return {
+    w: Math.max(rotated.w, card.w * 1.025),
+    h: Math.max(rotated.h, height * 1.025 + 8),
+  }
+}
+
+/** At least one complete card must fit beside, above or below the hero.
+ * Account for the same rounded screen boxes and gap as vacantCenter. */
+export function maximumVisibleScale(items: ScatterItem[], stage: Viewport) {
+  if (!items.length) return Infinity
+  const bounds = usableBounds(stage)
+  const hero = box(stage.w / 2, stage.h / 2, { w: stage.heroW, h: stage.heroH })
+  const usable = (span: number) => Math.floor(span - MEASUREMENT_PADDING) - 0.001
+  const width = usable(bounds.right - bounds.left)
+  const height = usable(bounds.bottom - bounds.top)
+  const side = usable(Math.max(hero.left - bounds.left, bounds.right - hero.right) - SLOT_GAP)
+  const end = usable(Math.max(hero.top - bounds.top, bounds.bottom - hero.bottom) - SLOT_GAP)
+  let limit = 0
+  for (const item of items) {
+    const size = footprint(item, item.pos?.r ?? (hash(item.id) % 61 - 30) / 10)
+    limit = Math.max(limit, Math.min(side / size.w, height / size.h), Math.min(width / size.w, end / size.h))
+  }
+  return limit
+}
+
 function clear(rect: Rect, other: Rect, gap: number) {
   // World-to-screen round trips can differ by a fraction of a CSS pixel.
   gap -= 0.001
@@ -152,7 +184,7 @@ export function stableScatterLayout(
 ): Record<string, ScatterPosition> {
   const stage = viewport ?? { w: 2000, h: 1500, heroW: HERO.w, heroH: HERO.h }
   const home = viewport ? homeCamera(stage) : { x: stage.w / 2, y: stage.h / 2, s: 1 }
-  const gap = viewport ? 12 : 20
+  const gap = viewport ? SLOT_GAP : 20
   const bounds = usableBounds(stage)
   const hero = box(stage.w / 2, stage.h / 2, { w: stage.heroW, h: stage.heroH })
   const occupied = [hero]
@@ -183,13 +215,10 @@ export function stableScatterLayout(
     const idHash = hash(item.id)
     const r = item.pos?.r ?? prior?.r ?? (idHash % 61 - 30) / 10
     const d = item.pos || !viewport ? 0 : prior?.d ?? (idHash % 13 - 6) / 100
-    const card = cardSize(item.kind)
-    const height = item.height || card.h
-    const rotated = rotatedSize({ w: card.w, h: height }, r)
-    // Account for subpixel measurements and the unrotated hover state.
+    const shape = footprint(item, r)
     const size = {
-      w: Math.ceil(Math.max(rotated.w, card.w * 1.025) * camera.s) + 2,
-      h: Math.ceil(Math.max(rotated.h, height * 1.025 + 8) * camera.s) + 2,
+      w: Math.ceil(shape.w * camera.s) + MEASUREMENT_PADDING,
+      h: Math.ceil(shape.h * camera.s) + MEASUREMENT_PADDING,
     }
     const originX = camera.x + offset.x * d * camera.s
     const originY = camera.y + offset.y * d * camera.s

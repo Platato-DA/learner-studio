@@ -14,7 +14,7 @@ import {
 import { clampScale, useCamera, reducedMotion, type CamTarget } from './use-camera'
 import {
   CANVAS_DOCK_CLEARANCE, cardSize, nodeKind, stableScatterLayout, clampToStage,
-  homeCamera, parallaxOffset, rotatedSize, type ScatterPosition,
+  homeCamera, maximumVisibleScale, parallaxOffset, rotatedSize, type ScatterPosition,
 } from './scatter-layout'
 import { releasedDrags, type CanvasItem } from './canvas-store'
 import styles from './canvas.module.css'
@@ -85,6 +85,7 @@ export function IdeaCanvas({ items, initialLoading, related, captured, hero: her
   const stageRef = useRef<HTMLDivElement>(null)
   const worldRef = useRef<HTMLDivElement>(null)
   const appliedHome = useRef<CamTarget | null>(null)
+  const zoomLimit = useRef(Infinity)
   const { cam: cameraRef, flyTo, halt } = useCamera(stageRef, worldRef, appliedHome)
   const dragPos = useRef<Record<string, LaidPos>>({})
   const pendingMoves = useRef(new Set<string>())
@@ -183,11 +184,23 @@ export function IdeaCanvas({ items, initialLoading, related, captured, hero: her
       if (atHome) flyTo(home, { instant: true })
       else flyTo({ x: c.tx + dx, y: c.ty + dy, s: c.ts }, { instant: true })
     }
-    const viewport = {
-      ...box, heroW: heroRef?.current?.offsetWidth || 440,
+    const surface = {
+      ...box, heroW: hero?.offsetWidth || 440,
       heroH: Math.max(320, heroHeight), dockClearance,
-      camera: { x: c.tx, y: c.ty, s: c.ts },
     }
+    zoomLimit.current = clampScale(maximumVisibleScale(
+      cards.map(card => ({ ...card, pos: card.saved })), surface,
+    ))
+    // A previously usable zoom can lose its last slot on resize or restore.
+    if (c.ts > zoomLimit.current) {
+      const ratio = zoomLimit.current / c.ts
+      flyTo({
+        x: box.w / 2 + (c.tx - box.w / 2) * ratio,
+        y: box.h / 2 + (c.ty - box.h / 2) * ratio,
+        s: zoomLimit.current,
+      }, { instant: true })
+    }
+    const viewport = { ...surface, camera: { x: c.tx, y: c.ty, s: c.ts } }
     // Partial board and sample reads can arrive in either order. Establish
     // the stable slots once the full view is known, then keep them on insert.
     const frame = initialLoading || (heroRef && !hero) || (dockRef && !dockRef.current)
@@ -373,7 +386,8 @@ export function IdeaCanvas({ items, initialLoading, related, captured, hero: her
 
   const zoomAt = useCallback((factor: number, cx: number, cy: number, instant = true) => {
     const c = cameraRef.current
-    const s = clampScale(c.ts * factor)
+    const s = Math.min(zoomLimit.current, clampScale(c.ts * factor))
+    if (s === c.ts) return
     const k = s / c.ts
     flyTo({ x: cx - (cx - c.tx) * k, y: cy - (cy - c.ty) * k, s }, { instant, stiffness: 160, damping: 24 })
     measure()

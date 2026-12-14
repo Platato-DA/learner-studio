@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import fc from "fast-check";
 
-import { CANVAS_DOCK_CLEARANCE, HERO, cardSize, groupPositions, homeCamera, parallaxOffset, scatterLayout, stableScatterLayout } from "../features/learner-studio/canvas/scatter-layout";
+import { CANVAS_DOCK_CLEARANCE, HERO, cardSize, groupPositions, homeCamera, maximumVisibleScale, parallaxOffset, scatterLayout, stableScatterLayout } from "../features/learner-studio/canvas/scatter-layout";
 
 const mk = (id: string, createdAt: string, pos?: { x: number; y: number; r: number }) =>
   ({ id, createdAt, kind: "idea", pos });
@@ -72,6 +72,9 @@ test("zoomed screen rectangles clear the hero, dock and each other including ove
         ...shape, id: "card-" + index, createdAt: new Date(1000 * index).toISOString(),
       }));
       const occupied = [{ x: w / 2, y: h / 2, width: viewport.heroW, height: viewport.heroH }];
+      const cap = maximumVisibleScale(items, viewport);
+      const atLimit = stableScatterLayout(items, {}, { ...viewport, camera: { ...camera, s: cap } });
+      assert.ok(Object.values(atLimit).some(position => !position.overflow), "the zoom limit leaves a complete card visible");
       const initial = stableScatterLayout(items.slice(0, -1), {}, viewport);
       const layout = stableScatterLayout([...items].reverse(), initial, viewport);
       for (const item of items) {
