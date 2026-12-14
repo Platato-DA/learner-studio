@@ -26,6 +26,7 @@ export type IdleTurnRecoveryDecision =
   | { kind: "none" }
   | { kind: "resubscribe"; message: ReturnType<typeof buildResumeTurn> }
   | { kind: "reconcile" }
+  | { kind: "unconfirmed" }
   | { kind: "fail"; errorCode: "network_offline" };
 
 /**
@@ -50,13 +51,11 @@ export function decideIdleTurnRecovery(
   const streamProgressAt = input.streamProgressAt ?? input.updatedAt;
   if (transportInterrupted) {
     if (!input.activeTurnId) {
-      // Without a server turn id there is no proof the backend admitted the
-      // submission. Keep the existing unsent-submission/reconciliation path;
-      // calling this an assistant network failure would be a false durable fact.
-      if (input.now - input.updatedAt <= input.idleTimeoutMs) {
-        return { kind: "none" };
-      }
-      return { kind: "reconcile" };
+      // No remote ID means we cannot tell an accepted submission from a
+      // lost one. Keep its causal ID for a retry, without failing a reply.
+      return input.now - streamProgressAt >= NETWORK_FAILURE_IDLE_TIMEOUT_MS
+        ? { kind: "unconfirmed" }
+        : { kind: "none" };
     }
     if (input.now - streamProgressAt >= NETWORK_FAILURE_IDLE_TIMEOUT_MS) {
       return { kind: "fail", errorCode: "network_offline" };

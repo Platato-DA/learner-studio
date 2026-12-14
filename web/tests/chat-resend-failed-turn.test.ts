@@ -44,7 +44,7 @@ test("failed submissions stay visibly unsent and recoverable (#1594)", () => {
   assert.match(adapter, /submissionFailed: Boolean\(submissionId\)/);
   const list = source("features/chat/messages/ChatMessageList.tsx");
   assert.match(list, /failedSubmission/);
-  assert.match(list, /data-unsent="true"/);
+  assert.match(list, /data-unsent=\{msg\.submissionUnconfirmed \? undefined : "true"\}/);
   assert.match(list, /Not sent/);
   const workspace = source("features/chat/components/ChatWorkspace.tsx");
   assert.match(workspace, /state\.submissionFailed/);

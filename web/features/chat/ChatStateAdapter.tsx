@@ -9,6 +9,7 @@ import {
   moveFailedSubmissions,
   readFailedSubmissions,
   serverContainsFailedSubmission,
+  setSubmissionUnconfirmed,
   storeFailedSubmission,
   type FailedSubmissionRecord,
 } from "@/lib/failed-submissions";
@@ -229,9 +230,7 @@ export interface ChatState {
   /** True when the last turn ended in a failure (not a user cancel) and
    *  the session is no longer streaming. Drives the Resend affordance. */
   lastTurnFailed: boolean;
-  /** True when the tail of the transcript is a user row the server never
-   *  accepted (#1594). Drives the composer-adjacent error banner; the
-   *  error must not render as an assistant reply. */
+  /** A local user row needs attention, without a confirmed assistant turn. */
   submissionFailed: boolean;
   /** The text was recovered without its attachments or other request context. */
   submissionNeedsReview: boolean;
@@ -347,9 +346,9 @@ export interface MessageItem {
   trace?: MessageTraceMetadata;
   /** Edit-branching: id of the message this row continues. */
   parentMessageId?: number | null;
-  /** This submission never reached the server (#1594). Rendered with an
-   *  "unsent" marker; its requestSnapshot drives the retry. */
+  /** A recoverable user row. Its snapshot and causal ID drive the retry. */
   failedSubmission?: boolean;
+  submissionUnconfirmed?: boolean;
   failedSubmissionNeedsReview?: boolean;
   failedSubmissionNotSaved?: boolean;
   failedSubmissionId?: string;
@@ -445,9 +444,8 @@ type Action =
       errorMessage?: string;
       errorCode?: string;
       turnId?: string | null;
-      /** The turn never left this tab: the WebSocket could not connect, so
-       *  the server never saw the user's message (#1594). */
       submissionFailed?: boolean;
+      submissionUnconfirmed?: boolean;
     }
   | {
       type: "BIND_SERVER_SESSION";
@@ -581,6 +579,7 @@ function restoredFailedMessage(
     ...(snapshot.attachments?.length ? { attachments: snapshot.attachments } : {}),
     requestSnapshot: snapshot,
     failedSubmission: true,
+    submissionUnconfirmed: record.unconfirmed,
     failedSubmissionNeedsReview: record.retryRequiresReview,
     failedSubmissionId: record.submissionId,
   };
@@ -1069,14 +1068,8 @@ function reducer(state: ProviderState, action: Action): ProviderState {
     }
     case "STREAM_END": {
       const ending = state.sessions[action.key];
-      // A submission the server never received (#1594): drop the empty
-      // STREAM_START placeholder so the failure cannot read as an assistant
-      // reply that errored, and flag the optimistic user row as unsent
-      // instead. The connection error surfaces next to the composer, retry
-      // rides on the flagged row's request snapshot. Only this submission's
-      // own optimistic row qualifies — a regenerate or ask_user reply that
-      // cannot connect falls through to the standard failed handling below,
-      // where its user row is a row the server already holds.
+      // Before admission there is no assistant reply. Keep the optimistic
+      // user row, distinguishing a lost acknowledgement from a known failure.
       if (action.submissionFailed && ending) {
         const messages = [...ending.messages];
         const placeholder = messages[messages.length - 1];
@@ -1095,6 +1088,7 @@ function reducer(state: ProviderState, action: Action): ProviderState {
           messages[messages.length - 1] = {
             ...candidate,
             failedSubmission: true,
+            submissionUnconfirmed: action.submissionUnconfirmed,
           };
           return {
             ...state,
@@ -1896,7 +1890,13 @@ export function ChatStateAdapterProvider({
   const pendingRegenerateRef = useRef<Map<string, MessageItem>>(new Map());
   const pendingResendRef = useRef<Map<string, MessageItem>>(new Map());
   const pendingSubmissionIdsRef = useRef<
-    Map<string, { storageKey: string; sourceStorageKey?: string; submissionId: string; visibleSubmissionIds: string[] }>
+    Map<string, {
+      storageKey: string;
+      sourceStorageKey?: string;
+      submissionId: string;
+      unconfirmed: boolean;
+      visibleSubmissionIds: string[];
+    }>
   >(new Map());
   const resolvingResendRef = useRef<Set<string>>(new Set());
   // Parked (``waiting_input``) turns already resubscribed to on load, keyed
@@ -2300,6 +2300,9 @@ export function ChatStateAdapterProvider({
         // row was persisted either; transcript reconciliation uses the
         // client_submission_id stored on that row.
         const admittedPendingSubmission = pendingSubmissionIdsRef.current.get(effectiveKey);
+        if (submissionRejected && admittedPendingSubmission) {
+          setSubmissionUnconfirmed(admittedPendingSubmission.storageKey, admittedPendingSubmission.submissionId, false);
+        }
         if (!submissionRejected && event.turn_id && admittedPendingSubmission) {
           // A server terminal event is admission proof even when the turn
           // failed before durable message rows were written. Retire the local
@@ -2432,6 +2435,7 @@ export function ChatStateAdapterProvider({
           console.error("WebSocket failed to connect after retries");
           // Release the in-memory admission guard; the unsent draft still
           // carries its original submission ID and can be retried explicitly.
+          const unconfirmed = pendingSubmissionIdsRef.current.get(key)?.unconfirmed;
           if (submissionId) pendingSubmissionIdsRef.current.delete(key);
           dispatch({
             type: "STREAM_END",
@@ -2444,6 +2448,7 @@ export function ChatStateAdapterProvider({
             // Only a start_turn command never leaving this tab is an unsent
             // submission; an exhausted regenerate/reply retry is a failed turn.
             submissionFailed: Boolean(submissionId),
+            submissionUnconfirmed: unconfirmed,
           });
           // Surfaces the dead-after-N-retries case (different code path
           // from the close-while-streaming handler above). Same user
@@ -2470,6 +2475,11 @@ export function ChatStateAdapterProvider({
         });
       }
       runner.client.send(msg);
+      const pending = pendingSubmissionIdsRef.current.get(key);
+      if (pending && submissionId === pending.submissionId) {
+        pending.unconfirmed = true;
+        setSubmissionUnconfirmed(pending.storageKey, submissionId, true);
+      }
       return Promise.resolve(true);
     },
     [ensureRunner],
@@ -2922,11 +2932,24 @@ export function ChatStateAdapterProvider({
           streamProgressAt: session.streamProgressAt,
           now: Date.now(),
           idleTimeoutMs,
-          transportConnected: runner?.client.connected ?? false,
+          transportConnected: Boolean(runner?.client.connected && !runner.client.admissionInterrupted),
           browserOnline: navigator.onLine,
         });
         if (decision.kind === "none") continue;
 
+        if (decision.kind === "unconfirmed") {
+          const pending = pendingSubmissionIdsRef.current.get(key);
+          if (pending?.unconfirmed) {
+            pendingSubmissionIdsRef.current.delete(key);
+            runnersRef.current.delete(key);
+            runner?.client.disconnect();
+            dispatch({
+              type: "STREAM_END", key, status: "failed",
+              submissionFailed: true, submissionUnconfirmed: true,
+            });
+          }
+          continue;
+        }
         if (decision.kind === "fail") {
           // This is only a local network verdict: the server may still hold
           // the turn, so never rewrite the user row as an unsent submission.
@@ -3258,12 +3281,16 @@ export function ChatStateAdapterProvider({
       // Persist before attempting the socket, including a first turn that
       // has no server session yet. Replays reuse their original identity.
       const submissionStorageKey = failedSubmissionStorageKey(session);
+      const unconfirmed = Boolean(options?.retrySubmissionId && session.messages.some(
+        message => message.failedSubmissionId === submissionId && message.submissionUnconfirmed,
+      ));
       if (persistSubmission && submissionId && !replacesSubmissionId) {
         const saved = storeFailedSubmission(submissionStorageKey, {
           content,
           capability: effectiveCapability,
           requestSnapshot,
           submissionId,
+          unconfirmed,
         });
         dispatch({
           type: "SET_SUBMISSION_PERSISTENCE", key, submissionId,
@@ -3271,7 +3298,7 @@ export function ChatStateAdapterProvider({
         });
         if (!saved) {
           notify(i18n.t(
-            "This unsent message could not be saved in your browser. Copy it before leaving this page.",
+            "This message could not be saved in your browser. Copy it before leaving this page.",
           ), { tone: "error", durationMs: 10_000 });
         }
       }
@@ -3279,6 +3306,7 @@ export function ChatStateAdapterProvider({
         pendingSubmissionIdsRef.current.set(key, {
           storageKey: submissionStorageKey,
           submissionId,
+          unconfirmed,
           visibleSubmissionIds: [
             ...session.messages
               .map((message) => message.failedSubmissionId)
@@ -3458,6 +3486,7 @@ export function ChatStateAdapterProvider({
         type: "STREAM_END", key,
         status: pendingSubmission && !turnId ? "failed" : "cancelled",
         submissionFailed: Boolean(pendingSubmission && !turnId),
+        submissionUnconfirmed: pendingSubmission?.unconfirmed,
       });
     }
   }, []);
@@ -3658,7 +3687,8 @@ export function ChatStateAdapterProvider({
       { ...liveLastUser, requestSnapshot: liveLastUser.requestSnapshot },
       remote,
     );
-    if (decision.kind === "refresh") {
+    if (decision.kind === "refresh" ||
+        (liveLastUser.submissionUnconfirmed && decision.kind === "reconcile_regenerate")) {
       void loadSessionRef.current?.(session.sessionId);
       return;
     }

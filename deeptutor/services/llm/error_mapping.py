@@ -14,6 +14,8 @@ import logging
 import math
 import re
 
+import httpx
+
 # Import unified exceptions from exceptions.py
 from .exceptions import (
     LLMAPIError,
@@ -205,8 +207,9 @@ def _status_code(exc: Exception) -> int | None:
 
 
 def _model_not_found(exc: Exception) -> bool:
-    if _status_code(exc) == 404:
-        return True
+    status = _status_code(exc)
+    if status is not None:
+        return status == 404
     message = str(exc).lower()
     return "model" in message and (
         "not found" in message
@@ -225,7 +228,7 @@ def _model_not_found_error(exc: Exception, provider: str | None) -> LLMModelNotF
 
 _GLOBAL_RULES: list[MappingRule] = [
     MappingRule(
-        classifier=_instance_of(asyncio.TimeoutError, TimeoutError),
+        classifier=_instance_of(asyncio.TimeoutError, TimeoutError, httpx.TimeoutException),
         factory=lambda exc, provider: LLMTimeoutError(
             str(exc) or "Request timed out", provider=provider
         ),
@@ -312,61 +315,51 @@ def map_error(exc: Exception, provider: str | None = None) -> LLMError:
     ``LLMTimeoutError`` fell out as a bare ``LLMAPIError``), and callers such
     as the LightRAG adapter re-raise the terminal error and compare identity.
     A bare ``LLMAPIError`` is only the generic carrier, though, so an explicit
-    5xx status can still upgrade it to the precise provider-unavailable type.
-    Filling in ``provider`` when the raiser did not know it is therefore an
-    in-place write on the caller's exception — deliberate, and the only field
-    this function mutates on precise errors.
+    HTTP status can still upgrade it to a precise failure.
     """
     if isinstance(exc, LLMError):
         if exc.provider is None:
             exc.provider = provider
-        if type(exc) is LLMAPIError:
-            status_code = _status_code(exc)
-            if status_code is not None and status_code >= 500:
-                mapped = _provider_unavailable_error(exc, exc.provider)
-                mapped.details = {
-                    **exc.details,
-                    "technical_detail": str(exc),
-                }
-                mapped.message = user_error_summary(mapped)
-                return mapped
-        if type(exc) is not LLMError and "technical_detail" not in exc.details:
-            detail = str(exc)
-            if detail and detail != exc.message:
-                exc.details = {**exc.details, "technical_detail": detail}
-            exc.message = user_error_summary(exc)
-        return exc
+        provider = exc.provider
+        if type(exc) is not LLMAPIError:
+            if type(exc) is not LLMError and "technical_detail" not in exc.details:
+                detail = str(exc)
+                if detail and detail != exc.message:
+                    exc.details = {**exc.details, "technical_detail": detail}
+                exc.message = user_error_summary(exc)
+            return exc
 
-    # Heuristic check for status codes before rules
     status_code = _status_code(exc)
     if status_code in {401, 403}:
         mapped = LLMAuthenticationError(str(exc), provider=provider)
+    elif status_code == 404:
+        mapped = _model_not_found_error(exc, provider)
+    elif status_code == 408:
+        mapped = LLMTimeoutError(str(exc), provider=provider)
     elif status_code == 429:
         mapped = (
             _quota_exceeded_error(exc, provider)
             if _quota_exceeded(exc)
             else _rate_limit_error(exc, provider)
         )
-    elif _model_not_found(exc):
-        mapped = _model_not_found_error(exc, provider)
     elif status_code is not None and status_code >= 500:
         mapped = _provider_unavailable_error(exc, provider)
     else:
         mapped = None
-    if mapped is not None:
-        mapped.details = {**getattr(mapped, "details", {}), "technical_detail": str(exc)}
-        if type(mapped) is not LLMError:
-            mapped.message = user_error_summary(mapped)
-        return mapped
-
-    for rule in _GLOBAL_RULES:
-        if rule.classifier(exc):
-            mapped = rule.factory(exc, provider)
-            mapped.details = {**getattr(mapped, "details", {}), "technical_detail": str(exc)}
-            if type(mapped) is not LLMError:
-                mapped.message = user_error_summary(mapped)
-            return mapped
-
-    mapped = LLMAPIError(str(exc), status_code=status_code, provider=provider)
-    mapped.details = {**mapped.details, "technical_detail": str(exc)}
+    if mapped is None and isinstance(exc, LLMAPIError):
+        return exc
+    if mapped is None:
+        for rule in _GLOBAL_RULES:
+            if rule.classifier(exc):
+                mapped = rule.factory(exc, provider)
+                break
+    if mapped is None:
+        mapped = LLMAPIError(str(exc), status_code=status_code, provider=provider)
+    mapped.details = {
+        **(exc.details if isinstance(exc, LLMAPIError) else {}),
+        **mapped.details,
+        "technical_detail": str(exc),
+    }
+    if type(mapped) is not LLMAPIError:
+        mapped.message = user_error_summary(mapped)
     return mapped

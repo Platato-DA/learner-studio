@@ -1,6 +1,7 @@
 // Modified for Learner Studio (upstream DeepTutor v1.6.15); see NOTICE and MODIFICATIONS.md.
 import assert from "node:assert/strict";
 import test from "node:test";
+import { shouldReconnect } from "../features/chat/transport/reconnect-policy";
 import { CommandDeliveryError } from "../features/chat/transport/command-delivery";
 
 import {
@@ -437,6 +438,13 @@ test("acknowledged commands get a generated command_id when crypto.randomUUID is
 });
 
 
+test("a socket reopen does not reset the pending admission budget", () => {
+  const input = { attempt: 8, activeTurnId: null, pageVisible: true, admissionPending: true };
+  assert.equal(shouldReconnect({ ...input, admissionInterruptedMs: 14_999 }), true);
+  assert.equal(shouldReconnect({ ...input, admissionInterruptedMs: 15_000 }), false);
+  assert.equal(shouldReconnect({ ...input, activeTurnId: "live", admissionInterruptedMs: 180_000 }), true);
+});
+
 test("a pre-admission start_turn keeps reconnecting beyond the idle limit", () => {
   const { client, sockets, scheduler } = harness();
   client.connect();
@@ -457,6 +465,7 @@ test("a pre-admission start_turn keeps reconnecting beyond the idle limit", () =
     const socket = sockets.at(-1);
     assert.ok(socket, `reconnect ${i} should open a socket`);
     socket.open();
+    assert.equal(client.admissionInterrupted, true);
     assert.equal(
       socket.sent.some((item) => item.client_submission_id === "admission-race-regression"),
       true,

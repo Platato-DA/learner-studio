@@ -297,7 +297,12 @@ describe('empty reply outcomes', () => {
     [
       'quota_exceeded',
       'The model provider quota was reached. Check model settings or the provider plan.',
-      false,
+      true,
+    ],
+    [
+      'model_not_found',
+      'The configured model was not found. Check the model name.',
+      true,
     ],
     [
       'rate_limited',
@@ -347,6 +352,19 @@ describe('unsent message recovery actions', () => {
     { id: -2, role: 'user' as const, content: 'same outline request', parentMessageId: -1, failedSubmission: true },
   ];
 
+  it('distinguishes an unconfirmed send from an unsent draft', async () => {
+    const retry = vi.fn(async () => true);
+    render(<ChatMessageList messages={[{ ...pending[0], submissionUnconfirmed: true }]}
+      isStreaming={false} onRetryFailedSubmission={retry}
+      onCopyAssistantMessage={vi.fn()} onRegenerateMessage={vi.fn()} />);
+    expect(screen.getByText('Submission not confirmed')).toBeVisible();
+    expect(screen.queryByText('Not sent')).toBeNull();
+    expect(document.querySelector('[data-unsent]')).toBeNull();
+    expect(document.querySelector('[data-submission-unconfirmed="true"]')).toBeVisible();
+    await userEvent.setup().click(screen.getByRole('button', { name: 'Retry' }));
+    expect(retry).toHaveBeenCalledWith(-1);
+  });
+
   it('offers discard and causal retry for each pending record', async () => {
     const discard = vi.fn(() => true);
     const retry = vi.fn(async () => true);
@@ -356,6 +374,7 @@ describe('unsent message recovery actions', () => {
       onRetryFailedSubmission={retry}
       onDiscardFailedSubmission={discard} onEditMessage={edit} />);
     expect(screen.getAllByText('Not sent')).toHaveLength(2);
+    expect(document.querySelectorAll('[data-unsent="true"]')).toHaveLength(2);
     expect(screen.queryByRole('button', { name: 'Edit' })).toBeNull();
     const user = userEvent.setup();
     await user.click(screen.getAllByRole('button', { name: 'Discard unsent draft' })[0]);

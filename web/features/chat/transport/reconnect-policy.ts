@@ -1,4 +1,6 @@
 // Modified for Learner Studio (upstream DeepTutor v1.6.15); see NOTICE and MODIFICATIONS.md.
+import { NETWORK_FAILURE_IDLE_TIMEOUT_MS } from "@/lib/chat-idle-recovery";
+
 const BASE_DELAY_MS = 250;
 const MAX_DELAY_MS = 8_000;
 const IDLE_ATTEMPT_LIMIT = 5;
@@ -19,8 +21,12 @@ export function shouldReconnect(input: {
   attempt: number;
   activeTurnId: string | null;
   admissionPending?: boolean;
+  admissionInterruptedMs?: number;
   pageVisible: boolean;
 }): boolean {
-  if (!input.pageVisible && !input.activeTurnId && !input.admissionPending) return false;
-  return Boolean(input.activeTurnId || input.admissionPending) || input.attempt < IDLE_ATTEMPT_LIMIT;
+  if (input.activeTurnId) return true;
+  if (input.admissionPending) {
+    return (input.admissionInterruptedMs ?? 0) < NETWORK_FAILURE_IDLE_TIMEOUT_MS;
+  }
+  return input.pageVisible && input.attempt < IDLE_ATTEMPT_LIMIT;
 }
