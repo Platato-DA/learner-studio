@@ -160,12 +160,16 @@ def test_send_tree_signal_falls_back_to_single_pid_without_pgid(monkeypatch) -> 
     assert killpg_calls == []
 
 
-def test_send_tree_signal_ignores_missing_pid(monkeypatch) -> None:
+@pytest.mark.parametrize("pid", [None, 0, -1, -5100])
+def test_send_tree_signal_ignores_missing_or_nonprocess_pid(monkeypatch, pid) -> None:
     kill_calls: list[tuple[int, signal.Signals]] = []
     monkeypatch.setattr(launcher.os, "name", "posix")
     monkeypatch.setattr(launcher.os, "kill", lambda pid, sig: kill_calls.append((pid, sig)))
 
-    launcher._send_tree_signal(None, None, signal.SIGTERM)
+    monkeypatch.setattr(
+        launcher.os, "killpg", lambda *_: pytest.fail("not a process"), raising=False
+    )
+    launcher._send_tree_signal(pid, None, signal.SIGTERM)
 
     assert kill_calls == []
 

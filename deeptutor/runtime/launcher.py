@@ -284,7 +284,9 @@ def _no_window_kwargs() -> dict[str, Any]:
 
 
 def _send_tree_signal(pid: int | None, pgid: int | None, sig: signal.Signals | int) -> None:
-    if pid is None:
+    # A PID from listener discovery must be a single process. On POSIX,
+    # kill(0, sig) targets our group and negative values are group selectors.
+    if pid is None or pid <= 0:
         return
     if os.name == "nt":
         cmd = ["taskkill", "/PID", str(pid), "/T"]
