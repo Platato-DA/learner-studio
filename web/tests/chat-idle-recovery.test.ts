@@ -140,6 +140,7 @@ test("an unadmitted submission is not mislabelled as an offline assistant failur
   });
 
   assert.notEqual(decision.kind, "fail");
+  assert.equal(decision.kind, "unconfirmed");
 });
 
 test("a resubscribe touch does not masquerade as stream progress while offline", () => {

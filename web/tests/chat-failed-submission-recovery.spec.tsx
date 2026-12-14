@@ -229,6 +229,8 @@ function Harness() {
         setReadingMaterial("deadbeef", 2);
         setReadingViewport({ locator: 7, selection: "old passage", timeSeconds: 12 });
       }}>Prepare reading</button>
+      <output data-testid="streaming">{String(state.isStreaming)}</output>
+      <output data-testid="uncertain">{String(state.messages.at(-1)?.submissionUnconfirmed === true)}</output>
       <div data-testid="submissionFailed">
         {String(state.submissionFailed)}
       </div>
@@ -923,6 +925,43 @@ it("preserves text after storage quota errors without offering an incomplete res
   });
   expect(screen.getByTestId("submissionNeedsReview").textContent).toBe("true");
   expect(screen.getByTestId("lastTurnFailed").textContent).toBe("false");
+});
+
+it.each(["offline", "closed"])("settles a %s socket before SESSION and retries the original ID after reload", async (mode) => {
+  vi.useFakeTimers();
+  try {
+    fixture.connected = true;
+    const view = render(<ChatStateAdapterProvider><Harness /></ChatStateAdapterProvider>);
+    fireEvent.click(screen.getByText("Send"));
+    expect(fixture.sent).toHaveLength(1);
+    const submissionId = fixture.sent[0].client_submission_id;
+    expect(submissionId).toBeTruthy();
+    await act(async () => vi.advanceTimersByTimeAsync(650));
+    if (mode === "offline") vi.spyOn(navigator, "onLine", "get").mockReturnValue(false);
+    else {
+      fixture.connected = false;
+      fixture.close?.();
+    }
+    await act(async () => vi.advanceTimersByTimeAsync(25_000));
+    expect(screen.getByTestId("streaming")).toHaveTextContent("false");
+    expect(screen.getByTestId("uncertain")).toHaveTextContent("true");
+    expect(readMessages()).toEqual([{ role: "user", content: "Hello offline", failed: true }]);
+    expect(readFailedSubmission("draft:general")).toMatchObject({ submissionId, unconfirmed: true });
+    view.unmount();
+    fixture.connected = true;
+    vi.restoreAllMocks();
+    render(<ChatStateAdapterProvider><Harness /></ChatStateAdapterProvider>);
+    expect(screen.getByTestId("uncertain")).toHaveTextContent("true");
+    await act(async () => fireEvent.click(screen.getByText("Retry first unsent")));
+    expect(fixture.sent).toHaveLength(2);
+    expect(fixture.sent[1]).toMatchObject({
+      type: "start_turn", content: "Hello offline", client_submission_id: submissionId,
+    });
+    expect(readFailedSubmissions("draft:general")).toHaveLength(1);
+  } finally {
+    vi.restoreAllMocks();
+    vi.useRealTimers();
+  }
 });
 
 it("restores a failed first message in a draft and can retry after reload", async () => {

@@ -112,6 +112,10 @@ export class UnifiedTurnClient {
     });
   }
 
+  get admissionInterrupted(): boolean {
+    return this.runtime.admissionInterrupted;
+  }
+
   get connected(): boolean {
     return this.connectionState === "connected";
   }

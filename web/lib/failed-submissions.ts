@@ -19,6 +19,8 @@ export interface FailedSubmissionRecord {
   priorMatchingUserIds?: string[];
   /** The text survived, but its request context could not be stored. */
   retryRequiresReview?: boolean;
+  /** Sent to the socket, but no acceptance or rejection has arrived. */
+  unconfirmed?: boolean;
 }
 
 const MAX_AGE_MS = 7 * 24 * 60 * 60 * 1000;
@@ -251,6 +253,7 @@ export function storeFailedSubmission(
     capability?: string | null;
     requestSnapshot: FailedSubmissionSnapshot;
     submissionId?: string;
+    unconfirmed?: boolean;
     priorMatchingUserIds?: string[];
   },
 ): string | null {
@@ -266,9 +269,30 @@ export function storeFailedSubmission(
       Date.now(), (clearedIds(sessionId).get(submissionId) ?? 0) + 1,
     ),
     submissionId,
+    unconfirmed: submission.unconfirmed ?? false,
     priorMatchingUserIds: submission.priorMatchingUserIds ?? [],
   };
   return persistRecord(sessionId, record) ? submissionId : null;
+}
+
+/** Update only existing copies without resurrecting a cleared submission
+ * or replacing a quota fallback with a different snapshot. */
+export function setSubmissionUnconfirmed(
+  sessionId: string, submissionId: string, unconfirmed: boolean,
+): void {
+  if (recoveryPrincipal() === null) return;
+  const key = recordKey(sessionId, submissionId);
+  for (const scope of ["local", "session"] as const) {
+    const raw = browserStorage.readRaw(scope, key);
+    if (!raw) continue;
+    try {
+      const record: unknown = JSON.parse(raw);
+      if (!isRecord(record) || record.submissionId !== submissionId) continue;
+      if (browserStorage.readRaw(scope, key) === raw) {
+        browserStorage.writeRaw(scope, key, JSON.stringify({ ...record, unconfirmed }));
+      }
+    } catch { /* Ignore unreadable recovery records. */ }
+  }
 }
 
 /** Read this owner's local and tab fallback records. Unowned legacy data is

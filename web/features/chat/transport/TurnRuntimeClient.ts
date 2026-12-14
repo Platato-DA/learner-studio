@@ -129,6 +129,12 @@ export class TurnRuntimeClient {
   private connectionState: RuntimeConnectionState = "idle";
   private terminalObserved = false;
   private admissionPending = false;
+  private admissionInterruptedAt: number | null = null;
+
+  // A new socket alone does not prove the original start was accepted.
+  get admissionInterrupted(): boolean {
+    return this.admissionPending && this.admissionInterruptedAt !== null;
+  }
 
   constructor(options: TurnRuntimeClientOptions) {
     this.options = {
@@ -245,6 +251,7 @@ export class TurnRuntimeClient {
     const record = command as unknown as Record<string, unknown>;
     if ((command.type === "start_turn" || command.type === "message") && typeof record.client_submission_id === "string" && record.client_submission_id) {
       this.admissionPending = true;
+      this.admissionInterruptedAt = null;
     }
     const prepared = prepareCommand(command);
     const pending: PendingCommand = {
@@ -282,6 +289,7 @@ export class TurnRuntimeClient {
 
   stop(): void {
     this.stopped = true;
+    this.admissionPending = false;
     this.clearReconnect();
     this.clearReplayProbe();
     const socket = this.socket;
@@ -338,7 +346,14 @@ export class TurnRuntimeClient {
       return;
     }
     if (event.type === "protocol_error") {
-      if (event.error_code === "start_turn_rejected") this.admissionPending = false;
+      if (this.admissionPending && [
+        "start_turn_rejected", "invalid_command", "invalid_json",
+        "unsupported_protocol_version", "unknown_message_type",
+      ].includes(event.error_code)) {
+        this.admissionPending = false;
+        this.pending = this.pending.filter(({ command }) =>
+          command.type !== "start_turn" && command.type !== "message");
+      }
       this.options.onDiagnostic?.(
         `turn protocol error; code=${event.error_code}; retryable=${String(event.retryable)}`,
       );
@@ -414,6 +429,7 @@ export class TurnRuntimeClient {
     this.socket = null;
     this.clearReplayProbe();
     if (this.stopped) return;
+    if (this.admissionPending) this.admissionInterruptedAt ??= Date.now();
     this.setState(this.turnId ? "recovering" : "connecting");
     this.scheduleReconnect();
   }
@@ -424,6 +440,8 @@ export class TurnRuntimeClient {
         attempt: this.reconnectAttempt,
         activeTurnId: this.turnId,
         admissionPending: this.admissionPending,
+        admissionInterruptedMs: this.admissionInterruptedAt === null
+          ? 0 : Date.now() - this.admissionInterruptedAt,
         pageVisible: this.pageVisible,
       })
     ) {

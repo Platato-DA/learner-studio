@@ -67,11 +67,13 @@ from deeptutor.services.course_materials.grounding import GroundedAnswer, genera
 from deeptutor.services.llm import (
     LLMProviderTransportError,
     LLMReasoningBudgetExhausted,
+    LLMTimeoutError,
     clean_thinking_tags,
     supports_streaming,
 )
 from deeptutor.services.llm import finish_was_truncated as _finish_was_truncated
 from deeptutor.services.llm.capabilities import threads_session_id
+from deeptutor.services.llm.error_mapping import map_error
 from deeptutor.services.llm.image_replay import deduplicate_user_images
 from deeptutor.services.llm.multimodal import (
     has_image_parts,
@@ -129,8 +131,6 @@ async def _bounded_stream_chunks(stream: Any):
             yield await asyncio.wait_for(iterator.__anext__(), _STREAM_IDLE_TIMEOUT_SECONDS)
         except StopAsyncIteration:
             return
-        except TimeoutError:
-            raise LLMProviderTransportError("The model provider stream timed out.") from None
 
 
 def _reasoning_budget_exhausted(result: "LLMCallResult", max_tokens: int) -> bool:
@@ -814,7 +814,8 @@ class AgentLoop:
                 # stream emitted output, however, replay is unsafe: a second
                 # completion would mix new prose with the visible partial one.
                 if state.rounds == 0 or (
-                    isinstance(exc, LLMProviderTransportError) and exc.partial_response
+                    isinstance(exc, (LLMProviderTransportError, LLMTimeoutError))
+                    and exc.partial_response
                 ):
                     raise
                 logger.warning(
@@ -1258,7 +1259,7 @@ class AgentLoop:
                 tool_schemas=None,  # tools disabled so the model must finish
                 defer_visible_output=self._course_gate_for_turn() is not None,
             )
-        except LLMProviderTransportError:
+        except (LLMProviderTransportError, LLMTimeoutError):
             # Preserve the structured retryable error. Treating an unavailable
             # provider as a successful empty answer hides the real failure and
             # prevents callers from offering an accurate retry action.
@@ -1349,7 +1350,7 @@ class AgentLoop:
                 provider_response_state=provider_response_state,
                 failure_kind="empty_visible_answer",
             )
-        gate = self._course_gate_for_turn()
+        gate = self._course_gate_for_turn() if final_text else None
         if gate is not None:
             # A course answer becomes the gated text and nothing else: withheld
             # paragraphs never reach the reader, and an answer with nothing
@@ -1906,7 +1907,9 @@ class AgentLoop:
                     )
                 raise
             except Exception as exc:
-                if not is_transient_transport_error(exc):
+                mapped = map_error(exc)
+                timed_out = isinstance(mapped, LLMTimeoutError)
+                if not timed_out and not is_transient_transport_error(exc):
                     if text_parts or reasoning_parts:
                         messages.append(
                             _assistant_round_message(
@@ -1937,7 +1940,7 @@ class AgentLoop:
                             trace_meta,
                             {
                                 "trace_kind": "warning",
-                                "error_code": "provider_transport",
+                                "error_code": "timeout" if timed_out else "provider_transport",
                                 "retry_attempt": attempt + 1,
                             },
                         ),
@@ -1965,12 +1968,17 @@ class AgentLoop:
                         {
                             "trace_kind": "call_status",
                             "call_state": "failed",
-                            "error_code": "provider_transport",
+                            "error_code": "timeout" if timed_out else "provider_transport",
                             "retryable": True,
                             "partial_response": partial_response,
                         },
                     ),
                 )
+                if isinstance(mapped, LLMTimeoutError):
+                    mapped.partial_response = partial_response
+                    if mapped is exc:
+                        raise
+                    raise mapped from exc
                 message = self.pipeline._t(
                     (
                         "notices.provider_stream_interrupted"

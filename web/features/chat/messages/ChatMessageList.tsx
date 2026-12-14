@@ -176,6 +176,7 @@ interface ChatMessageItem {
   /** The server never accepted this submission (#1594) — rendered as an
    *  unsent message, not an ordinary sent one. */
   failedSubmission?: boolean;
+  submissionUnconfirmed?: boolean;
   failedSubmissionNeedsReview?: boolean;
   orphanedFailedTurn?: OrphanedFailedTurn;
 }
@@ -1935,11 +1936,12 @@ export const UserMessage = memo(function UserMessage({
             visible so an old pending submission can be resolved in place. */}
         {!editing && msg.failedSubmission ? (
           <div
-            data-unsent="true"
+            data-unsent={msg.submissionUnconfirmed ? undefined : "true"}
+            data-submission-unconfirmed={msg.submissionUnconfirmed || undefined}
             className="flex items-center gap-1 pr-1 text-[11px] font-medium text-[var(--destructive)]"
           >
             <AlertCircle className="h-3.5 w-3.5" aria-hidden="true" />
-            {t("Not sent")}
+            {msg.submissionUnconfirmed ? t("Submission not confirmed") : t("Not sent")}
             {onRetryFailedSubmission && !msg.failedSubmissionNeedsReview && typeof msg.id === "number" && (
               <button type="button" disabled={editDisabled || retrying} onClick={async () => {
                 if (retrying || typeof msg.id !== "number") return;
@@ -1950,7 +1952,7 @@ export const UserMessage = memo(function UserMessage({
             {onDiscardFailedSubmission && typeof msg.id === "number" && msg.id < 0 && (
               <button type="button" onClick={() => void discardDraft()} disabled={editDisabled || discarding}
                 className="ml-2 rounded-md px-2 py-1 text-[var(--muted-foreground)] transition-colors hover:bg-[var(--muted)]/50 disabled:cursor-not-allowed disabled:opacity-40">
-                {discarding ? t("Discarding…") : t("Discard unsent draft")}
+                {discarding ? t("Discarding…") : msg.submissionUnconfirmed ? t("Discard local copy") : t("Discard unsent draft")}
               </button>
             )}
           </div>
@@ -2543,7 +2545,7 @@ export const ChatMessageList = memo(function ChatMessageList({
                   <span className="min-w-0 flex-1 text-[12px] leading-[1.5] text-[var(--foreground)]">
                     {friendlyError}
                   </span>
-                  {errorCode === "llm_not_configured" || errorCode === "auth_failed" ? (
+                  {["llm_not_configured", "auth_failed", "model_not_found", "quota_exceeded"].includes(errorCode) ? (
                     <Link href="/settings/llm" className="shrink-0 rounded-md bg-[var(--foreground)] px-2 py-1 text-[11.5px] font-medium text-[var(--background)]">
                       {copy("去配置模型", "Configure model")}
                     </Link>

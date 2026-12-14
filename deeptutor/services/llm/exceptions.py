@@ -119,6 +119,7 @@ class LLMTimeoutError(LLMAPIError):
     ):
         super().__init__(message, status_code=408, provider=provider)
         self.timeout = timeout
+        self.partial_response = False
 
 
 class LLMRateLimitError(LLMAPIError):

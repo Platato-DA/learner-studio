@@ -2,6 +2,7 @@
 
 from datetime import datetime, timezone
 
+import httpx
 import pytest
 
 from deeptutor.services.llm.error_mapping import (
@@ -148,6 +149,34 @@ def test_map_error_table_preserves_public_semantics(
     assert user_error_summary(mapped) == public_turn_error(mapped)
     assert SECRET_DETAIL not in user_error_summary(mapped)
     assert SECRET_DETAIL not in public_turn_error(mapped)
+
+
+@pytest.mark.parametrize("factory", [DummyError, LLMAPIError])
+@pytest.mark.parametrize(
+    ("status", "code"),
+    [
+        (401, "auth_failed"),
+        (404, "model_not_found"),
+        (408, "timeout"),
+        (429, "rate_limited"),
+        (500, "provider_unavailable"),
+        (503, "provider_unavailable"),
+    ],
+)
+def test_explicit_status_beats_misleading_model_message(factory, status, code):
+    raw = factory("model not found in upstream", status_code=status)
+    mapped = map_error(raw, provider="fixture")
+    assert mapped.error_code == code
+    assert mapped.status_code == status
+    assert mapped.provider == "fixture"
+
+
+def test_read_timeout_and_wrapped_quota():
+    assert map_error(httpx.ReadTimeout("read stalled")).error_code == "timeout"
+    error = LLMAPIError("insufficient_quota", status_code=429, details={"request": "fixture"})
+    mapped = map_error(error)
+    assert mapped.error_code == "quota_exceeded"
+    assert mapped.details["request"] == "fixture"
 
 
 def test_unknown_mapping_never_echoes_provider_internals() -> None:

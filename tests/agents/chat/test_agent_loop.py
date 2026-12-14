@@ -25,7 +25,11 @@ from deeptutor.core.trace import ANSWER_BEARING_CALL_KINDS
 from deeptutor.learning.models import KnowledgePoint, LearningModule, LearningProgress
 from deeptutor.learning.storage import LearningStore
 from deeptutor.runtime.stream_bus import StreamBus
-from deeptutor.services.llm import LLMProviderTransportError, LLMReasoningBudgetExhausted
+from deeptutor.services.llm import (
+    LLMProviderTransportError,
+    LLMReasoningBudgetExhausted,
+    LLMTimeoutError,
+)
 from deeptutor.services.llm.provider_core.openai_responses import convert_messages
 
 
@@ -2761,14 +2765,13 @@ async def test_midloop_transport_failure_retries_current_round(
     progress = [
         e.content
         for e in events
-        if e.type == StreamEventType.PROGRESS
-        and e.metadata.get("error_code") == "provider_transport"
+        if e.type == StreamEventType.PROGRESS and e.metadata.get("error_code") == "timeout"
     ]
     assert progress == ["The model provider connection was interrupted; retrying."]
 
 
 @pytest.mark.asyncio
-@pytest.mark.parametrize("phase", ["connect", "stream", "partial_stream"])
+@pytest.mark.parametrize("phase", ["connect", "stream", "partial_stream", "iterator_timeout"])
 async def test_cold_start_stalled_provider_settles_with_bounded_retries(monkeypatch, phase):
     """#1421: a provider that never raises its own timeout cannot hold discovery forever."""
     attempts = []
@@ -2776,6 +2779,8 @@ async def test_cold_start_stalled_provider_settles_with_bounded_retries(monkeypa
 
     async def stalled_stream():
         try:
+            if phase == "iterator_timeout":
+                raise TimeoutError("iterator stalled")
             if phase == "partial_stream":
                 yield _llm_chunk(content="Partial answer.")
             await asyncio.Event().wait()
@@ -2799,11 +2804,12 @@ async def test_cold_start_stalled_provider_settles_with_bounded_retries(monkeypa
     bus = StreamBus()
     events, consumer = await _collect_bus_events(bus)
     try:
-        with pytest.raises(LLMProviderTransportError) as failure:
+        with pytest.raises(LLMTimeoutError) as failure:
             await asyncio.wait_for(
                 pipeline.run(UnifiedContext(session_id="cold", user_message="Hello"), bus), 1
             )
         assert failure.value.retryable
+        assert failure.value.error_code == "timeout"
         assert len(attempts) == (1 if phase == "partial_stream" else 3)
         assert failure.value.partial_response is (phase == "partial_stream")
         if phase != "connect":
@@ -2811,12 +2817,22 @@ async def test_cold_start_stalled_provider_settles_with_bounded_retries(monkeypa
     finally:
         await bus.close()
         await consumer
-    assert sum(event.metadata.get("error_code") == "provider_transport" for event in events) >= 1
+    assert sum(event.metadata.get("error_code") == "timeout" for event in events) == len(attempts)
 
 
 @pytest.mark.asyncio
+@pytest.mark.parametrize(
+    ("error_type", "expected_type", "expected_code"),
+    [
+        (ConnectionError, LLMProviderTransportError, "provider_transport"),
+        (TimeoutError, LLMTimeoutError, "timeout"),
+    ],
+)
 async def test_first_round_transport_failure_retries_then_becomes_structured_error(
     monkeypatch: pytest.MonkeyPatch,
+    error_type,
+    expected_type,
+    expected_code,
 ) -> None:
     """An unavailable provider gets bounded retries and a safe UI error."""
 
@@ -2828,7 +2844,7 @@ async def test_first_round_transport_failure_retries_then_becomes_structured_err
             class _Completions:
                 async def create(self, **kwargs):
                     parent.call_count += 1
-                    raise TimeoutError("Request timed out.")
+                    raise error_type("Request timed out.")
 
             class _Chat:
                 def __init__(self) -> None:
@@ -2845,7 +2861,7 @@ async def test_first_round_transport_failure_retries_then_becomes_structured_err
 
     bus = StreamBus()
     _events, consumer = await _collect_bus_events(bus)
-    with pytest.raises(LLMProviderTransportError) as raised:
+    with pytest.raises(expected_type) as raised:
         await pipeline.run(
             UnifiedContext(session_id="s1", user_message="x", enabled_tools=["web_search"]),
             bus,
@@ -2854,15 +2870,25 @@ async def test_first_round_transport_failure_retries_then_becomes_structured_err
     await consumer
 
     assert client.call_count == 3
-    assert raised.value.error_code == "provider_transport"
+    assert raised.value.error_code == expected_code
     assert raised.value.retryable is True
     assert raised.value.partial_response is False
-    assert str(raised.value) == "Unable to reach the model provider. Please retry."
+    if expected_code == "timeout":
+        assert raised.value.status_code == 408
+        assert "timed out" in str(raised.value)
+    else:
+        assert str(raised.value) == "Unable to reach the model provider. Please retry."
 
 
 @pytest.mark.asyncio
+@pytest.mark.parametrize(
+    ("error_type", "expected_code"),
+    [(httpx.ConnectTimeout, "timeout"), (httpx.ConnectError, "provider_transport")],
+)
 async def test_transport_failure_before_output_recovers_without_duplicate_content(
     monkeypatch: pytest.MonkeyPatch,
+    error_type,
+    expected_code,
 ) -> None:
     class _RecoveringClient:
         def __init__(self) -> None:
@@ -2873,7 +2899,7 @@ async def test_transport_failure_before_output_recovers_without_duplicate_conten
                 async def create(self, **kwargs):
                     parent.call_count += 1
                     if parent.call_count == 1:
-                        raise httpx.ConnectTimeout("provider handshake timed out")
+                        raise error_type("provider handshake timed out")
                     return _async_llm_stream([_llm_chunk(content="Recovered.")])
 
             self.chat = SimpleNamespace(completions=_Completions())
@@ -2893,7 +2919,7 @@ async def test_transport_failure_before_output_recovers_without_duplicate_conten
         event
         for event in events
         if event.type == StreamEventType.PROGRESS
-        and event.metadata.get("error_code") == "provider_transport"
+        and event.metadata.get("error_code") == expected_code
     ]
     assert len(retry_events) == 1
     assert retry_events[0].metadata["retry_attempt"] == 1
@@ -3009,8 +3035,18 @@ async def test_later_round_midstream_transport_failure_is_not_forced_finished(
 
 
 @pytest.mark.asyncio
+@pytest.mark.parametrize(
+    ("error_type", "expected_type", "expected_code"),
+    [
+        (ConnectionError, LLMProviderTransportError, "provider_transport"),
+        (TimeoutError, LLMTimeoutError, "timeout"),
+    ],
+)
 async def test_forced_finish_transport_failure_remains_structured(
     monkeypatch: pytest.MonkeyPatch,
+    error_type,
+    expected_type,
+    expected_code,
 ) -> None:
     """A failed salvage request must stay retryable instead of completing."""
 
@@ -3038,7 +3074,7 @@ async def test_forced_finish_transport_failure_remains_structured(
                         )
                     if parent.call_count == 2:
                         raise RuntimeError("mid-loop application failure")
-                    raise TimeoutError("provider unavailable during forced finish")
+                    raise error_type("provider unavailable during forced finish")
 
             self.chat = SimpleNamespace(completions=_Completions())
 
@@ -3051,7 +3087,7 @@ async def test_forced_finish_transport_failure_remains_structured(
 
     bus = StreamBus()
     _events, consumer = await _collect_bus_events(bus)
-    with pytest.raises(LLMProviderTransportError) as raised:
+    with pytest.raises(expected_type) as raised:
         await pipeline.run(
             UnifiedContext(session_id="s1", user_message="Look up", enabled_tools=["web_search"]),
             bus,
@@ -3061,7 +3097,7 @@ async def test_forced_finish_transport_failure_remains_structured(
 
     # Tool round + failed ordinary round + three bounded finish attempts.
     assert client.call_count == 5
-    assert raised.value.error_code == "provider_transport"
+    assert raised.value.error_code == expected_code
     assert raised.value.retryable is True
     assert raised.value.partial_response is False
 

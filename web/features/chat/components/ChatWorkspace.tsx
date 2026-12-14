@@ -3083,9 +3083,11 @@ export default function ChatWorkspace({ embedded = false, onClose }: { embedded?
                     />
                     <span className="min-w-0 flex-1 text-[12px] leading-[1.5] text-[var(--foreground)]">
                       {state.submissionNotSaved
-                        ? t("This unsent message could not be saved in your browser. Copy it before leaving this page.")
+                        ? t("This message could not be saved in your browser. Copy it before leaving this page.")
                         : state.submissionNeedsReview
                         ? t("Message text was saved, but its attachments or settings could not be restored. Copy it and send again.")
+                        : state.messages.at(-1)?.submissionUnconfirmed
+                        ? t("Submission not confirmed. Reconnect and retry with the same message ID.")
                         : t("Couldn't reach the server. Please check your connection and retry.")}
                     </span>
                     {!state.submissionNeedsReview ? (
@@ -3094,7 +3096,7 @@ export default function ChatWorkspace({ embedded = false, onClose }: { embedded?
                         onClick={handleResendMessage}
                         className="shrink-0 rounded-md px-2 py-1 text-[11.5px] font-medium text-[var(--foreground)] hover:bg-[var(--muted)]"
                       >
-                        {t("Resend")}
+                        {state.messages.at(-1)?.submissionUnconfirmed ? t("Retry") : t("Resend")}
                       </button>
                     ) : null}
                   </div>

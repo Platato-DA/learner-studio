@@ -298,6 +298,12 @@ async def test_empty_finish_with_evidence_skips_gate_and_reports_the_honest_fail
     assert outcome.failure_kind == "empty_visible_answer"
     assert review_calls == []
     assert loop._course_citation_report(outcome.final_text, []) is None
+    for empty in ("", "  "):
+        allowed = await loop._finalize_finish(empty, allow_empty=True)
+        assert allowed.completed is True
+        assert allowed.final_text == ""
+        assert allowed.failure_kind != "unverified_answer"
+        assert review_calls == []
 
 
 @pytest.mark.asyncio
