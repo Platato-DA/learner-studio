@@ -302,7 +302,9 @@ def _send_tree_signal(pid: int | None, pgid: int | None, sig: signal.Signals | i
         if completed.returncode not in (0, 128):
             raise RuntimeError(f"taskkill {pid} failed with exit code {completed.returncode}")
         return
-    if os.name != "nt" and pgid is not None:
+    # Only a dedicated group leader can own the tree. Never signal the
+    # launcher or its siblings, including when reusing an existing frontend.
+    if pgid == pid and pgid > 1 and pgid != os.getpgrp():
         os.killpg(pgid, sig)
     else:
         os.kill(pid, sig)
@@ -417,7 +419,8 @@ def _spawn(
     process = subprocess.Popen(command, **kwargs)  # type: ignore[arg-type,call-overload]
     thread = threading.Thread(target=_stream_output, args=(name, process), daemon=True)
     thread.start()
-    return ManagedProcess(name=name, process=process, pgid=_get_pgid(process.pid))
+    pgid = None if share_process_group else _get_pgid(process.pid)
+    return ManagedProcess(name=name, process=process, pgid=pgid)
 
 
 def _host_accepts_connection(host: str, port: int) -> bool:

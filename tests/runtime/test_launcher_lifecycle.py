@@ -3,16 +3,18 @@
 Covers the tree-termination path (``_terminate`` / ``_send_tree_signal``),
 port-listener cleanup (``_kill_port_listeners``) and marker-file corruption
 tolerance for the packaged-web cache, the source production build and the
-detached-runtime state. Every child process is mocked — no real service is
-started and no product code is changed.
+detached-runtime state. The signal integration test uses short-lived children
+in a dedicated session. No service is started.
 """
 
 from __future__ import annotations
 
 import json
+import os
 from pathlib import Path
 import signal
 import subprocess
+import sys
 from typing import Any
 
 import pytest
@@ -100,6 +102,49 @@ def test_send_tree_signal_uses_process_group_when_known(monkeypatch) -> None:
 
     assert killpg_calls == [(4242, signal.SIGTERM)]
     assert kill_calls == []
+
+
+@pytest.mark.skipif(os.name != "posix", reason="Unix process groups")
+@pytest.mark.parametrize("shared", [True, False])
+def test_real_termination_spares_launcher_and_sibling(shared: bool) -> None:
+    # Keep even a regressed killpg inside the fixture session.
+    script = """
+import os, signal, subprocess, sys
+from pathlib import Path
+from deeptutor.runtime import launcher
+received = []
+signal.signal(signal.SIGTERM, lambda sig, frame: received.append(sig))
+sibling = subprocess.Popen(["sleep", "15"])
+target = launcher._spawn(["sleep", "15"], cwd=Path.cwd(), env=os.environ.copy(),
+                         name="test", share_process_group=sys.argv[1] == "True")
+try:
+    assert (os.getpgid(target.process.pid) == os.getpgrp()) == (sys.argv[1] == "True")
+    launcher._terminate(target)
+    assert target.process.wait(timeout=2) == -signal.SIGTERM
+    assert not received and sibling.poll() is None
+finally:
+    for p in [sibling, target.process]:
+        if p.poll() is None:
+            p.kill()
+        p.wait()
+"""
+    subprocess.run(
+        [sys.executable, "-c", script, str(shared)], start_new_session=True, check=True, timeout=20
+    )
+
+
+@pytest.mark.parametrize("pid", [5100, 5101])
+def test_shared_group_signals_only_the_target_pid(monkeypatch, pid) -> None:
+    calls = []
+    monkeypatch.setattr(launcher.os, "name", "posix")
+    monkeypatch.setattr(launcher.os, "getpgrp", lambda: 5100, raising=False)
+    monkeypatch.setattr(
+        launcher.os, "killpg", lambda *_: pytest.fail("shared group"), raising=False
+    )
+    monkeypatch.setattr(launcher.os, "kill", lambda target, sig: calls.append((target, sig)))
+    for sig in (signal.SIGTERM, launcher.KILL_SIGNAL):
+        launcher._send_tree_signal(pid, 5100, sig)
+    assert calls == [(pid, signal.SIGTERM), (pid, launcher.KILL_SIGNAL)]
 
 
 def test_send_tree_signal_falls_back_to_single_pid_without_pgid(monkeypatch) -> None:

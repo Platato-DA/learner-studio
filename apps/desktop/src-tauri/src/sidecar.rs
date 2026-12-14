@@ -121,11 +121,7 @@ pub fn health_ok(backend_url: &str) -> bool {
 
 pub fn sidecar_exited(sidecar: &SharedSidecar) -> bool {
     match sidecar.lock() {
-        Ok(mut guard) => guard
-            .child
-            .try_wait()
-            .map(|status| status.is_some())
-            .unwrap_or(true),
+        Ok(mut guard) => crate::process::child_exited(&mut guard.child).unwrap_or(true),
         Err(_) => true,
     }
 }
