@@ -1,5 +1,44 @@
 # Changelog / 更新日志
 
+## v0.9.0-beta.6 / 0.9.0b6 · 2026-12-14
+
+### Desktop startup and retry
+
+- The desktop app now waits up to 210 seconds by default for the interface and background service to become ready. After a slow shutdown it checks which launch is current, so an earlier failure cannot replace a successful retry.
+- On macOS and other Unix systems, quitting clears the app’s own process group, including descendant processes that ignore a normal stop request. The launcher leaves shared process groups alone and rejects invalid process IDs.
+
+### Chat after a lost connection
+
+- If one or more disconnects before the first response frame leave delivery uncertain, chat shows **Submission not confirmed** within 30 seconds. After reconnecting, it checks the original submission ID, message and attachments together. Repeating this check will not submit a second copy.
+- Chat can resume a submission after a lost background worker (`worker_lost`). If the model already failed, the check returns that result without another model call or charge. Choose **Retry** to run it again.
+- HTTP status takes precedence over conflicting error text. A 503 means the service is unavailable, even if the message mentions a missing model. HTTP 408, read timeouts and streaming timeouts share the same timeout message. Empty replies no longer trigger a citation warning, and actions that allow an empty reply still work. Missing models, exhausted quotas and authentication errors link directly to model settings (`/settings/llm`).
+
+### Course PDFs and image consent
+
+- Text extraction covers up to 400 pages. From page 401 you see a limit notice and can still preview the original. Scroll a page at 200% zoom without moving the controls. Long filenames are shortened to fit the panel, and switching materials selects the first citation for the new file.
+- On short slide decks, watermark removal uses layout and styling to keep black 12-point Chinese table headers and numbered labels such as `实验组1`. Generating study points one page at a time speeds up long chapters and reduces peak memory.
+- **Send and read** stays disabled while the recipient is unknown or loading, if the service fails, or if the model, credentials or vision support are missing. Check model settings (`/settings/llm`) to fix the connection. The dialog shows the actual model behind an alias. Students without administrator access can check connection status and whether the model is local without seeing credentials. Only `localhost` and true loopback IP addresses count as local.
+- Page reading and photo retries bind your confirmation to a 64-character hexadecimal recipient fingerprint. If the model changes, the request returns HTTP 409 without sending the image and asks you to confirm again.
+
+### Canvas and draft images
+
+- New cards use measured screen space and avoid the central input and Dock. Creating several cards keeps earlier cards in place without overlap. Resizing keeps cards clear of the Dock, zoom stops while a full card still fits, and **View list** reveals cards that do not fit.
+- The extra model banner is gone from `/studio`. Guidance remains on `/courses`, and a high-contrast double ring shows keyboard focus.
+- Drafts identify each course page snapshot by its source and a unique ID. They update the in-memory image only after the save transaction completes. A manual upload named `page-7.jpg` stays a regular attachment, tabs cannot swap page images, and a missing snapshot after refresh prompts you to attach it again.
+
+### 中文摘要
+
+- **桌面启动与重试**　桌面端默认最多等待 210 秒，让前后端都能完成启动。旧进程退出较慢时，应用会在退出后再次检查是否已有新的启动请求，避免旧错误覆盖已成功的重试。macOS 等 Unix 系统退出时会清理应用专属进程组，包括忽略正常退出请求的子孙进程。启动器不会整组终止共享进程，也拒绝无效进程号。
+- **断网后的聊天**　发送后、收到首帧前断网或连续掉线，若仍无法确定是否送达，聊天会在 30 秒内显示「提交状态待确认」。恢复连接后，应用会一并核对原提交 ID、原消息和附件，多次核对也不会重复提交。后台任务失联（`worker_lost`）后可恢复原提交。若模型推理已经失败，自动核对只返回失败结果，避免重复调用和扣费，点击「重试」才会重新运行。
+- 错误提示优先采用 HTTP 状态码。即使错误文字提到找不到模型，503 仍表示服务不可用。读取超时、HTTP 408 和流式回复超时统一提示超时。空白回复不会触发引文警告，允许空回复的操作仍可正常完成。找不到模型、额度用尽或认证失败时，可直达模型设置（`/settings/llm`）。
+- **课件 PDF 与图片发送确认**　最多提取 400 页文字，从第 401 页起提示已达上限，仍可预览原页。放大到 200% 后可在页面内滚动，控件保持原位。长文件名会截短显示，切换课件时自动选中新文件的首条引文。
+- 短课件依据版式和样式识别水印，保留 12 磅黑色中文表头和「实验组1」等编号内容。长章节改为按页生成知识点，速度更快，峰值内存更低。
+- 确认接收方前无法点击「发送并读取」。加载中、服务故障、缺少模型或凭据、模型不支持视觉、接收方不明时都不会发送，可前往模型设置（`/settings/llm`）检查连接。弹窗会显示别名背后的真实模型名。非管理员也能查看连接状态和模型是否在本机运行，凭据不会显示。只有 `localhost` 和真实回环 IP 地址才算本地。读取页图和重试照片时，确认操作会绑定接收方的 64 位十六进制摘要。若模型已变更，请求会返回 HTTP 409，图片不会外发，需要重新确认。
+- **画布与草稿页图**　新卡按实测屏幕占用范围落位，避开中央输入区和 Dock。连续建卡时旧卡不移动、卡片不重叠。调整窗口大小后仍会避开 Dock，缩放上限保证能放下完整卡片，画布满时可点「查看列表」找到其余卡片。`/studio` 已移除顶部重复的模型横幅，`/courses` 保留引导，键盘焦点用高对比双环标出。
+- 草稿为每张课件页图明确记录来源和唯一快照 ID，保存事务成功后才更新内存中的图片。手动上传的 `page-7.jpg` 会保留为普通附件，多个标签页之间不会串图。刷新后若缺少快照，应用会提示重新附图。
+
+---
+
 ## v0.9.0-beta.5 / 0.9.0b5 · 2026-12-12 · Reading PDF pages and asking about images / PDF 原页阅读与带图提问
 
 ### PDF text and original pages (PR #21)
