@@ -144,7 +144,11 @@ fn start_runtime_locked(app: AppHandle) -> Result<(), String> {
                     logging::append_log(&log_path, "stopping sidecar after startup failure");
                     stop_sidecar(failed_sidecar);
                 }
-                fail(&window, format!("{error}\nLog: {}", log_path.display()));
+                // A retry can finish starting while the failed tree stops.
+                let _start_guard = shell_state.start_mutex.lock().unwrap();
+                if shell_state.generation.load(Ordering::SeqCst) == generation {
+                    fail(&window, format!("{error}\nLog: {}", log_path.display()));
+                }
             }
         }
     });

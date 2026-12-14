@@ -151,11 +151,40 @@ pub fn close_stdin(child: &mut Child) {
     drop(child.stdin.take());
 }
 
+/// Both the startup monitor and shutdown must leave the Unix group leader
+/// waitable. Reaping it releases the numeric PID before our last group signal.
 #[cfg(unix)]
-fn signal_process_group(pid: u32, signal: libc::c_int) {
-    unsafe {
-        let _ = libc::killpg(pid as libc::pid_t, signal);
+pub fn child_exited(child: &mut Child) -> io::Result<bool> {
+    loop {
+        // waitid may leave the buffer untouched when WNOHANG finds no event.
+        let mut info: libc::siginfo_t = unsafe { std::mem::zeroed() };
+        let result = unsafe {
+            libc::waitid(
+                libc::P_PID,
+                child.id() as libc::id_t,
+                &mut info,
+                libc::WEXITED | libc::WNOHANG | libc::WNOWAIT,
+            )
+        };
+        if result == 0 {
+            return Ok(info.si_signo != 0);
+        }
+        let error = io::Error::last_os_error();
+        if error.kind() != io::ErrorKind::Interrupted {
+            return Err(error);
+        }
     }
+}
+
+#[cfg(not(unix))]
+pub fn child_exited(child: &mut Child) -> io::Result<bool> {
+    child.try_wait().map(|status| status.is_some())
+}
+
+#[cfg(unix)]
+fn signal_process_group(pid: u32, signal: libc::c_int) -> bool {
+    let group = pid as libc::pid_t;
+    group > 1 && unsafe { group != libc::getpgrp() && libc::killpg(group, signal) == 0 }
 }
 
 /// Close stdin first (the launcher's graceful desktop shutdown contract), then
@@ -165,27 +194,30 @@ pub fn terminate_child_tree(
     #[cfg_attr(not(windows), allow(unused_variables))] job: Option<&JobHandle>,
 ) {
     close_stdin(child);
-    let deadline = Instant::now() + Duration::from_millis(12_000);
+    let deadline = Instant::now() + Duration::from_secs(12);
     while Instant::now() < deadline {
-        match child.try_wait() {
-            Ok(Some(_)) => return,
-            Ok(None) => thread::sleep(Duration::from_millis(50)),
-            Err(_) => break,
+        match child_exited(child) {
+            Ok(false) => thread::sleep(Duration::from_millis(50)),
+            #[cfg(not(unix))]
+            Ok(true) => return,
+            _ => break,
         }
     }
 
     #[cfg(unix)]
     {
-        signal_process_group(child.id(), libc::SIGTERM);
-        let term_deadline = Instant::now() + Duration::from_millis(1200);
-        while Instant::now() < term_deadline {
-            match child.try_wait() {
-                Ok(Some(_)) => return,
-                Ok(None) => thread::sleep(Duration::from_millis(50)),
-                Err(_) => break,
+        // build_command creates a private group with PGID == child PID.
+        // ECHILD (already reaped) means we no longer own that number.
+        let pid = child.id();
+        if child_exited(child).is_ok() && signal_process_group(pid, libc::SIGTERM) {
+            let term_deadline = Instant::now() + Duration::from_millis(1200);
+            while Instant::now() < term_deadline && signal_process_group(pid, 0) {
+                thread::sleep(Duration::from_millis(50));
+            }
+            if child_exited(child).is_ok() {
+                signal_process_group(pid, libc::SIGKILL);
             }
         }
-        signal_process_group(child.id(), libc::SIGKILL);
     }
 
     #[cfg(windows)]
@@ -291,6 +323,55 @@ mod tests {
 
         assert!(exited_by_term, "shell did not exit after SIGTERM");
         assert!(!descendant_alive, "sleep descendant survived SIGTERM");
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn shutdown_reaches_descendants_after_leader_exit() {
+        use std::io::{BufRead, BufReader};
+
+        for trap in ["", "trap '' TERM;"] {
+            // Install the disposition before forking, so the child's PID
+            // announcement is also a readiness barrier for the signal test.
+            let script = format!("{trap} sleep 30 & echo $!; exit 1");
+            let mut child = spawn_sidecar(&SpawnPlan {
+                program: "sh".into(),
+                args: vec!["-c".into(), script.into()],
+                current_dir: std::env::temp_dir(),
+                home: std::env::temp_dir(),
+            })
+            .unwrap()
+            .child;
+            let mut line = String::new();
+            BufReader::new(child.stdout.take().unwrap())
+                .read_line(&mut line)
+                .unwrap();
+            let pid: u32 = line.trim().parse().unwrap();
+            let deadline = Instant::now() + Duration::from_secs(2);
+            while !child_exited(&mut child).unwrap() && Instant::now() < deadline {
+                thread::sleep(Duration::from_millis(10));
+            }
+            assert!(child_exited(&mut child).unwrap());
+            assert!(unix_pid_alive(pid));
+            terminate_child_tree(&mut child, None);
+            let deadline = Instant::now() + Duration::from_secs(2);
+            while unix_pid_alive(pid) && Instant::now() < deadline {
+                thread::sleep(Duration::from_millis(10));
+            }
+            assert!(!unix_pid_alive(pid), "surviving descendant with {trap}");
+            assert_eq!(child.wait().unwrap().code(), Some(1));
+            assert_eq!(
+                child_exited(&mut child).unwrap_err().raw_os_error(),
+                Some(libc::ECHILD)
+            );
+        }
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn caller_group_is_never_a_signal_target() {
+        assert!(!signal_process_group(unsafe { libc::getpgrp() } as u32, 0));
+        assert!(!signal_process_group(0, 0));
     }
 
     #[test]
