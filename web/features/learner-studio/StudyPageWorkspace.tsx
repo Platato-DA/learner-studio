@@ -17,6 +17,9 @@ import {
 } from "@/lib/studio-study-api";
 import { scopedUrl } from "@/lib/workspace-scope";
 import { StudioCard, StudioEvidenceBadge, StudioHero, StudioSectionHeading } from "./StudioUI";
+import { ModelGuidance } from "@/components/access/LlmGuidanceBar";
+import { OnDemandModelConnection } from "./OnDemandModelConnection";
+import { getModelSetup, modelSetupV1Enabled } from "@/lib/studio-setup-api";
 import { StudyDoubtStatus } from "./StudyDoubtStatus";
 
 type Params = Pick<URLSearchParams, "get">;
@@ -54,7 +57,7 @@ function blockError(code: string | null | undefined, copy: Copy, canRetry = true
     case "study_block_model_unconfigured":
       return copy("还没有可用模型。请先接入或更换模型，再重试这块内容。", "No usable model is connected. Connect or change a model, then retry this section.");
     case "study_block_model_forbidden":
-      return copy("当前设置不允许调用模型。请检查模型权限后重试。", "Your current settings do not allow model requests. Check model access, then retry.");
+      return copy("当前设置不允许调用模型。这是账号权限限制，不是缺少密钥；请联系管理员检查模型权限后重试。", "Your current settings do not allow model requests. This is an account permission limit, not a missing key; ask an administrator to check model access, then retry.");
     case "study_block_model_failed":
       return copy("模型这次没有成功回应。可以重试；持续失败时请检查或更换模型。", "The model did not respond successfully this time. Retry, or check/change the model if it keeps happening.");
     case "study_block_interrupted":
@@ -73,7 +76,7 @@ function blockError(code: string | null | undefined, copy: Copy, canRetry = true
     case "study_block_source_stale":
       return copy("原文版本已经变化。请返回学习空间重新选择当前原文。", "The original source version changed. Return to the study space and choose the current original again.");
     case "study_block_invalid_response":
-      return copy("模型返回的内容结构不符合要求，自动修正后仍不能使用，所以没有展示。可以重试；反复出现时请更换模型。", "The model returned content in the wrong structure, and the automatic correction still was not usable, so it was not shown. Retry, or change the model if this repeats.");
+      return copy("模型返回的格式不符合要求，未展示内容。可以重试，或更换模型。", "The response format was invalid. Nothing was shown. Retry or change the model.");
     case "study_block_unverified":
       return canRetry
         ? copy("这块内容未能通过原文核验。为避免误导，未核验的内容没有展示。可以查看出处后重试。", "This section did not pass source verification. Unverified content was withheld to avoid misleading you. Check the source, then retry.")
@@ -135,7 +138,9 @@ function errorClues(detail: StudyPageBlockErrorDetail | null | undefined, copy: 
 }
 
 function modelActionFor(code: string | null | undefined): boolean {
-  return code === "study_block_model_unconfigured" || code === "study_block_model_forbidden" ||
+  // Forbidden is an account permission limit, not a missing or broken model:
+  // never offer "Check or change model" for it.
+  return code === "study_block_model_unconfigured" ||
     code === "study_block_model_failed" || code === "study_block_invalid_response";
 }
 
@@ -235,6 +240,10 @@ function StudyPageContent({ workspace, courseId, pageId, source, copy, zh, retur
   const [readError, setReadError] = useState<"stale" | "unavailable" | null>(null);
   const [readAttempt, setReadAttempt] = useState(0);
   const [creating, setCreating] = useState(false);
+  const starting = useRef(false);
+  const [connectOpen, setConnectOpen] = useState(false);
+  const [connectionNotice, setConnectionNotice] = useState<"connected" | "error" | null>(null);
+  const setupEnabled = modelSetupV1Enabled();
   const [inFlight, setInFlight] = useState<StudySection[]>([]);
   const [queuedSections, setQueuedSections] = useState<StudySection[]>([]);
   const [cancelledSections, setCancelledSections] = useState<StudySection[]>([]);
@@ -368,11 +377,25 @@ function StudyPageContent({ workspace, courseId, pageId, source, copy, zh, retur
   }
 
   async function start() {
-    if (creating || !courseId) return;
+    if (starting.current || connectOpen || !courseId) return;
+    starting.current = true;
     const epoch = recoveryPrincipalEpoch();
     setCreating(true);
     setReadError(null);
     try {
+      if (setupEnabled) {
+        setConnectionNotice(null);
+        const state = await getModelSetup().catch(() => null);
+        if (!current.current || epoch !== recoveryPrincipalEpoch() || requestedPageId.current !== pageId) return;
+        if (!state) {
+          setConnectionNotice("error");
+          return;
+        }
+        if (state.offline_trial || state.status === "not_configured" || state.status === "permission_denied") {
+          setConnectOpen(true);
+          return;
+        }
+      }
       requestId.current ||= crypto.randomUUID();
       const created = await createStudyPage({ course_id: courseId, source, request_id: requestId.current, language: zh ? "zh" : "en" }, workspace);
       if (!current.current || epoch !== recoveryPrincipalEpoch() || requestedPageId.current !== pageId) return;
@@ -399,6 +422,7 @@ function StudyPageContent({ workspace, courseId, pageId, source, copy, zh, retur
     } catch (error) {
       if (current.current && epoch === recoveryPrincipalEpoch()) setReadError(error instanceof StudyPageError && error.status === 409 ? "stale" : "unavailable");
     } finally {
+      starting.current = false;
       if (current.current) setCreating(false);
     }
   }
@@ -429,8 +453,16 @@ function StudyPageContent({ workspace, courseId, pageId, source, copy, zh, retur
     : returnTo ?? ((lesson?.course_id || courseId) ? `/courses/${encodeURIComponent(lesson?.course_id || courseId)}` : "/courses");
   const hasAnswer = lesson && ["explanation", "example", "self_test", "recall"].some(kind => lesson.blocks[kind as StudySection].status === "ready");
   const firstCitation = lesson ? studySections.flatMap(section => lesson.blocks[section].content?.citations ?? [])[0] : undefined;
-  return <main className="h-full overflow-y-auto bg-[var(--studio-canvas)]">
+  const content = <main className="min-h-0 h-full flex-1 overflow-y-auto bg-[var(--studio-canvas)]">
     <div className="studio-page space-y-5">
+      {connectOpen && <OnDemandModelConnection onClose={() => setConnectOpen(false)}
+        onConnected={() => {
+          setConnectOpen(false);
+          setConnectionNotice("connected");
+        }} />}
+      {connectionNotice && <p role="status">{connectionNotice === "connected"
+        ? copy("已连接。再次确认生成才会发送资料。", "Connected. Confirm generation again to send material.")
+        : copy("无法读取模型设置，请重试。未发送资料。", "Cannot read model settings. Retry. No material was sent.")}</p>}
       <Link href={scopedUrl(back, workspace)} className={secondary}><ArrowLeft size={15} aria-hidden />{doubtId ? copy("返回这条疑问", "Back to this question") : copy("返回学习空间", "Back to study space")}</Link>
       <StudioHero title={lesson?.title || copy("一键学习页", "Study page")}
         description={lesson ? undefined : copy("生成讲解、原文出处、例题、自测和记忆卡。", "Create an explanation, original sources, a worked example, a self-test, and recall cards.")}
@@ -444,7 +476,7 @@ function StudyPageContent({ workspace, courseId, pageId, source, copy, zh, retur
           <Link className={primary} href={scopedUrl("/courses", workspace)}><BookOpen size={16} aria-hidden />{copy("从课程选择一页开始学习", "Choose a page from a course to study")}</Link>
         </> : <>
           <p className="max-w-[52ch] text-sm text-[var(--studio-muted)]">{pageId ? readError ? copy("暂时无法读取已保存的学习页。", "The saved study page is unavailable.") : copy("正在读取学习页。", "Loading the study page.")
-            : copy("最多调用模型 4 次。原文出处在本机读取。", "Up to 4 model requests. Original sources are read locally.")}</p>
+            : copy("生成会将问题和相关原文片段发送给模型，最多调用模型 4 次。原文出处在本机读取。", "Generation sends the question and relevant excerpts to the model. Up to 4 model requests. Sources are read locally.")}</p>
           {courseId && !pageId && <button type="button" className={primary} disabled={creating} onClick={() => void start()}><Sparkles size={16} aria-hidden />{creating ? copy("正在准备…", "Preparing…") : copy("生成学习页", "Generate study page")}</button>}
           {pageId && readError === "unavailable" && <button type="button" className={secondary} onClick={() => { setReadError(null); setReadAttempt(attempt => attempt + 1); }}>{copy("重新读取", "Try again")}</button>}
         </>}
@@ -478,7 +510,7 @@ function StudyPageContent({ workspace, courseId, pageId, source, copy, zh, retur
               <StudioSectionHeading title={labels[section]} actions={
                 isQueued || isRunning
                   ? <button type="button" className={secondary} onClick={() => void cancelGeneration(lesson, section)}><X size={14} aria-hidden />{copy("取消", "Cancel")}</button>
-                  : retryableBlock(block, failed || cancelled) && <button type="button" className={secondary} onClick={() => generate(lesson, section)}><RotateCcw size={14} aria-hidden />{failed || cancelled ? copy("重试", "Retry") : copy("生成本块", "Generate section")}</button>
+                  : retryableBlock(block, failed || cancelled) && <button type="button" className={secondary} onClick={() => { setConnectionNotice(null); generate(lesson, section); }}><RotateCcw size={14} aria-hidden />{failed || cancelled ? copy("重试", "Retry") : copy("生成本块", "Generate section")}</button>
               } />
               {isQueued ? <p className="mt-3 text-sm text-[var(--studio-muted)]" role="status">{copy("排队中，等待上一块完成", "Queued; waiting for the previous section")}</p>
                 : isRunning ? <p className="mt-3 text-sm text-[var(--studio-muted)]" role="status">{copy("正在生成…", "Generating…")}</p>
@@ -489,7 +521,9 @@ function StudyPageContent({ workspace, courseId, pageId, source, copy, zh, retur
                   <p className="text-sm text-[var(--destructive)]">{blockError(block.error, copy, retryableBlock(block, failed))}</p>
                   {errorClues(block.error_detail, copy).map(clue => <p key={clue} className="text-xs text-[var(--studio-muted)]">{clue}</p>)}
                   {(modelActionFor(block.error) || chooseAgain || (block.error === "study_block_unverified" && firstCitation)) && <div className="flex flex-wrap gap-2 pt-1">
-                    {modelActionFor(block.error) && <Link className={secondary} href={scopedUrl("/settings/llm", workspace)}>{copy("检查或更换模型", "Check or change model")}</Link>}
+                    {setupEnabled && block.error === "study_block_model_unconfigured"
+                      ? <button type="button" className={secondary} onClick={() => setConnectOpen(true)}>{copy("连接学习助手", "Connect learning assistant")}</button>
+                      : modelActionFor(block.error) && <Link className={secondary} href={scopedUrl("/settings/llm", workspace)}>{copy("检查或更换模型", "Check or change model")}</Link>}
                     {chooseAgain && <Link className={secondary} href={scopedUrl(back, workspace)}>{copy("返回学习空间重新选择", "Return and choose again")}</Link>}
                     {block.error === "study_block_unverified" && firstCitation && <a className={secondary} target="_blank" rel="noreferrer"
                       href={courseMaterialOriginalUrl(lesson.course_id, firstCitation.material_id, firstCitation.version, workspace, firstCitation.page)}>{copy("查看引用出处", "Open cited source")}</a>}
@@ -520,6 +554,12 @@ function StudyPageContent({ workspace, courseId, pageId, source, copy, zh, retur
       </ConfirmDialog>
     </div>
   </main>;
+  if (!setupEnabled) return content;
+  return <div className="flex h-full flex-col">
+    {connectionNotice !== "connected" &&
+      <ModelGuidance busy={creating} onConnect={() => { setConnectionNotice(null); setConnectOpen(true); }} />}
+    {content}
+  </div>;
 }
 
 export default function StudyPageWorkspace() {

@@ -12,6 +12,10 @@ const api = vi.hoisted(() => ({
   create: vi.fn(), generate: vi.fn(), cancel: vi.fn(), replace: vi.fn(),
   query: new URLSearchParams('course=course-a&doubt=doubt-1&dt_workspace=study'),
 }))
+vi.mock("@/lib/studio-setup-api", async original => ({
+  ...await original<typeof import("@/lib/studio-setup-api")>(),
+  getModelSetup: async () => ({ status: "verified" }),
+}));
 vi.mock('next/navigation', () => ({ useSearchParams: () => api.query, useRouter: () => ({ replace: api.replace }) }))
 vi.mock('react-i18next', () => ({ useTranslation: () => ({ t: (text: string) => text, i18n: { language: 'en' } }) }))
 vi.mock('@/lib/workspace-drafts', () => ({ readWorkspaceDraft: async () => null, saveWorkspaceDraft: async () => {} }))

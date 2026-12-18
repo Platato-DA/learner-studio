@@ -92,7 +92,32 @@ from deeptutor.services.settings.starter_settings import (
 )
 from deeptutor.tools.builtin import USER_TOGGLEABLE_TOOL_NAMES
 
-router = APIRouter()
+
+def _offline_settings_guard(request: Request) -> None:
+    # The dedicated offline launcher allows learning and UI preferences but
+    # has no credential editor, provider tests, imports or catalog writes.
+    if os.environ.get("LEARNER_STUDIO_OFFLINE_TRIAL") != "1":
+        return
+    path = request.scope["route"].path.split("/settings")[-1].rstrip("/")
+    if (
+        request.method not in {"GET", "HEAD", "OPTIONS"}
+        and path
+        not in {
+            "/ui",
+            "/language",
+            "/theme",
+            "/sidebar/description",
+            "/sidebar/nav-order",
+            "/voice-autoplay",
+            "/voice-math-speak",
+            "/studio-setup",
+            "/tour/reopen",
+        }
+    ) or path == "/studio-setup/local-models":
+        raise HTTPException(status_code=403, detail="offline_trial")
+
+
+router = APIRouter(dependencies=[Depends(_offline_settings_guard)])
 # Public UI-settings router. The app shell bootstraps the interface language
 # from GET /api/settings/ui, and auth pages (/register, /login) must be
 # able to do the same *before* a session exists — so this one read endpoint
@@ -383,6 +408,28 @@ class StudioSetupProbe(BaseModel):
     model: str
     api_key: str = ""
     base_url: str = ""
+    api_format: str = "openai_chat"
+    # Model setup v1: test a saved connection/profile with its server-side
+    # credential, optionally recording only the verification marker.
+    connection_id: str | None = None
+    profile_id: str | None = None
+    record_status: bool = False
+
+
+class StudioSetupConnect(BaseModel):
+    """Connect one model through model setup v1 without echoing secrets."""
+
+    binding: str
+    model: str
+    api_key: str = ""
+    base_url: str = ""
+    api_format: str = "openai_chat"
+    connection_id: str | None = None
+    profile_id: str | None = None
+    local_tools: bool | None = None
+    name: str = ""
+    tested: bool = False  # Legacy hint, never proof of success.
+    require_verified: bool = False
 
 
 class NetworkSettingsUpdate(BaseModel):
@@ -994,7 +1041,7 @@ def _network_settings_payload() -> dict[str, Any]:
 @router.get("")
 async def get_settings():
     user = get_current_user()
-    if not user.is_admin:
+    if not user.is_admin or os.environ.get("LEARNER_STUDIO_OFFLINE_TRIAL") == "1":
         # Non-admins never see the catalog (provider URLs/keys); their model
         # choices come from /settings/llm-options (grant-filtered).
         return {"ui": load_ui_settings()}
@@ -1023,7 +1070,10 @@ async def get_studio_setup() -> dict[str, Any]:
         "completed": settings.get("studio_setup_completed") is True,
         "intent": settings.get("studio_setup_intent"),
         "configured": bool(catalog["services"]["llm"].get("active_model_id")),
-        "providers": setup_provider_options(),
+        "providers": []
+        if os.environ.get("LEARNER_STUDIO_OFFLINE_TRIAL") == "1"
+        else setup_provider_options(),
+        "offline_trial": os.environ.get("LEARNER_STUDIO_OFFLINE_TRIAL") == "1",
     }
 
 
@@ -1047,16 +1097,68 @@ async def get_studio_local_models() -> dict[str, list[str]]:
     return await detect_local_models()
 
 
+@router.get("/model-setup")
+async def get_model_setup_state() -> dict[str, Any]:
+    """Safe, permission-aware connection summary for the learner studio."""
+    from deeptutor.services.settings.model_setup import model_setup_state
+
+    return await asyncio.to_thread(model_setup_state)
+
+
+@router.post("/studio-setup/connect")
+async def connect_studio_model(payload: StudioSetupConnect) -> dict[str, Any]:
+    """Save a tested connection idempotently; reusable across manual/on-demand UI."""
+    from deeptutor.services.settings.model_setup import (
+        ModelSetupError,
+        connect_model,
+        model_setup_v1_enabled,
+    )
+
+    _require_settings_admin()
+    if not model_setup_v1_enabled():
+        raise HTTPException(status_code=404, detail="Model setup v1 is disabled.")
+    service = get_model_catalog_service()
+    draft_service = get_settings_draft_service()
+    try:
+        return await asyncio.to_thread(connect_model, service, draft_service, payload.model_dump())
+    except ModelSetupError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+    except OSError as exc:
+        raise HTTPException(status_code=503, detail="Could not save model settings.") from exc
+
+
 @router.post("/studio-setup/test")
 async def test_studio_model(payload: StudioSetupProbe) -> dict[str, str]:
     _require_settings_admin()
+    from deeptutor.services.settings.model_setup import (
+        ModelSetupError,
+        begin_probe,
+        offline_trial,
+        record_connection_test,
+    )
     from deeptutor.services.settings.studio_setup import check_model_connection
 
-    return {
-        "status": await check_model_connection(
-            payload.binding, payload.model, payload.api_key, payload.base_url
-        )
-    }
+    if offline_trial():
+        raise HTTPException(status_code=403, detail="offline_trial")
+    service = get_model_catalog_service()
+    try:
+        endpoint, key, scope, ticket = await asyncio.to_thread(begin_probe, service, payload)
+    except ModelSetupError as exc:
+        if not (payload.connection_id or payload.profile_id) and str(exc) == "invalid_url":
+            return {"status": "invalid_url"}
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+    result = await check_model_connection(payload.binding, payload.model.strip(), key, endpoint)
+    recorded = await asyncio.to_thread(
+        record_connection_test,
+        service,
+        connection_id=payload.connection_id,
+        profile_id=payload.profile_id,
+        status=result,
+        scope=scope,
+        ticket=ticket,
+        record_status=payload.record_status,
+    )
+    return {"status": result if recorded["recorded"] else "failed"}
 
 
 @router.post("/providers/openai-codex/oauth/start")
@@ -1840,7 +1942,10 @@ async def test_mineru_connection(payload: MinerUSettingsUpdate):
 async def get_llm_options():
     from deeptutor.services.model_selection.runtime import vision_model_options
 
-    choices, _ = vision_model_options(get_model_catalog_service().load())
+    catalog = get_model_catalog_service().load()
+    choices, _ = vision_model_options(catalog)
+    if not get_current_user().is_admin and not choices["options"]:
+        choices["permission_denied"] = bool(catalog["services"]["llm"].get("profiles"))
     return choices
 
 
@@ -2090,6 +2195,23 @@ async def apply_catalog(payload: CatalogPayload | None = None):
     }
 
 
+def _require_saved_destination(entry, binding, base_url, api_format):
+    from deeptutor.services.settings.model_setup import normalize_endpoint
+
+    endpoint = normalize_endpoint(base_url)
+    if (
+        not entry
+        or not endpoint
+        or normalize_endpoint(entry.get("base_url")) != endpoint
+        or (entry.get("provider") or entry.get("binding")) != binding
+        or (
+            api_format not in (None, "", "auto")
+            and entry.get("api_format", api_format) != api_format
+        )
+    ):
+        raise HTTPException(status_code=400, detail="Saved credential destination changed.")
+
+
 @router.post("/test-provider")
 async def test_provider_connection(payload: ProviderProbePayload):
     """Test current form credentials, resolving masks from draft/live settings by ID."""
@@ -2100,6 +2222,31 @@ async def test_provider_connection(payload: ProviderProbePayload):
     saved = get_settings_draft_service().load().get("catalog")
     source = restore_catalog_secrets(saved, current) if isinstance(saved, dict) else current
     fields = payload.model_dump()
+    if payload.connection_id or payload.profile_id:
+        entries = (
+            source.get("connections", [])
+            if payload.connection_id
+            else source["services"][payload.service]["profiles"]
+        )
+        stored = next(
+            (
+                row
+                for row in entries
+                if row.get("id") == (payload.connection_id or payload.profile_id)
+            ),
+            None,
+        )
+        if stored and (
+            not payload.api_key
+            or CATALOG_SECRET_MASK in payload.api_key
+            or CATALOG_SECRET_MASK in str(payload.extra_headers)
+        ):
+            _require_saved_destination(
+                stored, payload.binding, payload.base_url, payload.api_format
+            )
+            if (stored.get("api_version") or "") != payload.api_version or payload.proxy:
+                raise HTTPException(status_code=400, detail="Saved credential destination changed.")
+            fields["api_format"] = stored.get("api_format") or payload.api_format
     if payload.connection_id:
         fields["id"] = payload.connection_id
         proposed = {"connections": [fields]}
@@ -2134,7 +2281,7 @@ async def test_provider_connection(payload: ProviderProbePayload):
             payload.binding, payload.base_url, key, proxy=payload.proxy
         )
     return await probe_provider(
-        payload.binding, payload.base_url, key, payload.api_format, headers, payload.api_version
+        payload.binding, payload.base_url, key, fields["api_format"], headers, payload.api_version
     )
 
 
@@ -2170,7 +2317,9 @@ async def fetch_models_from_provider(payload: FetchModelsPayload):
             None,
         )
         if api_key == CATALOG_SECRET_MASK:
-            api_key = profile.get("api_key") if profile else None
+            _require_saved_destination(profile, binding, base_url, api_format)
+            api_key = profile.get("api_key")
+            api_format = profile.get("api_format") or api_format
         if not api_format and profile:
             api_format = str(profile.get("api_format") or "")
 

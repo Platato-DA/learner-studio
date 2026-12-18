@@ -28,6 +28,7 @@ export function GoalRoadmap({
   const [status, setStatus] = useState<'idle' | 'proposing' | 'confirming' | 'saved'>('idle')
   const [error, setError] = useState('')
   const [needsModel, setNeedsModel] = useState(false)
+  const [forbidden, setForbidden] = useState(false)
   const busy = status === 'proposing' || status === 'confirming'
   const request = useRef(0)
 
@@ -38,6 +39,7 @@ export function GoalRoadmap({
     setStatus('proposing')
     setError('')
     setNeedsModel(false)
+    setForbidden(false)
     try {
       const next = await proposeCourseRoadmap(courseId, language)
       if (
@@ -53,12 +55,19 @@ export function GoalRoadmap({
           })),
         })
     } catch (reason) {
-      setNeedsModel(isApiError(reason) && reason.status === 503)
+      const status = isApiError(reason) ? reason.status : undefined
+      setNeedsModel(status === 503)
+      setForbidden(status === 403)
       setError(
-        copy(
-          '未能生成路线。你可以重试、手动编辑或导入考纲。',
-          'Could not suggest a roadmap. Try again, add it yourself, or import a syllabus.'
-        )
+        status === 403
+          ? copy(
+              '当前账号无权调用模型。请联系管理员检查账号的模型权限后重试；你也可以手动编辑或导入考纲。',
+              'This account cannot use a model for roadmap suggestions. Ask an administrator to check model access, then retry; you can edit the roadmap yourself or import a syllabus.'
+            )
+          : copy(
+              '未能生成路线。你可以重试、手动编辑或导入考纲。',
+              'Could not suggest a roadmap. Try again, add it yourself, or import a syllabus.'
+            )
       )
     } finally {
       setStatus('idle')
@@ -147,6 +156,14 @@ export function GoalRoadmap({
         >
           {copy('配置模型', 'Set up a model')}
         </Link>
+      )}
+      {forbidden && (
+        <p role="note" data-model-forbidden="" className="text-sm text-[var(--studio-muted)]">
+          {copy(
+            '这是账号权限限制，不是缺少 API 密钥；重新填写密钥不能解决。',
+            'This is an account permission limit, not a missing API key; re-entering a key will not fix it.'
+          )}
+        </p>
       )}
       {status === 'saved' && (
         <p role="status" className="text-sm">

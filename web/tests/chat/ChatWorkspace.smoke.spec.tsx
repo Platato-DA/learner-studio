@@ -69,6 +69,7 @@ const fixture = vi.hoisted(() => ({
   prefillCalls: vi.fn(),
   prefillDelayMs: 0,
   initialComposerText: '',
+  hasDefaultModel: false,
   search: '',
   taskBoard: null as TaskBoard | null,
   courses: [] as StudyCourse[],
@@ -97,6 +98,26 @@ const course: StudyCourse = {
   status: 'active',
   archived_at: 0,
 }
+
+vi.mock('@/features/learner-studio/ModelConnectionCard', () => ({
+  ModelConnectionCard: ({
+    onClose,
+    onConnected,
+  }: {
+    onClose?: () => void
+    onConnected?: (result: unknown, state: unknown) => void
+  }) =>
+    (
+      <div data-testid="model-connection-dialog">
+        <button type="button" onClick={() => onClose?.()}>
+          Close connection card
+        </button>
+        <button type="button" onClick={() => onConnected?.({ profile_id: 'connected', model_id: 'tested' }, {})}>
+          Simulate connected
+        </button>
+      </div>
+    ),
+}))
 
 vi.mock('@/features/chat/ChatStateAdapter', () => ({
   useChatStateAdapter: () => fixture.adapter,
@@ -171,7 +192,7 @@ vi.mock('@/hooks/useComposerResources', () => ({
 vi.mock('@/hooks/useLLMOptions', () => ({
   useLLMOptions: () => ({
     options: [],
-    activeDefault: null,
+    activeDefault: fixture.hasDefaultModel ? { profile_id: 'p', model_id: 'm' } : null,
     loading: false,
     error: '',
     refresh: vi.fn(),
@@ -369,6 +390,7 @@ describe('ChatWorkspace smoke', () => {
     fixture.adapter.state = emptyChatState()
     fixture.prefillDelayMs = 0
     fixture.initialComposerText = ''
+    fixture.hasDefaultModel = false
     sessionStorage.clear()
     fixture.search = ''
     fixture.taskBoard = null
@@ -510,6 +532,80 @@ describe('ChatWorkspace smoke', () => {
     expect(fixture.adapter.sendMessage).not.toHaveBeenCalled()
   })
 
+  it('holds a draft in an existing session when the saved connection is gone', async () => {
+    fixture.routeSessionId = 'durable'
+    applyState({ sessionId: 'durable', sessionKey: 'durable', llmSelection: { profile_id: 'gone', model_id: 'old' } })
+    renderWorkspace()
+    const setup = await screen.findByRole('link', { name: 'Set up a model' })
+    expect(fixture.composerProps?.sendDisabled).toBe(true)
+    fireEvent.click(setup)
+    expect(await screen.findByTestId('model-connection-dialog')).toBeVisible()
+    expect(fixture.adapter.sendMessage).not.toHaveBeenCalled()
+  })
+
+  it('keeps a bare /chat first question local until connection and confirmation', async () => {
+    renderWorkspace()
+    await screen.findByRole('link', { name: 'Set up a model' })
+    const input = screen.getByRole('textbox', { name: 'Learning message' })
+    fireEvent.change(input, { target: { value: 'Explain this page' } })
+    expect(fixture.composerProps?.sendDisabled).toBe(true)
+    act(() => (fixture.composerProps?.onSendBlocked as () => void)())
+    expect(await screen.findByTestId('model-connection-dialog')).toBeInTheDocument()
+    fireEvent.click(screen.getByRole('button', { name: 'Simulate connected' }))
+    expect(fixture.adapter.setLLMSelection).toHaveBeenCalledWith({ profile_id: 'connected', model_id: 'tested' })
+    expect(input).toHaveValue('Explain this page')
+    expect(fixture.adapter.sendMessage).not.toHaveBeenCalled()
+  })
+
+  it('opens the connection card on demand, keeps the draft and never auto-sends', async () => {
+    fixture.search = 'from=studio&scope=general&dt_workspace=seminar'
+    applyState({ workspaceId: 'seminar' })
+    const view = renderWorkspace()
+    await screen.findByRole('link', { name: 'Set up a model' })
+    const input = screen.getByRole('textbox', { name: 'Learning message' })
+    fireEvent.change(input, { target: { value: 'Why does Bayes work?' } })
+
+    const blocked = fixture.composerProps?.onSendBlocked as (() => void) | undefined
+    act(() => blocked?.())
+    expect(await screen.findByTestId('model-connection-dialog')).toBeInTheDocument()
+    expect(input).toHaveValue('Why does Bayes work?')
+    fireEvent.click(screen.getByRole('button', { name: 'Close connection card' }))
+    expect(screen.queryByTestId('model-connection-dialog')).toBeNull()
+    expect(input).toHaveValue('Why does Bayes work?')
+
+    fireEvent.click(screen.getByRole('link', { name: 'Set up a model' }))
+    expect(await screen.findByTestId('model-connection-dialog')).toBeInTheDocument()
+    fixture.search = 'from=studio&scope=course%3Acourse-2&course=course-2&dt_workspace=study'
+    history.replaceState(null, '', '/chat?' + fixture.search)
+    applyState({ workspaceId: 'study', courseId: 'course-2' })
+    view.rerender(<ChatWorkspace />)
+    await waitFor(() => expect(screen.queryByTestId('model-connection-dialog')).toBeNull())
+    expect(fixture.adapter.sendMessage).not.toHaveBeenCalled()
+  })
+
+  it('returns to the question with a connected notice after setup and clears it on scope change', async () => {
+    fixture.search = 'from=studio&scope=general&dt_workspace=seminar'
+    applyState({ workspaceId: 'seminar' })
+    const view = renderWorkspace()
+    await screen.findByRole('link', { name: 'Set up a model' })
+    const input = screen.getByRole('textbox', { name: 'Learning message' })
+    fireEvent.change(input, { target: { value: 'Why does Bayes work?' } })
+    const blocked = fixture.composerProps?.onSendBlocked as (() => void) | undefined
+    act(() => blocked?.())
+    fireEvent.click(await screen.findByRole('button', { name: 'Simulate connected' }))
+    expect(screen.queryByTestId('model-connection-dialog')).toBeNull()
+    expect(screen.getByText('Connected — ready to send')).toBeVisible()
+    expect(input).toHaveValue('Why does Bayes work?')
+    expect(fixture.adapter.sendMessage).not.toHaveBeenCalled()
+
+    fixture.search = 'from=studio&scope=course%3Acourse-2&course=course-2&dt_workspace=study'
+    history.replaceState(null, '', '/chat?' + fixture.search)
+    applyState({ workspaceId: 'study', courseId: 'course-2' })
+    view.rerender(<ChatWorkspace />)
+    await waitFor(() => expect(screen.queryByText('Connected — ready to send')).toBeNull())
+    expect(fixture.adapter.sendMessage).not.toHaveBeenCalled()
+  })
+
   it('does not offer the no-model send cue once a model is configured', async () => {
     fixture.search = 'from=studio&scope=general&dt_workspace=seminar'
     applyState({ workspaceId: 'seminar', llmSelection: { model_id: 'fixture-model', profile_id: 'fixture-profile' } })
@@ -551,6 +647,7 @@ describe('ChatWorkspace smoke', () => {
   })
 
   it('keeps notebook choices added while a language change delays the send', async () => {
+    fixture.hasDefaultModel = true
     const record = {
       id: 'before', title: 'First note', notebookId: 'study-notes', notebookName: 'Study notes',
       user_query: '', output: '', type: 'chat',
@@ -683,6 +780,7 @@ describe('ChatWorkspace smoke', () => {
   })
 
   it('renders the empty draft home and bootstraps a new session', async () => {
+    fixture.hasDefaultModel = true
     const view = renderWorkspace()
 
     // The draft session is created once on mount (no session id in the URL).
@@ -949,6 +1047,7 @@ describe('ChatWorkspace smoke', () => {
   })
 
   it('offers the course follow-ups and only pre-fills the composer', async () => {
+    fixture.hasDefaultModel = true
     fixture.courses = [course]
     fixture.adapter.state = { ...emptyChatState(), courseId: course.id }
     renderWorkspace()
@@ -971,6 +1070,7 @@ describe('ChatWorkspace smoke', () => {
   })
 
   it('sends the selected teaching mode with the real course-bound chat request', async () => {
+    fixture.hasDefaultModel = true
     fixture.courses = [course]
     fixture.adapter.state = { ...emptyChatState(), courseId: course.id }
     renderWorkspace()
@@ -987,6 +1087,7 @@ describe('ChatWorkspace smoke', () => {
   })
 
   it('leaves the saved teaching preference to the tutor when no override is selected', async () => {
+    fixture.hasDefaultModel = true
     fixture.courses = [course]
     fixture.adapter.state = { ...emptyChatState(), courseId: course.id }
     renderWorkspace()
@@ -1026,6 +1127,7 @@ describe('ChatWorkspace smoke', () => {
   })
 
   it('prepares the available visualization workflow without submitting it', async () => {
+    fixture.hasDefaultModel = true
     fixture.courses = [{ ...course, subject_family: 'stem' }]
     fixture.diagramAvailable = true
     fixture.adapter.state = {
@@ -1047,6 +1149,7 @@ describe('ChatWorkspace smoke', () => {
   })
 
   it('holds the first send until the route-selected course and workspace have been applied', async () => {
+    fixture.hasDefaultModel = true
     let resolveCourses!: (courses: StudyCourse[]) => void
     fixture.courseCatalog = new Promise(resolve => { resolveCourses = resolve })
     fixture.search = `course=${course.id}&dt_workspace=study`
@@ -1073,6 +1176,7 @@ describe('ChatWorkspace smoke', () => {
   })
 
   it('keeps the course follow-ups out of general chat and out of a streaming turn', async () => {
+    fixture.hasDefaultModel = true
     fixture.courses = [course]
     const view = renderWorkspace()
     await waitFor(() => expect(fixture.composerProps?.courses).toEqual([course]))

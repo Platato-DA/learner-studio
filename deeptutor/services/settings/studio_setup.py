@@ -400,6 +400,8 @@ async def check_model_connection(binding: str, model: str, api_key: str, base_ur
             return "invalid_url"
     else:
         endpoint = setup_endpoint(spec)
+        if base_url.strip() and valid_probe_base_url(base_url) != endpoint.rstrip("/"):
+            return "invalid_url"
     config = LLMConfig(
         model=model.strip(),
         api_key=api_key.strip(),

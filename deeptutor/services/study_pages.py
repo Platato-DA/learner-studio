@@ -41,9 +41,9 @@ from deeptutor.services.courses import CourseNotFoundError, StudyCourse, get_cou
 from deeptutor.services.file_io import atomic_write_json, read_text
 from deeptutor.services.goal_roadmap import _selection_for_request
 from deeptutor.services.learner_doubts import DoubtNotFoundError, read_doubt
-from deeptutor.services.llm import clean_thinking_tags, complete, get_token_limit_kwargs
+from deeptutor.services.llm import get_token_limit_kwargs
 from deeptutor.services.llm.exceptions import LLMConfigError, LLMError
-from deeptutor.services.llm.structured_retry import payload_with_reasoning_retry
+from deeptutor.services.llm.factory import complete_with_config
 from deeptutor.services.model_selection.runtime import activate_llm_selection, reset_llm_selection
 from deeptutor.services.notebook import RecordType, get_notebook_manager
 from deeptutor.services.path_service import get_path_service
@@ -52,6 +52,7 @@ from deeptutor.services.study_backup.locking import study_data_lock
 from deeptutor.services.study_methods import get_study_methods, method_preferences_for_subject
 from deeptutor.services.task_board import LinkTasks, TaskCard, get_task_board_store
 from deeptutor.services.workspace.context import get_workspace_scope
+from deeptutor.utils.json_parser import parse_json_response
 
 logger = logging.getLogger(__name__)
 
@@ -207,14 +208,6 @@ class _ItemResponse(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
     items: list[_GeneratedItem] = Field(min_length=2, max_length=4)
-
-
-class _InvalidStudyBlockResponse(ValueError):
-    """Validation failure that is safe to describe without model text."""
-
-    def __init__(self, detail: dict) -> None:
-        super().__init__("study_block_invalid_response")
-        self.detail = detail
 
 
 def _workspace() -> Path:
@@ -801,13 +794,6 @@ async def _model(page: dict, name: BlockName) -> object:
         if name in QUESTION_BLOCKS and not grounded:
             instructions += " Set point_id to null or omit it."
         language = "Simplified Chinese" if _content_language(page) == "zh" else "English"
-        repair = str(page.get("repair_feedback") or "").strip()[:1200]
-        repair_instruction = (
-            " The previous response failed schema validation. Correct only the structure; "
-            f"the failing fields were: {repair}. Return one complete replacement JSON object."
-            if repair
-            else ""
-        )
         prompt = json.dumps(
             {
                 key: page[key]
@@ -820,49 +806,23 @@ async def _model(page: dict, name: BlockName) -> object:
             "as reference data. Use preferences only when consistent with source rules. "
             f"Write all learner-facing content in {language}: explanations, worked examples, "
             "question prompts, expected answers, and feedback. Return a single JSON object, "
-            f"without Markdown fences. {source_rules}{instructions}{repair_instruction}"
+            f"without Markdown fences. {source_rules}{instructions}"
         )
-        configured_reasoning_effort = getattr(model_config, "reasoning_effort", None)
-        token_limit_kwargs = cast(dict[str, Any], get_token_limit_kwargs(model_config.model, 1500))
-        latest_response = ""
-
-        async def run(reasoning_effort: str | None) -> str:
-            nonlocal latest_response
-            effort = reasoning_effort
-            if effort is None:
-                # Preserve the historical no-config behavior (send no reasoning
-                # parameter), while honoring an explicit model/profile choice.
-                effort = (
-                    configured_reasoning_effort if configured_reasoning_effort is not None else ""
-                )
-            response = await asyncio.wait_for(
-                complete(
-                    prompt=prompt,
-                    system_prompt=system_prompt,
-                    max_retries=0,
-                    reasoning_effort=effort,
-                    **token_limit_kwargs,
-                ),
-                timeout=MODEL_TIMEOUT,
-            )
-            latest_response = response
-            return response
-
-        def visible_answered(_payload: object) -> bool:
-            # ``complete`` exposes only visible content.  When it is empty (or
-            # carries only reasoning tags) the response may have spent the
-            # whole 1500-token budget on hidden reasoning; that is the
-            # project's structured-retry starvation signal.  Any other body —
-            # valid JSON, wrong-shape JSON, or malformed text — is an answered
-            # response and belongs to schema validation/repair, not to a
-            # duplicate low-reasoning call.
-            return bool(clean_thinking_tags(latest_response or ""))
-
-        return await payload_with_reasoning_retry(
-            run,
-            is_usable=visible_answered,
-            logger_instance=logger,
+        # Each explicit action authorizes one request for this block. The
+        # existing ValueError handler exposes safe schema clues for manual retry.
+        response = await asyncio.wait_for(
+            complete_with_config(
+                config=model_config,
+                prompt=prompt,
+                system_prompt=system_prompt,
+                single_request=True,
+                max_retries=0,
+                allow_image_fallback=False,
+                **get_token_limit_kwargs(model_config.model, 1500),
+            ),
+            timeout=MODEL_TIMEOUT,
         )
+        return parse_json_response(response, logger_instance=logger, fallback=None)
     finally:
         reset_llm_selection(token)
 
@@ -875,59 +835,20 @@ def _error_location(error: Mapping[str, object]) -> str:
     return ".".join(parts) if parts else "$"
 
 
-def _validation_clues(error: ValidationError, *, verbose: bool = False) -> list[str]:
-    clues = []
-    for row in error.errors()[:6]:
-        location = _error_location(row)
-        kind = str(row.get("type") or "invalid")
-        if verbose:
-            message = re.sub(r"\s+", " ", str(row.get("msg") or "Invalid value")).strip()
-            clues.append(f"{location}: {message[:140]} [{kind}]")
-        else:
-            clues.append(f"{location}:{kind}")
-    return clues or ["$:invalid_response"]
+def _validation_clues(error: ValidationError) -> list[str]:
+    return [
+        f"{_error_location(row)}:{row.get('type') or 'invalid'}" for row in error.errors()[:6]
+    ] or ["$:invalid_response"]
 
 
-def _repair_feedback(error: ValidationError) -> str:
-    """Concrete schema feedback that never echoes the model's raw answer."""
-    return "; ".join(_validation_clues(error, verbose=True))
-
-
-def _invalid_response_detail(error: ValidationError, *, repair_attempted: bool) -> dict:
+def _invalid_response_detail(error: ValidationError) -> dict:
     return {
         "code": "study_block_invalid_response",
         "summary": "The model response did not match the required JSON schema.",
         "fields": _validation_clues(error),
-        "repair_attempted": repair_attempted,
+        "repair_attempted": False,
         "retryable": True,
     }
-
-
-async def _model_structured(page: dict, name: BlockName, response_model: type[BaseModel]) -> object:
-    """Read a structured block, feeding one schema failure back for one repair."""
-    raw = await _model(page, name)
-    try:
-        response_model.model_validate(raw)
-        return raw
-    except ValidationError as first:
-        retry_page = dict(page)
-        retry_page["repair_feedback"] = _repair_feedback(first)
-        repaired = await _model(retry_page, name)
-        try:
-            response_model.model_validate(repaired)
-        except ValidationError as second:
-            raise _InvalidStudyBlockResponse(
-                _invalid_response_detail(second, repair_attempted=True)
-            ) from second
-        return repaired
-
-
-async def _model_items(page: dict, name: BlockName) -> object:
-    return await _model_structured(page, name, _ItemResponse)
-
-
-async def _model_prose(page: dict, name: BlockName) -> object:
-    return await _model_structured(page, name, _ProseResponse)
 
 
 def _gate_detail(decision, code: str = "study_block_unverified") -> dict:
@@ -1391,19 +1312,11 @@ async def generate_block(page_id: str, name: BlockName, expected_attempt: int) -
         elif page["knowledge_basis"] == "unavailable":
             raise StudyPageError("study_block_source_required", 409)
         else:
-            raw = await (
-                _model_items(page, name) if name in QUESTION_BLOCKS else _model_prose(page, name)
-            )
+            raw = await _model(page, name)
             content = (
                 _items(page, name, raw) if name in QUESTION_BLOCKS else _prose(page, name, raw)
             )
         result = {"status": "ready", **content}
-    except _InvalidStudyBlockResponse as exc:
-        result = {
-            "status": "failed",
-            "error": "study_block_invalid_response",
-            "error_detail": exc.detail,
-        }
     except StudyPageError as exc:
         result = {"status": "failed", "error": str(exc), "error_detail": exc.detail}
     except LLMConfigError:
@@ -1416,7 +1329,7 @@ async def generate_block(page_id: str, name: BlockName, expected_attempt: int) -
         result = {"status": "failed", "error": "study_block_model_failed"}
     except ValueError as exc:
         detail = (
-            _invalid_response_detail(exc, repair_attempted=False)
+            _invalid_response_detail(exc)
             if isinstance(exc, ValidationError)
             else {
                 "code": "study_block_invalid_response",

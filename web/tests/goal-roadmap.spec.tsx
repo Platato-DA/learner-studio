@@ -3,6 +3,7 @@ import { expect, it, vi } from 'vitest'
 
 import { GoalRoadmap } from '@/features/learner-studio/GoalRoadmap'
 import { initI18n } from '@/i18n/init'
+import { ApiError } from '@/shared/api/errors'
 
 initI18n('en')
 
@@ -44,4 +45,31 @@ it('keeps a draft temporary until the learner confirms the edited units and rece
   )
   expect(onConfirmed).toHaveBeenCalledTimes(1)
   expect(await screen.findByRole('status')).toHaveTextContent('Roadmap confirmed and saved.')
+})
+
+
+it('does not report a model permission failure as a missing key', async () => {
+  fixture.propose.mockRejectedValueOnce(
+    new ApiError({ code: 'forbidden', message: 'forbidden', retryable: false, scope: 'runtime', status: 403 })
+  )
+  render(<GoalRoadmap courseId="goal-1" hasRoadmap onConfirmed={async () => undefined} />)
+  fireEvent.click(screen.getByRole('button', { name: 'Ask AI for a roadmap' }))
+  expect(
+    await screen.findByText(/This account cannot use a model for roadmap suggestions/)
+  ).toBeInTheDocument()
+  expect(screen.getByRole('note')).toHaveTextContent(
+    'This is an account permission limit, not a missing API key'
+  )
+  expect(screen.queryByRole('link', { name: 'Set up a model' })).not.toBeInTheDocument()
+})
+
+it('offers model setup only when the model is actually missing', async () => {
+  fixture.propose.mockRejectedValueOnce(
+    new ApiError({ code: 'model_not_configured', message: 'missing', retryable: false, scope: 'runtime', status: 503 })
+  )
+  render(<GoalRoadmap courseId="goal-1" hasRoadmap onConfirmed={async () => undefined} />)
+  fireEvent.click(screen.getByRole('button', { name: 'Ask AI for a roadmap' }))
+  const link = await screen.findByRole('link', { name: 'Set up a model' })
+  expect(link).toHaveAttribute('href', expect.stringContaining('/studio/setup'))
+  expect(screen.queryByRole('note')).not.toBeInTheDocument()
 })

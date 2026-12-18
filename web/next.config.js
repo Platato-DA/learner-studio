@@ -73,8 +73,17 @@ const NEXT_PUBLIC_AUTH_ENABLED = normalizeBoolean(
   ),
 );
 
+const NEXT_PUBLIC_LEARNER_STUDIO_MODEL_SETUP_V1 = normalizeBoolean(
+  firstNonEmpty(
+    process.env.NEXT_PUBLIC_LEARNER_STUDIO_MODEL_SETUP_V1,
+    process.env.LEARNER_STUDIO_MODEL_SETUP_V1,
+    "true",
+  ),
+);
+
 process.env.NEXT_PUBLIC_API_BASE = NEXT_PUBLIC_API_BASE;
 process.env.NEXT_PUBLIC_AUTH_ENABLED = NEXT_PUBLIC_AUTH_ENABLED;
+process.env.NEXT_PUBLIC_LEARNER_STUDIO_MODEL_SETUP_V1 = NEXT_PUBLIC_LEARNER_STUDIO_MODEL_SETUP_V1;
 
 // Resolve the build-time application version from the single source of
 // truth at ``deeptutor/__version__.py``. The Python file is parsed with a
@@ -110,6 +119,7 @@ const nextConfig = {
     NEXT_PUBLIC_APP_VERSION: APP_VERSION,
     NEXT_PUBLIC_API_BASE,
     NEXT_PUBLIC_AUTH_ENABLED,
+    NEXT_PUBLIC_LEARNER_STUDIO_MODEL_SETUP_V1,
   },
 
   // Standalone output: self-contained server.js + minimal node_modules

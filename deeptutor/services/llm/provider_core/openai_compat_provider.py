@@ -190,6 +190,8 @@ class OpenAICompatProvider(LLMProvider):
         keys = [str(key).strip() for key in keys if str(key or "").strip()]
         primary_key = keys[0] if keys else None
         super().__init__(primary_key, api_base)
+        self._single_request = single_request
+        self._request_sent = False
         self._key_pool = KeyPool(keys) if keys and not single_request else None
         self.default_model = default_model
         self.extra_headers = extra_headers or {}
@@ -223,7 +225,7 @@ class OpenAICompatProvider(LLMProvider):
             sdk_max_retries=0,
             disable_ssl_verify=False if single_request else None,
         )
-        if single_request:
+        if single_request or "http_client" not in client_options:
             # A wizard test is one intentional request. Never redirect it or
             # send a local service probe through an inherited external proxy.
             client_options["http_client"] = AsyncClient(
@@ -243,6 +245,10 @@ class OpenAICompatProvider(LLMProvider):
         )
 
     async def _create_with_key_rotation(self, create, kwargs: dict[str, Any]) -> Any:
+        if self._single_request:
+            if self._request_sent:
+                raise RuntimeError("Single request already sent")
+            self._request_sent = True
         if not self._key_pool:
             return await create(**kwargs)
         api_key = self._key_pool.next()

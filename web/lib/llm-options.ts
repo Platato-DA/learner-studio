@@ -28,6 +28,7 @@ export interface LLMOption extends LLMSelection {
 export interface LLMOptionsResponse {
   active: LLMSelection | null;
   active_configured?: boolean;
+  permission_denied?: boolean;
   options: LLMOption[];
 }
 
@@ -67,11 +68,12 @@ export async function listLLMOptions(options?: {
           signal: controller.signal,
         });
         if (!response.ok) {
-          throw new Error(`Failed to load LLM options: ${response.status}`);
+          throw Object.assign(new Error(`Failed to load LLM options: ${response.status}`), { status: response.status });
         }
         const data = (await response.json()) as LLMOptionsResponse;
         return {
           active: data.active ?? null,
+          ...(data.permission_denied === true ? { permission_denied: true } : {}),
           ...(typeof data.active_configured === "boolean" ? { active_configured: data.active_configured } : {}),
           options: Array.isArray(data.options) ? data.options : [],
         };

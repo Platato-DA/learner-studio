@@ -1,4 +1,4 @@
-import type { ApiFormat, CatalogProfile } from '@/lib/model-catalog-types'
+import type { ApiFormat } from '@/lib/model-catalog-types'
 import { apiFetch, apiUrl } from '@/shared/api/client'
 
 export type SetupLanguage = 'zh' | 'en'
@@ -14,6 +14,7 @@ export interface SetupProvider {
 }
 
 export interface StudioSetupState {
+  offline_trial?: boolean
   completed: boolean
   configured: boolean
   intent: StudyIntent | null
@@ -32,9 +33,9 @@ export type ConnectionStatus =
   | 'invalid_url'
   | 'failed'
 
-const PATH = '/api/settings/studio-setup'
+export const STUDIO_SETUP_PATH = '/api/settings/studio-setup'
 
-async function request<T>(path: string, init: RequestInit = {}): Promise<T> {
+export async function setupRequest<T>(path: string, init: RequestInit = {}): Promise<T> {
   const response = await apiFetch(apiUrl(path), { ...init, cache: 'no-store' })
   // Do not reuse the response body in errors. A provider response or a validation
   // error could contain the submitted credentials.
@@ -42,75 +43,91 @@ async function request<T>(path: string, init: RequestInit = {}): Promise<T> {
   return response.json()
 }
 
-function writeJson(method: 'POST' | 'PUT', body: object): RequestInit {
-  return {
-    method,
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify(body),
-  }
-}
-
 export function getStudioSetup(signal?: AbortSignal): Promise<StudioSetupState> {
-  return request(PATH, { signal })
+  return setupRequest(STUDIO_SETUP_PATH, { signal })
 }
 
-export function saveStudioSetup(language: SetupLanguage | null, intent: StudyIntent | null) {
-  return request<{ completed: boolean }>(PATH, writeJson('PUT', { language, intent }))
+export type ModelSetupStatus =
+  | 'not_configured'
+  | 'saved_unverified'
+  | 'verified'
+  | 'connection_failed'
+  | 'permission_denied'
+  | 'read_failed'
+
+export type ModelSetupVerification = 'verified' | 'failed' | 'unverified'
+
+export interface ModelSetupActive {
+  profile_id: string
+  model_id: string
+  profile_name: string
+  model_name: string
+  model: string
+  provider: string
+  provider_label: string
+  credential_configured: boolean
+  is_local: boolean
+  supports_vision?: boolean
+  verification: ModelSetupVerification
+  checked_at: string | null
+  connection_id?: string
+  can_test?: boolean
 }
 
-export function getLocalStudyModels(
-  signal?: AbortSignal
-): Promise<Record<LocalSetupProvider, string[]>> {
-  return request(`${PATH}/local-models`, { signal })
+export interface ModelSetupConnection {
+  id: string
+  kind: 'connection' | 'profile'
+  connection_id: string | null
+  profile_id: string | null
+  name: string
+  provider: string
+  provider_label: string
+  base_url: string
+  api_format: string
+  local: boolean
+  has_key: boolean
+  credential_configured: boolean
+  verification: ModelSetupVerification
+  checked_at: string | null
+  models: { id: string; model: string; name: string }[]
 }
 
-function setupBaseUrl(provider: SetupProvider) {
-  return provider.base_url.trim().replace(/\/+$/, '')
+export interface ModelSetupState {
+  offline_trial?: boolean
+  enabled: boolean
+  can_configure: boolean
+  status: ModelSetupStatus
+  active: ModelSetupActive | null
+  providers: SetupProvider[]
+  connections: ModelSetupConnection[]
 }
 
-export function testStudyModel(provider: SetupProvider, model: string, apiKey: string) {
-  return request<{ status: ConnectionStatus }>(
-    `${PATH}/test`,
-    writeJson('POST', {
-      binding: provider.binding,
-      model,
-      api_key: apiKey,
-      base_url: setupBaseUrl(provider),
-    })
-  )
-}
-
-export function saveStudyModel(
-  provider: SetupProvider,
-  model: string,
-  apiKey: string,
-  profileId: string,
+export interface ConnectStudyModelInput {
+  provider: SetupProvider
+  model: string
+  apiKey?: string
+  baseUrl?: string
+  connectionId?: string
+  profileId?: string
   localTools?: boolean
-) {
-  const profile: CatalogProfile = {
-    id: profileId,
-    name: provider.label,
-    binding: provider.binding,
-    base_url: setupBaseUrl(provider),
-    api_format: provider.api_format,
-    api_key: apiKey,
-    api_version: '',
-    models: [
-      {
-        id: 'study-model',
-        name: model,
-        model,
-        ...(provider.local && { capabilities: { tools: localTools === true } }),
-      },
-    ],
-  }
-  return request(
-    '/api/settings/apply/provider',
-    writeJson('POST', {
-      service: 'llm',
-      profile,
-      activate: true,
-      active_model_id: profile.models[0].id,
-    })
-  )
+  name?: string
+  tested?: boolean
+}
+
+export interface ConnectStudyModelResult {
+  saved: boolean
+  connection_id: string | null
+  profile_id: string
+  model_id: string
+  model: string
+  reused_connection: boolean
+  reused_profile: boolean
+  verification: ModelSetupVerification
+  checked_at: string | null
+}
+
+export { modelSetupV1Enabled } from './model-setup-flag'
+
+export function getModelSetup(signal?: AbortSignal): Promise<ModelSetupState> {
+  return setupRequest('/api/settings/model-setup', { signal })
 }

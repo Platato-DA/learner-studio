@@ -17,30 +17,38 @@ import {
   GraduationCap,
   Target,
 } from 'lucide-react'
-import { useEffect, useId, useRef, useState, type ReactNode, type RefObject } from 'react'
+import { useCallback, useEffect, useId, useRef, useState, type ReactNode, type RefObject } from 'react'
 
 import { RegistryModelIdField } from '@/components/settings/RegistryControls'
 import { useAppShell } from '@/context/AppShellContext'
 import { writeStoredResponseLanguage } from '@/context/app-shell-storage'
 import {
+  connectStudyModel,
+  savedSetupChoice,
   getLocalStudyModels,
+  getModelSetup,
   getStudioSetup,
+  modelSetupV1Enabled,
   saveStudioSetup,
   saveStudyModel,
+  testSavedStudyModel,
   testStudyModel,
   type ConnectionStatus,
   type LocalSetupProvider,
+  type ModelSetupConnection,
+  type ModelSetupState,
   type SetupLanguage,
   type SetupProvider,
   type StudioSetupState,
   type StudyIntent,
-} from '@/lib/studio-setup-api'
+} from '@/lib/model-connection-api'
 import { activeWorkspaceId, scopedUrl } from '@/lib/workspace-scope'
 import { modelUsageCost } from '@/lib/usage-statistics'
 
 import { StudioCard, StudioHero, StudioSectionHeading } from './StudioUI'
 import { ImportPrivacy } from '@/features/learner-studio/ImportPrivacy'
 import { useFileFirstCourseImport } from './StudioQuickAsk'
+import { modelConnectionCopy } from './model-connection-copy'
 import { featuredSetupProviders, recommendedSetupModels, setupCopy } from './setup-copy'
 
 const inputStyle =
@@ -239,6 +247,26 @@ function endpointForDisplay(value: string) {
   )
 }
 
+function normalizeSetupEndpoint(value: string): string {
+  const raw = String(value || '').trim().replace(/\/+$/, '')
+  if (!raw) return ''
+  try {
+    const parsed = new URL(raw)
+    if (parsed.protocol !== 'http:' && parsed.protocol !== 'https:') return raw
+    return `${parsed.protocol}//${parsed.host}${parsed.pathname.replace(/\/+$/, '')}`
+  } catch {
+    return raw
+  }
+}
+
+function wizardSavedLabel(connection: ModelSetupConnection, index: number, total: number): string {
+  const parts = [connection.name || connection.provider_label || connection.provider]
+  const model = connection.models[0]?.model
+  if (model) parts.push(model)
+  if (total > 1) parts.push(`#${index + 1}`)
+  return parts.join(' · ')
+}
+
 export default function StudioSetup() {
   const router = useRouter()
   const shell = useAppShell()
@@ -258,11 +286,15 @@ export default function StudioSetup() {
   const [result, setResult] = useState<ConnectionStatus | null>(null)
   const [modelSaveFailed, setModelSaveFailed] = useState(false)
   const [finishFailed, setFinishFailed] = useState(false)
+  const [modelSetup, setModelSetup] = useState<ModelSetupState | null>(null)
+  const [savedChoice, setSavedChoice] = useState<string | 'new' | null>(null)
   const profileId = useRef<string | null>(null)
+  const modelSetupV1 = modelSetupV1Enabled()
   const section = useRef<HTMLElement>(null)
   const sampleChoice = useRef<HTMLButtonElement>(null)
   const languageLabelId = useId()
   const copy = setupCopy[language]
+  const modelCopy = modelConnectionCopy(language === 'zh')
   const fileImport = useFileFirstCourseImport({
     scope: activeWorkspaceId(),
     navigate: href => router.replace(href),
@@ -272,23 +304,34 @@ export default function StudioSetup() {
     },
   })
 
-  async function loadSettings(signal?: AbortSignal) {
-    setSettingsFailed(false)
-    try {
-      const state = await getStudioSetup(signal)
-      if (signal?.aborted) return
-      setSettings(state)
-      setIntent(state.intent)
-    } catch {
-      if (!signal?.aborted) setSettingsFailed(true)
-    }
-  }
+  const loadSettings = useCallback(
+    async (signal?: AbortSignal) => {
+      setSettingsFailed(false)
+      try {
+        const state = await getStudioSetup(signal)
+        if (signal?.aborted) return
+        setSettings(state)
+        setIntent(state.intent)
+        if (modelSetupV1 && typeof getModelSetup === 'function') {
+          try {
+            const setupState = await getModelSetup(signal)
+            if (!signal?.aborted) setModelSetup(setupState)
+          } catch {
+            if (!signal?.aborted) setModelSetup(null)
+          }
+        }
+      } catch {
+        if (!signal?.aborted) setSettingsFailed(true)
+      }
+    },
+    [modelSetupV1]
+  )
 
   useEffect(() => {
     const controller = new AbortController()
     void loadSettings(controller.signal)
     return () => controller.abort()
-  }, [])
+  }, [loadSettings])
 
   useEffect(() => {
     if (step === 0) sampleChoice.current?.focus()
@@ -309,6 +352,12 @@ export default function StudioSetup() {
   function updateBaseUrl(value: string) {
     setProvider(current => (current ? { ...current, base_url: value } : current))
     setResult(null)
+    setModelSaveFailed(false)
+    if (modelSetupV1) {
+      // A changed domain must not carry the old key or reuse a saved connection.
+      setApiKey('')
+      setSavedChoice('new')
+    }
   }
 
   function chooseProvider(value: SetupProvider) {
@@ -317,8 +366,15 @@ export default function StudioSetup() {
       updateModel('')
       setModelSaveFailed(false)
       profileId.current = null
+      setSavedChoice(null)
     }
     setProvider(value)
+    if (modelSetupV1) {
+      const { base, saved, model } = savedSetupChoice(modelSetup, value)
+      setProvider({ ...value, base_url: base })
+      setSavedChoice(saved?.id ?? 'new')
+      updateModel(model ?? recommendedSetupModels[value.binding]?.[0] ?? '')
+    }
     setStep(2)
   }
 
@@ -327,6 +383,21 @@ export default function StudioSetup() {
     updateModel('')
     setProvider(null)
     profileId.current = null
+    setSavedChoice(null)
+  }
+
+  function chooseSavedConnection(connection: ModelSetupConnection) {
+    setSavedChoice(connection.id)
+    setApiKey('')
+    updateModel(connection.models[0]?.model ?? recommendedSetupModels[provider?.binding ?? '']?.[0] ?? '')
+    setModelSaveFailed(false)
+  }
+
+  function chooseNewKey() {
+    setSavedChoice('new')
+    setApiKey('')
+    setResult(null)
+    setModelSaveFailed(false)
   }
 
   function continueToIntent() {
@@ -350,12 +421,26 @@ export default function StudioSetup() {
   }
 
   async function verifyModel() {
-    if (!provider || !model.trim() || (!provider.local && !apiKey.trim())) return
+    if (busy) return
+    if (!provider || !model.trim()) return
+    if (!usingSaved && !provider.local && !apiKey.trim()) return
+    if (usingSaved && !savedUsable) return
+    if (provider.binding === 'custom' && !provider.base_url.trim()) return
     setBusy('test')
     setResult(null)
     setModelSaveFailed(false)
     try {
-      const checked = await testStudyModel(provider, model.trim(), apiKey.trim())
+      const checked =
+        modelSetupV1 && usingSaved && savedUsable && saved
+          ? await testSavedStudyModel({
+              provider,
+              model: model.trim(),
+              baseUrl: saved.base_url,
+              connectionId: saved.connection_id ?? undefined,
+              profileId: saved.connection_id ? undefined : saved.profile_id ?? undefined,
+              recordStatus: false,
+            })
+          : await testStudyModel(provider, model.trim(), apiKey.trim())
       setResult(checked.status)
     } catch {
       setResult('failed')
@@ -366,18 +451,59 @@ export default function StudioSetup() {
 
   async function persistModel(allowUntested = false) {
     const untestedSaveable = result === 'empty' || result === 'unsupported'
-    if (!provider || (result !== 'connected' && !(allowUntested && untestedSaveable))) return
+    const tested = result === 'connected'
+    if (!provider || (!tested && !(allowUntested && untestedSaveable))) return
+    if (busy) return
     setBusy('save')
     setModelSaveFailed(false)
     try {
-      profileId.current ??= crypto.randomUUID()
-      await saveStudyModel(
-        provider,
-        model.trim(),
-        apiKey.trim(),
-        profileId.current,
-        provider.local ? localTools : undefined
-      )
+      if (modelSetupV1) {
+        const requestProvider: SetupProvider = {
+          ...provider,
+          base_url:
+            provider.binding === 'custom' ? provider.base_url.trim() : provider.base_url,
+        }
+        const savedHere = usingSaved && savedUsable ? saved : null
+        const savedResult = await connectStudyModel({
+          provider: requestProvider,
+          model: model.trim(),
+          apiKey: savedHere ? undefined : apiKey.trim(),
+          baseUrl: requestProvider.base_url,
+          connectionId: savedHere?.connection_id ?? undefined,
+          profileId: savedHere && !savedHere.connection_id ? savedHere.profile_id ?? undefined : undefined,
+          localTools: provider.local ? localTools : undefined,
+          tested,
+        })
+        let fresh: ModelSetupState | null = null
+        try {
+          fresh = await getModelSetup()
+        } catch {
+          fresh = null
+        }
+        const active = fresh?.active
+        if (
+          !fresh ||
+          !active ||
+          active.profile_id !== savedResult.profile_id ||
+          active.model_id !== savedResult.model_id ||
+          active.provider !== provider.binding ||
+          (tested && active.verification !== 'verified') ||
+          active.model !== model.trim()
+        ) {
+          setModelSaveFailed(true)
+          return
+        }
+        setModelSetup(fresh)
+      } else {
+        profileId.current ??= crypto.randomUUID()
+        await saveStudyModel(
+          provider,
+          model.trim(),
+          apiKey.trim(),
+          profileId.current,
+          provider.local ? localTools : undefined
+        )
+      }
       setSettings(current => (current ? { ...current, configured: true } : current))
       continueToIntent()
     } catch {
@@ -421,17 +547,38 @@ export default function StudioSetup() {
   const installed = provider?.local
     ? localModels?.[provider.binding as LocalSetupProvider]
     : undefined
-  const modelOptions = provider?.local
-    ? (installed ?? [])
-    : provider
-      ? (recommendedSetupModels[provider.binding] ?? [])
-      : []
+  const recommendedForProvider = provider
+    ? provider.local
+      ? (installed ?? [])
+      : (recommendedSetupModels[provider.binding] ?? [])
+    : []
+  const matchingSaved = (() => {
+    if (!provider || !modelSetup) return []
+    const key = normalizeSetupEndpoint(provider.base_url)
+    if (!key) return []
+    return modelSetup.connections.filter(
+      item =>
+        item.provider === provider.binding &&
+        item.api_format === (provider.api_format || 'openai_chat') &&
+        normalizeSetupEndpoint(item.base_url) === key
+    )
+  })()
+  const saved: ModelSetupConnection | null =
+    matchingSaved.find(item => item.id === savedChoice) ?? null
+  const usingSaved = saved !== null
+  const savedUsable = Boolean(saved && (provider?.local || saved.credential_configured))
+  const modelOptions = Array.from(
+    new Set([
+      ...recommendedForProvider,
+      ...(saved?.models?.map(item => item.model) ?? []),
+    ].filter(Boolean))
+  )
   const errorResult = result && result !== 'connected' ? result : null
   const canSaveUntested = errorResult === 'empty' || errorResult === 'unsupported'
   const readyToTest = Boolean(
     provider &&
     model.trim() &&
-    (provider.local || apiKey.trim()) &&
+    ((usingSaved && savedUsable) || provider.local || apiKey.trim()) &&
     (provider.binding !== 'custom' || provider.base_url.trim())
   )
   const firstStepBusy = !!busy || fileImport.busy
@@ -519,8 +666,10 @@ export default function StudioSetup() {
                 <PathChoice
                   icon={<Cloud size={20} />}
                   title={copy.connectCard}
-                  description={copy.connectCardHelp}
-                  disabled={!!busy}
+                  description={settings?.offline_trial
+                    ? language === 'zh' ? '离线试用不接收密钥' : 'Offline trials do not accept API keys'
+                    : copy.connectCardHelp}
+                  disabled={!!busy || settings?.offline_trial}
                   onClick={() => setStep(1)}
                 />
               </div>
@@ -709,6 +858,51 @@ export default function StudioSetup() {
                       </span>
                     </div>
                   ) : null}
+                  {modelSetupV1 && matchingSaved.length > 0 ? (
+                    <fieldset className="space-y-2 sm:col-span-2" disabled={!!busy}>
+                      <legend className="text-sm font-medium">{modelCopy.savedConnections}</legend>
+                      <div className="space-y-1.5">
+                        {matchingSaved.map((connection, index) => (
+                          <label
+                            key={connection.id}
+                            className="flex min-h-9 items-center gap-2 rounded-lg border border-[var(--border)] px-3 py-2 text-sm"
+                          >
+                            <input
+                              type="radio"
+                              name="setup-saved-connection"
+                              checked={saved?.id === connection.id}
+                              onChange={() => chooseSavedConnection(connection)}
+                              className="size-4 accent-[var(--primary)]"
+                            />
+                            <span className="min-w-0 break-words">
+                              {wizardSavedLabel(connection, index, matchingSaved.length)}
+                            </span>
+                          </label>
+                        ))}
+                        <label className="flex min-h-9 items-center gap-2 px-3 py-1 text-sm">
+                          <input
+                            type="radio"
+                            name="setup-saved-connection"
+                            checked={savedChoice === 'new'}
+                            onChange={chooseNewKey}
+                            className="size-4 accent-[var(--primary)]"
+                          />
+                          <span>{modelCopy.useNewKey}</span>
+                        </label>
+                      </div>
+                      {usingSaved ? (
+                        <p className="text-xs leading-5 text-[var(--muted-foreground)]">
+                          {modelCopy.savedKeyHidden}
+                        </p>
+                      ) : null}
+                      {usingSaved && !savedUsable ? (
+                        <p role="alert" className="text-xs leading-5 text-red-700 dark:text-red-300">
+                          {modelCopy.savedMissingKey}
+                        </p>
+                      ) : null}
+                    </fieldset>
+                  ) : null}
+                  {!usingSaved ? (
                   <div className="space-y-1.5">
                     <label className="block space-y-1.5 text-sm font-medium">
                       {provider.local ? copy.optionalKey : copy.developerKeyLabel}
@@ -724,6 +918,7 @@ export default function StudioSetup() {
                         onChange={event => {
                           setApiKey(event.target.value)
                           setResult(null)
+                          setModelSaveFailed(false)
                         }}
                       />
                     </label>
@@ -748,6 +943,7 @@ export default function StudioSetup() {
                       </>
                     )}
                   </div>
+                  ) : null}
                   <RegistryModelIdField
                     label={copy.modelId}
                     value={model}
@@ -785,7 +981,8 @@ export default function StudioSetup() {
                   </div>
                 ) : null}
                 <div className="rounded-xl border border-[var(--border)] bg-[var(--muted)]/35 p-3 text-xs leading-5">
-                  {provider.base_url.trim() ? (
+                  {provider.base_url.trim() &&
+                  (!modelSetupV1 || provider.binding === 'custom' || provider.local) ? (
                     <p className="break-all font-medium">
                       {copy.sentTo(endpointForDisplay(provider.base_url.trim()))}
                     </p>

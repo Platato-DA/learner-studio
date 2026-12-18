@@ -1,5 +1,6 @@
 // Modified for Learner Studio (upstream DeepTutor v1.6.15); see NOTICE and MODIFICATIONS.md.
 import { expect, test, type Page } from "@playwright/test";
+import { modelSetupV1Enabled } from "../../lib/model-setup-flag";
 
 // All writes are intercepted. Regression coverage must never change a developer's settings.
 async function mockSettings(
@@ -7,6 +8,7 @@ async function mockSettings(
   options: {
     savedDraft?: boolean;
     restricted?: boolean;
+    offline?: boolean;
     language?: "en" | "zh";
     theme?: "light" | "dark";
   } = {},
@@ -84,11 +86,13 @@ async function mockSettings(
     parked.catalog.services.llm.profiles[1].models[0].model = "parked-model";
   let failWrites = false;
   const writes: { path: string; body: any }[] = [];
+  const probes: string[] = [];
   await page.route("**/api/**", async (route) => {
     const request = route.request();
     const path = new URL(request.url()).pathname;
     const method = request.method();
     const body = request.postDataJSON();
+    if (path.includes("/test")) probes.push(path);
     const write =
       ["PUT", "POST", "DELETE", "PATCH"].includes(method) &&
       ![
@@ -111,6 +115,19 @@ async function mockSettings(
         is_admin: !options.restricted,
         preset: options.restricted ? "learner" : null,
       };
+    else if (path === "/api/settings/model-setup")
+      json = {
+        enabled: true,
+        can_configure: !options.restricted && !options.offline,
+        offline_trial: !!options.offline,
+        status: options.restricted ? "permission_denied" : options.offline ? "not_configured" : "verified",
+        active: options.restricted || options.offline ? null : {
+          provider: "openai", provider_label: "OpenAI", profile_id: "legacy",
+          model_id: "legacy-model", model: "existing-model", verification: "verified",
+        },
+        connections: [],
+        providers: [],
+      };
     else if (path === "/api/settings" || path === "/api/settings/ui")
       json = {
         ui: {
@@ -122,7 +139,7 @@ async function mockSettings(
           code_block_show_line_numbers: true,
           code_block_wrap_long_lines: true,
         },
-        ...(options.restricted ? {} : { catalog }),
+        ...(options.restricted || options.offline ? {} : { catalog }),
         providers: {
           llm: [
             {
@@ -169,6 +186,7 @@ async function mockSettings(
   });
   return {
     writes,
+    probes,
     original,
     catalog: () => catalog,
     draft: () => parked,
@@ -186,7 +204,101 @@ async function openSettingsGroup(page: Page, name: string) {
   if ((await button.getAttribute("aria-expanded")) === "false") await button.click();
 }
 
+async function openLanguageModels(page: Page) {
+  if (!modelSetupV1Enabled()) {
+    await openSettingsGroup(page, "Models & connections");
+    await nav(page).getByRole("link", { name: "Language models", exact: true }).click();
+    return;
+  }
+  await nav(page).getByRole("link", { name: "Models & connections", exact: true }).click();
+  await page.locator("[data-settings-advanced] summary").click();
+  await page.locator('[data-settings-advanced] a[href="/settings/llm"]').click();
+}
+
 test.describe("Independent settings", () => {
+  test("the model rail, overview, advanced pages and search agree after navigation", async ({ page }) => {
+    const state = await mockSettings(page);
+    const rail = nav(page);
+    const summary = page.locator("[data-model-connection-summary]");
+    const advanced = page.locator("[data-settings-advanced]");
+    const models = rail.getByRole("link", { name: "Models & connections", exact: true });
+    await page.goto("/settings#embedding?profile=other");
+    await expect(page).toHaveURL(/\/settings\/embedding\?profile=other$/);
+    await expect(page.getByRole("heading", { name: "Knowledge retrieval models" })).toBeVisible();
+    if (!modelSetupV1Enabled()) {
+      await expect(rail.getByRole("button", { name: "Models & connections" })).toHaveAttribute("aria-expanded", "true");
+      await expect(rail.getByRole("link")).toHaveCount(8);
+      await expect(models).toHaveCount(0);
+      await expect(summary).toHaveCount(0);
+      expect(state.writes).toEqual([]);
+      expect(state.probes).toEqual([]);
+      return;
+    }
+    await expect(rail.getByRole("link")).toHaveCount(1);
+    await expect(models).toHaveAttribute("aria-current", "location");
+    await models.press("Enter");
+    await expect(page).toHaveURL(/\/settings\/model-setup$/);
+    await expect(page.locator("[data-page-container]")).toBeFocused();
+    await expect(models).toHaveAttribute("aria-current", "page");
+    await expect(summary).toHaveCount(1);
+    await expect(summary).toContainText("OpenAI · existing-model");
+    await expect(summary).toContainText("Verified");
+    await expect(summary.getByRole("button", { name: "Change connection" })).toBeInViewport();
+    await expect(advanced).not.toHaveAttribute("open");
+    await advanced.locator("summary").press("Space");
+    for (const key of ["connections", "llm", "task-models", "embedding", "search", "voice", "multimodal", "network"]) {
+      const selector = 'a[href="/settings/' + key + '"]';
+      await expect(rail.locator(selector)).toHaveCount(0);
+      await expect(advanced.locator(selector)).toHaveCount(1);
+      await expect(advanced.locator(selector)).toBeVisible();
+    }
+    await advanced.locator('a[href="/settings/embedding"]').click();
+    await page.waitForURL("**/settings/embedding");
+    await page.reload();
+    await expect(page.locator('[data-settings-page="embedding"] h1')).toBeVisible();
+    await expect(rail.getByRole("link")).toHaveCount(1);
+    await models.click();
+    await expect(summary).toBeVisible();
+    await expect(advanced).not.toHaveAttribute("open");
+    await page.goBack();
+    await expect(page.locator('[data-settings-page="embedding"] h1')).toBeVisible();
+    const input = rail.getByRole("textbox");
+    await input.fill("Models & connections");
+    await expect(rail.getByRole("link")).toHaveCount(1);
+    await expect(models).toBeVisible();
+    for (const [query, target] of [["tts", "voice"], ["imagegen", "multimodal"]]) {
+      await input.fill(query);
+      await expect(rail.getByRole("link")).toHaveAttribute("href", "/settings/" + target);
+    }
+    await input.fill("embedding");
+    await rail.getByRole("link", { name: "Knowledge retrieval models" }).press("Enter");
+    await expect(input).toHaveValue("");
+    await expect(page.locator("[data-page-container]")).toBeFocused();
+    await expect(models).toHaveAttribute("aria-current", "location");
+    expect(state.catalog()).toEqual(state.original);
+    expect(state.writes).toEqual([]);
+    expect(state.probes).toEqual([]);
+  });
+
+  for (const mode of ["offline", "restricted"] as const) {
+    test(mode + " model access has no connection action or credential guide", async ({ page }) => {
+      const state = await mockSettings(page, { [mode]: true });
+      await page.goto("/settings/general");
+      if (modelSetupV1Enabled()) {
+        await nav(page).getByRole("link", { name: "Models & connections" }).click();
+        const summary = page.locator("[data-model-connection-summary]");
+        await expect(summary).toContainText(mode === "offline" ? "Offline trials" : "Not permitted");
+        await expect(summary.getByRole("button")).toHaveCount(0);
+        await page.locator("[data-settings-advanced] summary").click();
+        await expect(page.locator('main a[href="/studio/setup"], main a[href="/settings/connections"]')).toHaveCount(0);
+        await expect(page.locator('main a[href="/settings/voice"]')).toBeVisible();
+      }
+      await expect(page.locator('input[type="password"]')).toHaveCount(0);
+      expect(state.writes).toEqual([]);
+      expect(state.probes).toEqual([]);
+    });
+  }
+
   test("loads existing configuration without writes, separates pages, and keeps edits across navigation", async ({
     page,
   }) => {
@@ -211,10 +323,7 @@ test.describe("Independent settings", () => {
       .click();
     await expect(page).toHaveURL(/\/settings\/appearance$/);
     await expect(page.getByLabel("Model ID", { exact: true })).toHaveCount(0);
-    await openSettingsGroup(page, "Models & connections");
-    await nav(page)
-      .getByRole("link", { name: "Language models", exact: true })
-      .click();
+    await openLanguageModels(page);
     await page.getByRole("button", { name: /updated-model/ }).click();
     await expect(page.getByLabel("Model ID", { exact: true })).toHaveValue(
       "updated-model",
@@ -280,10 +389,7 @@ test.describe("Independent settings", () => {
     const timeout = page.getByRole("spinbutton", { name: "Timeout (seconds)" });
     await expect(timeout).toHaveValue("678");
     await timeout.fill("789");
-    await openSettingsGroup(page, "Models & connections");
-    await nav(page)
-      .getByRole("link", { name: "Language models", exact: true })
-      .click();
+    await openLanguageModels(page);
     await page.getByRole("button", { name: /existing-model/ }).click();
     await expect(page.getByLabel("Model ID", { exact: true })).toHaveValue(
       "parked-model",
@@ -383,14 +489,17 @@ test.describe("Independent settings", () => {
     ).toBeVisible();
     await page.screenshot({ path: "test-results/settings-general-mobile.png" });
     await page.getByRole("button", { name: "设置分区" }).click();
-    await page
-      .getByRole("dialog")
-      .getByRole("button", { name: "模型与连接", exact: true })
-      .click();
-    await page
-      .getByRole("dialog")
-      .getByRole("link", { name: "语言模型", exact: true })
-      .click();
+    const drawer = page.getByRole("dialog");
+    if (modelSetupV1Enabled()) {
+      await drawer.getByRole("link", { name: "模型与连接", exact: true }).press("Enter");
+      await expect(drawer).toHaveCount(0);
+      await expect(page.locator("[data-model-connection-summary]")).toContainText("existing-model");
+      await page.locator("[data-settings-advanced] summary").click();
+      await page.locator('[data-settings-advanced] a[href="/settings/llm"]').click();
+    } else {
+      await drawer.getByRole("button", { name: "模型与连接", exact: true }).click();
+      await drawer.getByRole("link", { name: "语言模型", exact: true }).click();
+    }
     await expect(page).toHaveURL(/\/settings\/llm(?:\?|$)/);
     await expect(page.getByRole("dialog")).toHaveCount(0);
     await page.getByRole("button", { name: /existing-model/ }).click();
@@ -514,6 +623,7 @@ test("setup links lead to providers, language models, and runtime status", async
     ["3. Apply and check", "/settings/status"],
   ]) {
     await page.goto("/settings/general", { waitUntil: "domcontentloaded" });
+    if (modelSetupV1Enabled()) await page.locator("[data-settings-advanced] summary").click();
     await page.getByRole("link", { name: new RegExp(label.replaceAll(".", "\\.")) }).click();
     await expect(page).toHaveURL(new RegExp(destination + "$"));
     await expect(page.locator("[data-settings-page]")).toHaveCount(1);
@@ -534,7 +644,7 @@ test("provider discovery stays staged and model choices preserve existing models
   expect(probes[0]).toMatchObject({ api_key: "new-unsaved-key", profile_id: "legacy", service: "llm", extra_headers: { "X-Custom-Header": "preserve-me" } });
   expect(probes[0]).not.toHaveProperty("model");
   expect(state.writes).toEqual([]);
-  await nav(page).getByRole("link", { name: "Language models", exact: true }).click();
+  await openLanguageModels(page);
   await page.getByRole("button", { name: /existing-model/ }).click();
   const model = page.getByLabel("Model ID", { exact: true });
   await expect(model).toHaveValue("existing-model");

@@ -56,7 +56,10 @@ it("P2-14 gives each of five failed study sections a readable cause and a usable
           } else {
             expect(card.getByRole("button", { name: language === "en" ? "Retry" : "重试" })).toBeEnabled();
           }
-          if (["study_block_invalid_response", "study_block_model_unconfigured"].includes(block.error!)) {
+          if (block.error === "study_block_model_unconfigured") {
+            expect(card.getByRole("button", { name: language === "en" ? "Connect learning assistant" : "连接学习助手" })).toBeEnabled();
+            expect(card.queryByRole("link")).toBeNull();
+          } else if (block.error === "study_block_invalid_response") {
             const settings = new URL((card.getByRole("link", { name: language === "en" ? "Check or change model" : "检查或更换模型" }) as HTMLAnchorElement).href);
             expect([settings.pathname, settings.searchParams.get("dt_workspace")]).toEqual(["/settings/llm", workspace]);
           }

@@ -158,6 +158,7 @@ const PAGES: Record<string, React.ComponentType> = {
   multimodal: Multimodal,
   archive: Archive,
   general: General,
+  "model-setup": () => <General modelsOnly />,
   status: Status,
   usage: Usage,
   appearance: Appearance,

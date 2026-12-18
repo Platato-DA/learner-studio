@@ -33,6 +33,16 @@ export default function SettingsMain({ children }: { children: React.ReactNode }
     priorPath.current = pathname
   }, [pathname, section, setActiveSection])
 
+  const navigate = (reselectedModel: boolean) => {
+    setMobileOpen(false)
+    // Reselecting a model page does not change pathname, so the route effect won't run.
+    if (reselectedModel) {
+      content.current?.querySelector('details[data-settings-advanced]')?.removeAttribute('open')
+      scroller.current?.scrollTo({ top: 0, behavior: 'instant' })
+      content.current?.focus({ preventScroll: true })
+    }
+  }
+
   const returnToApp = () => {
     let destination = '/'
     try {
@@ -60,7 +70,7 @@ export default function SettingsMain({ children }: { children: React.ReactNode }
     <div className="fixed inset-0 flex h-dvh overflow-hidden bg-[var(--background)]" data-settings-shell>
       <aside className="hidden w-[248px] shrink-0 flex-col border-r border-border/60 bg-[color-mix(in_srgb,var(--muted)_25%,var(--background))] md:flex">
         <div className="px-2.5 pb-1.5 pt-4">{returnButton}</div>
-        <SettingsNav />
+        <SettingsNav onNavigate={navigate} />
       </aside>
       <main
         className="flex min-w-0 flex-1 flex-col overflow-hidden"
@@ -100,7 +110,7 @@ export default function SettingsMain({ children }: { children: React.ReactNode }
         width="sm"
       >
         <div className="flex h-[70dvh] flex-col pt-3">
-          <SettingsNav onNavigate={() => setMobileOpen(false)} />
+          <SettingsNav onNavigate={navigate} />
         </div>
       </Modal>
       <Modal

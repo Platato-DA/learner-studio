@@ -45,7 +45,11 @@ function VisionConfirmation({ filename, page, recipientChanged, onConfirm, onCan
     let current = true
     listLLMOptions({ force: true }).then(
       result => { if (current) setModels(result) },
-      () => { if (current) setFailed(true) },
+      error => {
+        if (!current) return
+        if (error?.status === 403) setModels({ active: null, options: [], permission_denied: true })
+        else setFailed(true)
+      },
     )
     return () => { current = false }
   }, [attempt])
@@ -66,9 +70,13 @@ function VisionConfirmation({ filename, page, recipientChanged, onConfirm, onCan
     </p>
   } else if (!models) {
     disclosure = <p role="status">{copy('正在确认接收图片的模型…', 'Checking which model will receive the image…')}</p>
+  } else if (models.permission_denied) {
+    disclosure = <p role="note">
+      {copy('当前账号无权使用模型读取图片，尚未发送。请联系管理员，或继续阅读原文。', 'This account cannot use a model to read images. Nothing was sent. Contact your administrator or keep reading.')}
+    </p>
   } else if (!candidate) {
     disclosure = <p role="note">
-      {copy('还没有配置可读取图片的模型，目前不会发送任何内容。', 'No vision-capable model is configured, so nothing has been sent.')}
+      {copy('还没有配置可读取图片的模型，目前不会发送任何内容。普通文本模型不能代替视觉模型；你仍可继续阅读原文或示例。', 'No vision-capable model is configured, so nothing has been sent. A text-only model cannot replace a vision model; you can still read the original page or examples.')}
       {' '}{settings}
     </p>
   } else if (candidate.credential_configured !== true) {
@@ -81,8 +89,8 @@ function VisionConfirmation({ filename, page, recipientChanged, onConfirm, onCan
   } else if (candidate.supports_vision !== true) {
     const name = candidate.model_name || candidate.model
     disclosure = <p role="note">
-      {copy(`当前模型「${name}」不支持读取图片，目前不会发送任何内容。`,
-        `The current model “${name}” cannot read images, so nothing has been sent.`)}
+      {copy(`当前模型「${name}」不支持读取图片，目前不会发送任何内容。可更换支持视觉的模型，或继续阅读原文；文本模型不能代替。`,
+        `The current model “${name}” cannot read images, so nothing has been sent. Change to a vision-capable model or keep reading the original page; a text-only model cannot substitute.`)}
       {' '}{settings}
     </p>
   } else if (typeof candidate.is_local !== 'boolean' || !candidate.model?.trim()

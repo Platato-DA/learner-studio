@@ -296,16 +296,21 @@ async function expectVisible(locator, description, timeout = 15000) {
 
 async function stepFirstStartCanvas() {
   await page.goto(ready.bootstrap_url, { waitUntil: 'domcontentloaded', timeout: 60000 });
-  await waitFor(() => pathname(page.url()) === '/studio/setup', {
-    timeoutMs: 20000,
-    description: 'the first-run setup route after local bootstrap',
-  });
-  await page.getByRole('button', { name: '简体中文', exact: true }).click();
-  await page.getByRole('button', { name: '先看示例（不用模型）', exact: true }).click();
-  await waitFor(() => pathname(page.url()) === '/studio', {
-    timeoutMs: 30000,
-    description: 'the study canvas after sample setup',
-  });
+  await waitFor(
+    () => pathname(page.url()) === '/studio' || pathname(page.url()) === '/studio/setup',
+    {
+      timeoutMs: 20000,
+      description: 'the first-run canvas or legacy setup route after local bootstrap',
+    }
+  );
+  if (pathname(page.url()) === '/studio/setup') {
+    await page.getByRole('button', { name: '简体中文', exact: true }).click();
+    await page.getByRole('button', { name: '先看示例（不用模型）', exact: true }).click();
+    await waitFor(() => pathname(page.url()) === '/studio', {
+      timeoutMs: 30000,
+      description: 'the study canvas after sample setup',
+    });
+  }
   await expectVisible(page.locator('[data-canvas-hero]'), 'first-start canvas hero', 30000);
   await expectVisible(page.locator('.studio-desktop-tabs'), 'desktop study navigation', 15000);
   const navLinks = await page.locator('.studio-desktop-tabs a').count();
@@ -473,18 +478,24 @@ async function stepOfflineDraftRecovery() {
   await sendButton.click();
   await expectVisible(modelNotice.getByText('先配置模型才能发送，草稿已保留。'), 'missing-model draft-preservation notice', 10000);
   assert(await composer.inputValue() === DRAFT_TEXT, 'missing-model send attempt cleared the studio draft');
+  const modelDialog = page.getByRole('dialog', { name: '连接学习助手', exact: true });
+  await expectVisible(modelDialog, 'on-demand model connection dialog after blocked send', 30000);
+  assert(pathname(page.url()) === '/chat', `blocked send left /chat for ${pathname(page.url())}`);
+  const dismissButton = modelDialog.getByRole('button', { name: '稍后再说', exact: true });
+  await expectVisible(dismissButton, 'model connection dialog dismiss button', 30000);
+  await dismissButton.click();
+  await modelDialog.waitFor({ state: 'hidden', timeout: 10000 });
+  assert(pathname(page.url()) === '/chat', `dismissing the model dialog left /chat for ${pathname(page.url())}`);
+  assert(await composer.inputValue() === DRAFT_TEXT, 'dismissing the model dialog cleared the studio draft');
 
   await configureLink.click();
-  await waitFor(() => pathname(page.url()) === '/settings/llm', {
-    timeoutMs: 20000,
-    description: 'the missing-model settings route',
-  });
-  await page.goBack({ waitUntil: 'domcontentloaded', timeout: 60000 });
-  await expectVisible(composer, 'studio chat composer after returning from settings');
-  await waitFor(async () => await composer.inputValue() === DRAFT_TEXT, {
-    timeoutMs: 20000,
-    description: 'the unsent studio draft after returning from settings',
-  });
+  await expectVisible(modelDialog, 'on-demand model connection dialog after configure link', 30000);
+  assert(pathname(page.url()) === '/chat', `configure link left /chat for ${pathname(page.url())}`);
+  await expectVisible(dismissButton, 'model connection dialog dismiss button after configure link', 30000);
+  await dismissButton.click();
+  await modelDialog.waitFor({ state: 'hidden', timeout: 10000 });
+  assert(pathname(page.url()) === '/chat', `dismissing the reopened model dialog left /chat for ${pathname(page.url())}`);
+  assert(await composer.inputValue() === DRAFT_TEXT, 'reopening and dismissing the model dialog cleared the studio draft');
 
   offlineActive = true;
   offlineIgnoreUntil = Date.now() + 5000;

@@ -12792,8 +12792,14 @@
         "title": "StatusColors",
         "type": "object"
       },
-      "StudioSetupProbe": {
+      "StudioSetupConnect": {
+        "description": "Connect one model through model setup v1 without echoing secrets.",
         "properties": {
+          "api_format": {
+            "default": "openai_chat",
+            "title": "Api Format",
+            "type": "string"
+          },
           "api_key": {
             "default": "",
             "title": "Api Key",
@@ -12808,9 +12814,117 @@
             "title": "Binding",
             "type": "string"
           },
+          "connection_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Connection Id"
+          },
+          "local_tools": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Local Tools"
+          },
           "model": {
             "title": "Model",
             "type": "string"
+          },
+          "name": {
+            "default": "",
+            "title": "Name",
+            "type": "string"
+          },
+          "profile_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Profile Id"
+          },
+          "require_verified": {
+            "default": false,
+            "title": "Require Verified",
+            "type": "boolean"
+          },
+          "tested": {
+            "default": false,
+            "title": "Tested",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "binding",
+          "model"
+        ],
+        "title": "StudioSetupConnect",
+        "type": "object"
+      },
+      "StudioSetupProbe": {
+        "properties": {
+          "api_format": {
+            "default": "openai_chat",
+            "title": "Api Format",
+            "type": "string"
+          },
+          "api_key": {
+            "default": "",
+            "title": "Api Key",
+            "type": "string"
+          },
+          "base_url": {
+            "default": "",
+            "title": "Base Url",
+            "type": "string"
+          },
+          "binding": {
+            "title": "Binding",
+            "type": "string"
+          },
+          "connection_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Connection Id"
+          },
+          "model": {
+            "title": "Model",
+            "type": "string"
+          },
+          "profile_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Profile Id"
+          },
+          "record_status": {
+            "default": false,
+            "title": "Record Status",
+            "type": "boolean"
           }
         },
         "required": [
@@ -52760,6 +52874,74 @@
         ]
       }
     },
+    "/api/settings/model-setup": {
+      "get": {
+        "description": "Safe, permission-aware connection summary for the learner studio.",
+        "operationId": "get_model_setup_state_api_settings_model_setup_get",
+        "parameters": [
+          {
+            "in": "header",
+            "name": "Authorization",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
+          },
+          {
+            "in": "cookie",
+            "name": "dt_token",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Dt Token"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": true,
+                  "title": "Response Get Model Setup State Api Settings Model Setup Get",
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Get Model Setup State",
+        "tags": [
+          "settings"
+        ]
+      }
+    },
     "/api/settings/network": {
       "get": {
         "operationId": "get_network_settings_api_settings_network_get",
@@ -54499,6 +54681,84 @@
           }
         },
         "summary": "Complete Studio Setup",
+        "tags": [
+          "settings"
+        ]
+      }
+    },
+    "/api/settings/studio-setup/connect": {
+      "post": {
+        "description": "Save a tested connection idempotently; reusable across manual/on-demand UI.",
+        "operationId": "connect_studio_model_api_settings_studio_setup_connect_post",
+        "parameters": [
+          {
+            "in": "header",
+            "name": "Authorization",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
+          },
+          {
+            "in": "cookie",
+            "name": "dt_token",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Dt Token"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/StudioSetupConnect"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": true,
+                  "title": "Response Connect Studio Model Api Settings Studio Setup Connect Post",
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Connect Studio Model",
         "tags": [
           "settings"
         ]

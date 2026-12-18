@@ -18,6 +18,7 @@ import { courseWorkbenchHref } from "@/lib/study-desk-routes";
 import { questionDraftSlot } from "@/lib/learner-composer";
 import { saveWorkspaceDraft } from "@/lib/workspace-drafts";
 import { openSampleSpace } from "@/lib/sample-spaces-api";
+import { sameLLMSelection } from "@/lib/llm-options";
 import { listCourseMaterials } from "@/lib/course-materials-api";
 import { pickFirstCitation } from "@/features/learner-studio/first-citation";
 import { CHAT_SCROLL_FADE, settledAnswerScrollTop } from "@/features/chat/components/settled-answer-anchor";
@@ -29,6 +30,8 @@ import { knowledgeBaseRef } from "@/lib/knowledge-helpers";
 import { activeWorkspaceId, scopedUrl } from "@/lib/workspace-scope";
 import { recoveryIdentitySettledEpoch, recoveryPrincipal, recoveryPrincipalEpoch, RECOVERY_PRINCIPAL_CHANGED } from "@/lib/recovery-principal";
 import { CourseLearningPanel, TeachingModeControl } from "@/features/learner-studio/CourseLearningPanel";
+import { OnDemandModelConnection } from "@/features/learner-studio/OnDemandModelConnection";
+import { modelSetupV1Enabled } from "@/lib/model-setup-flag";
 import { useStudioCourses } from "@/features/learner-studio/shared";
 import { selectLearningCard, type LearningCard } from "@/features/learner-studio/workbench-card";
 import { type TeachingMode, useWorkbenchCopy } from "@/features/learner-studio/workbench-copy";
@@ -72,10 +75,6 @@ import {
   shouldSurfaceLoadFailure,
 } from "@/lib/session-load";
 import StarterSuggestions from "@/components/chat/home/StarterSuggestions";
-// Imported eagerly so the drawer shell is always mounted off-screen —
-// clicking a chip becomes a single CSS class flip, no chunk fetch + double
-// render. The heavy renderers inside still load lazily.
-import FilePreviewDrawer from "@/components/chat/preview/FilePreviewDrawer";
 import { buildSessionActivity } from "@/components/chat/home/SessionActivityPanel";
 import Tooltip from "@/shared/ui/Tooltip";
 import SessionViewerPanel, {
@@ -173,6 +172,7 @@ import {
   type SelectionTutorContext,
 } from "@/lib/selection-tutor";
 
+const FilePreviewDrawer = dynamic(() => import("@/components/chat/preview/FilePreviewDrawer"), { ssr: false });
 const NotebookRecordPicker = dynamic(
   () => import("@/components/notebook/NotebookRecordPicker"),
   {
@@ -510,11 +510,29 @@ export default function ChatWorkspace({ embedded = false, onClose }: { embedded?
     error: llmOptionsError,
     refresh: refreshLLMOptions,
   } = useLLMOptions();
-  const studioModelMissing = studioChat && !agendaChat &&
-    !llmOptionsLoading && !llmOptionsError && !activeLLMDefault && !state.llmSelection;
+  const modelSetupV1 = modelSetupV1Enabled();
+  const [modelConnectOpen, setModelConnectOpen] = useState(false);
+  const [modelConnectedNotice, setModelConnectedNotice] = useState(false);
+  const lastMessage = state.messages.at(-1);
+  // lastTurnFailed already checks that the failed tail is on the visible branch.
+  const missingTurn = modelSetupV1 && state.lastTurnFailed && lastMessage?.role === "assistant" &&
+    lastMessage.events?.findLast(event => event.type === "error" && event.metadata?.turn_terminal)
+      ?.metadata?.error_code === "llm_not_configured";
+  const selectedModel = state.llmSelection ?? activeLLMDefault;
+  const selectedOption = selectedModel && llmOptions.find(option => sameLLMSelection(option, selectedModel));
+  const recoverModel = missingTurn && !modelConnectedNotice &&
+    (!selectedOption || selectedOption.credential_configured === false);
+  // An existing session can still name a model after its connection is removed.
+  const emptyCatalog = !activeLLMDefault && !llmOptions.length && (!selectedModel || !!state.sessionId);
+  const studioModelMissing = !agendaChat && !llmOptionsLoading && !llmOptionsError &&
+    ((studioChat && !selectedModel) || (modelSetupV1 &&
+      (emptyCatalog || selectedOption?.credential_configured === false || recoverModel)));
   const [sampleCitationOpening, setSampleCitationOpening] = useState(false);
   const [modelNoticeNudge, setModelNoticeNudge] = useState(0);
-  const nudgeModelNotice = useCallback(() => setModelNoticeNudge(count => count + 1), []);
+  const nudgeModelNotice = useCallback(() => {
+    setModelNoticeNudge(count => count + 1);
+    if (modelSetupV1) setModelConnectOpen(true);
+  }, [modelSetupV1]);
   const sampleCitationOpeningRef = useRef(false);
   const studioOpening = studioChat && (sessionIdParam
     ? sessionIdParam !== state.sessionId
@@ -529,9 +547,9 @@ export default function ChatWorkspace({ embedded = false, onClose }: { embedded?
   const attachmentLimits = useAttachmentLimits();
   const [dragging, setDragging] = useState(false);
   const [attachmentError, setAttachmentError] = useState<string | null>(null);
-  const [previewSource, setPreviewSource] = useState<FilePreviewSource | null>(
-    null,
-  );
+  const [preview, setPreview] = useState<{ source: FilePreviewSource; epoch: number } | null>(null);
+  // The preview chunk can finish loading after an account switch.
+  const previewSource = preview?.epoch === prefillAccountEpoch ? preview.source : null;
   // Right-side panels — Activity (floating cards) and Viewer (full sidebar
   // with tabs for file previews + web pages). Each independently togglable
   // and persisted across reloads.
@@ -1128,7 +1146,6 @@ export default function ChatWorkspace({ embedded = false, onClose }: { embedded?
       },
     );
   }, [selectedLearningNote, state.activeCapability, state.language, state.sessionId, workbenchCopy.card]);
-  const lastMessage = state.messages[state.messages.length - 1];
   const {
     containerRef: messagesContainerRef,
     endRef: messagesEndRef,
@@ -1509,6 +1526,17 @@ export default function ChatWorkspace({ embedded = false, onClose }: { embedded?
     setLLMSelection(activeLLMDefault);
   }, [activeLLMDefault, setLLMSelection, state.llmSelection]);
 
+  const modelConnectScope = `${draftSlot ?? ""}|${state.workspaceId ?? ""}`;
+  const modelConnectScopeRef = useRef(modelConnectScope);
+  useEffect(() => {
+    if (modelConnectScopeRef.current === modelConnectScope) return;
+    modelConnectScopeRef.current = modelConnectScope;
+    // Switching course/space closes the connection card and drops the
+    // "connected" cue; it never sends the previous unsent question.
+    setModelConnectOpen(false);
+    setModelConnectedNotice(false);
+  }, [modelConnectScope]);
+
   useEffect(() => {
     if (typeof window === "undefined") return;
     const refresh = () => {
@@ -1809,12 +1837,15 @@ export default function ChatWorkspace({ embedded = false, onClose }: { embedded?
     (index: number) => {
       const a = attachments[index];
       if (!a) return;
-      setPreviewSource({
-        filename: a.filename,
-        mimeType: a.mimeType,
-        type: a.type,
-        base64: a.base64,
-        size: a.size,
+      setPreview({
+        epoch: recoveryPrincipalEpoch(),
+        source: {
+          filename: a.filename,
+          mimeType: a.mimeType,
+          type: a.type,
+          base64: a.base64,
+          size: a.size,
+        },
       });
     },
     [attachments],
@@ -2054,7 +2085,7 @@ export default function ChatWorkspace({ embedded = false, onClose }: { embedded?
   );
 
   const handleClosePreview = useCallback(() => {
-    setPreviewSource(null);
+    setPreview(null);
   }, []);
 
   const handleDragEnter = useCallback((e: React.DragEvent) => {
@@ -2137,6 +2168,7 @@ export default function ChatWorkspace({ embedded = false, onClose }: { embedded?
   const handleSend = useCallback(
     async (content: string, agendaView?: AgendaView) => {
       if (offline || studioOpening || studioModelMissing || cardUnavailable || courseUnavailable || state.isStreaming && !awaitingUserReplyRef.current) return false;
+      if (modelSetupV1 && modelConnectedNotice) setModelConnectedNotice(false);
       const launchMessage = courseLaunchMessage || taskLaunchMessage;
       if (launchMessage) {
         notify(launchMessage, { tone: "error" });
@@ -2330,7 +2362,7 @@ export default function ChatWorkspace({ embedded = false, onClose }: { embedded?
       return true;
     },
     [
-      agendaChat, studioOpening, studioModelMissing, cardUnavailable, courseUnavailable, sendTarget,
+      agendaChat, studioOpening, studioModelMissing, modelSetupV1, modelConnectedNotice, cardUnavailable, courseUnavailable, sendTarget,
       offline, courseLaunchMessage, taskLaunchMessage, cardRef, draftTaskIds, state.sessionId, resourceReuse, state.knowledgeBases, state.resourceSelection, agentNameSet, setKBs, setPersonaSelection, setResourceSelection,
       workbenchTeaching, teachingMode,
       attachments,
@@ -2429,6 +2461,7 @@ export default function ChatWorkspace({ embedded = false, onClose }: { embedded?
   }, [regenerateLastMessage]);
 
   const handleResendMessage = useCallback(() => {
+    setModelConnectedNotice(false);
     resendLastMessage();
   }, [resendLastMessage]);
 
@@ -2995,6 +3028,9 @@ export default function ChatWorkspace({ embedded = false, onClose }: { embedded?
                         language={state.language}
                         onCopyAssistantMessage={copyAssistantMessage}
                         onRegenerateMessage={handleRegenerateMessage}
+                        onConnectModel={modelSetupV1
+                          ? recoverModel && !offline ? nudgeModelNotice : null
+                          : undefined}
                         canResendLastTurn={state.lastTurnFailed}
                         onResendLastTurn={handleResendMessage}
                         onPreviewAttachment={handlePreviewMessageAttachment}
@@ -3152,7 +3188,7 @@ export default function ChatWorkspace({ embedded = false, onClose }: { embedded?
                 courseId={waitingForSessionBinding ? requestedCourseId ?? "" : courseId}
                 sendDisabled={Boolean(waitingForSessionBinding || sessionLoading || sessionLoadFailed || offline || courseLaunchMessage || courseUnavailable || taskLaunchMessage || studioOpening || studioModelMissing || cardUnavailable)}
                 onSendBlocked={offline ? handleOfflineSendBlocked : studioModelMissing ? nudgeModelNotice : undefined}
-                sendBlockedHint={offline && !studioModelMissing ? studioLabel("当前离线，联网后即可发送。", "You are offline. You can send once reconnected.") : studioModelMissing ? studioLabel("先配置模型才能发送。", "Set up a model before sending.") : undefined}
+                sendBlockedHint={offline && (modelSetupV1 || !studioModelMissing) ? studioLabel("当前离线，联网后即可发送。", "You are offline. You can send once reconnected.") : studioModelMissing ? studioLabel("先配置模型才能发送。", "Set up a model before sending.") : undefined}
                 // Immersive modes own their own material; a course binding
                 // there would compete with it, so they get no pill — same
                 // rule as the workspace pill below.
@@ -3177,7 +3213,15 @@ export default function ChatWorkspace({ embedded = false, onClose }: { embedded?
                 // picker that fixes it in place); bound ones get follow-up
                 // chips that prefill and never send.
                 inputHeader={
-                  waitingForSessionBinding ? null : studioModelMissing ? (
+                  waitingForSessionBinding ? null : !agendaChat && modelSetupV1 && modelConnectedNotice ? (
+                    <div
+                      role="status"
+                      data-model-connected-notice=""
+                      className="mx-3 mt-2 rounded-xl border border-[var(--studio-border)] bg-[var(--studio-canvas)] px-3 py-2.5 text-xs leading-5 text-[var(--studio-ink)]"
+                    >
+                      {studioLabel("已连接，可以发送", "Connected — ready to send")}
+                    </div>
+                  ) : studioModelMissing && !recoverModel && !(modelSetupV1 && offline) ? (
                     <div
                       key={modelNoticeNudge}
                       role="status"
@@ -3207,6 +3251,12 @@ export default function ChatWorkspace({ embedded = false, onClose }: { embedded?
                           <Link
                             className="underline underline-offset-4"
                             href={scopedUrl("/settings/llm", scopedChatWorkspace)}
+                            prefetch={modelSetupV1 ? false : undefined}
+                            onClick={event => {
+                              if (!modelSetupV1) return;
+                              event.preventDefault();
+                              setModelConnectOpen(true);
+                            }}
                           >
                             {studioLabel("去配置模型", "Set up a model")}
                           </Link>
@@ -3417,11 +3467,13 @@ export default function ChatWorkspace({ embedded = false, onClose }: { embedded?
               messages={learningNote?.modalMessages ?? chatSaveMessages}
               onClose={handleCloseSaveModal}
             />
-            <FilePreviewDrawer
-              open={previewSource !== null}
-              source={previewSource}
-              onClose={handleClosePreview}
-            />
+            {(attachments.length > 0 || previewSource) && (
+              <FilePreviewDrawer
+                open={previewSource !== null}
+                source={previewSource}
+                onClose={handleClosePreview}
+              />
+            )}
             <SessionViewerPanel
               taskDraftIds={draftTaskIds}
               onTaskDraftChange={ids => setDraftTaskSelections(value => ({ ...value, [state.sessionKey]: ids }))}
@@ -3433,6 +3485,16 @@ export default function ChatWorkspace({ embedded = false, onClose }: { embedded?
               onClose={() => setViewerOpen(false)}
               onAutoOpen={() => setViewerOpen(true)}
             />
+            {modelConnectOpen && <OnDemandModelConnection
+              onClose={() => setModelConnectOpen(false)}
+              onConnected={(result) => {
+                setLLMSelection({ profile_id: result.profile_id, model_id: result.model_id });
+                setModelConnectOpen(false);
+                setModelConnectedNotice(true);
+                composerRef.current?.querySelector("textarea")?.focus({ preventScroll: true });
+                void refreshLLMOptions({ force: true });
+              }}
+            />}
           </div>
         </div>
       </GeogebraTabProvider>

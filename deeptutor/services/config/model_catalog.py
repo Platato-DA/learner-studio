@@ -142,10 +142,25 @@ def _restore_secret_value(proposed: Any, current: Any) -> Any:
     return proposed
 
 
+class CredentialDestinationError(ValueError):
+    """A stored credential cannot be reused at an edited destination."""
+
+
 def _restore_profile_secrets(proposed: dict[str, Any], current: dict[str, Any]) -> None:
+    # A masked/blank form field is permission to reuse only at its saved
+    # destination. Never transfer a stored secret to a changed endpoint.
+    changed = any(
+        str(proposed.get(field) or "").strip().rstrip("/")
+        != str(current.get(field) or "").strip().rstrip("/")
+        for field in ("base_url", "binding", "provider", "api_format", "wire_api", "api_version")
+        if field == "base_url" or (field in proposed and field in current)
+    )
     for key, value in list(proposed.items()):
         if key == "extra_headers" or _is_secret_field(key):
-            proposed[key] = _restore_secret_value(value, current.get(key))
+            resolved = _restore_secret_value(value, current.get(key))
+            if changed and current.get(key) and resolved != _restore_secret_value(value, None):
+                raise CredentialDestinationError("Re-enter credentials for the new destination.")
+            proposed[key] = resolved
 
 
 def restore_catalog_secrets(
@@ -341,6 +356,45 @@ def _default_catalog() -> dict[str, Any]:
     }
 
 
+def _keep_test_results(catalog: dict[str, Any], previous: dict[str, Any]) -> None:
+    """Only the setup probe can write a result. Ignore results sent by editors."""
+
+    def profiles(data):
+        return data.get("services", {}).get("llm", {}).get("profiles", [])
+
+    for rows, originals in (
+        (catalog.get("connections", []), previous.get("connections", [])),
+        (profiles(catalog), profiles(previous)),
+    ):
+        saved = {row["id"]: row for row in originals if isinstance(row, dict) and "id" in row}
+        for row in rows:
+            if not isinstance(row, dict):
+                continue
+            row.pop("studio_connection_state", None)
+            old = saved.get(row.get("id"), {})
+            marker = old.get("studio_connection_state")
+            if not isinstance(marker, dict) or not marker.get("model"):
+                continue
+            if all(
+                old.get(key) == row.get(key)
+                for key in (
+                    "provider",
+                    "binding",
+                    "connection_id",
+                    "provider_ref",
+                    "api_key",
+                    "base_url",
+                    "api_format",
+                    "wire_api",
+                    "api_version",
+                    "extra_headers",
+                    "proxy",
+                    "service_overrides",
+                )
+            ):
+                row["studio_connection_state"] = marker
+
+
 class ModelCatalogService:
     _instances: dict[str, "ModelCatalogService"] = {}
 
@@ -396,10 +450,13 @@ class ModelCatalogService:
         decoded = _crypt_catalog_secrets(loaded, decode, secret_file_root(self.path))
         return decoded, needs_encryption
 
-    def save(self, catalog: dict[str, Any]) -> dict[str, Any]:
+    def save(self, catalog: dict[str, Any], *, studio_probe: bool = False) -> dict[str, Any]:
         with self._lock:
             normalized = deepcopy(catalog)
             self._normalize(normalized)
+            if not studio_probe:
+                previous, _ = self._read_existing_catalog()
+                _keep_test_results(normalized, previous)
             self.path.parent.mkdir(parents=True, exist_ok=True)
             fd, temp_name = tempfile.mkstemp(
                 prefix=f".{self.path.name}.",
@@ -429,8 +486,10 @@ class ModelCatalogService:
             mutator(catalog)
             return self.save(catalog)
 
-    def apply(self, catalog: dict[str, Any] | None = None) -> dict[str, Any]:
-        current = self.save(catalog or self.load())
+    def apply(
+        self, catalog: dict[str, Any] | None = None, *, studio_probe: bool = False
+    ) -> dict[str, Any]:
+        current = self.save(catalog or self.load(), studio_probe=studio_probe)
         return {"catalog_path": str(self.path), "services": list(current.get("services", {}))}
 
     def resolve_connections(self, catalog: dict[str, Any]) -> dict[str, Any]:

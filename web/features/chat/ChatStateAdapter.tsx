@@ -8,6 +8,7 @@ import {
   clearFailedSubmission,
   moveFailedSubmissions,
   readFailedSubmissions,
+  readSessionSubmissions,
   serverContainsFailedSubmission,
   setSubmissionUnconfirmed,
   storeFailedSubmission,
@@ -354,6 +355,7 @@ export interface MessageItem {
   submissionUnconfirmed?: boolean;
   failedSubmissionNeedsReview?: boolean;
   failedSubmissionNotSaved?: boolean;
+  setupTurn?: string;
   failedSubmissionId?: string;
   /** A backend failure with a saved user row and no assistant reply (#1570). */
   orphanedFailedTurn?: OrphanedFailedTurn;
@@ -453,6 +455,7 @@ type Action =
       errorCode?: string;
       turnId?: string | null;
       submissionFailed?: boolean;
+      setupTurn?: string;
       submissionUnconfirmed?: boolean;
     }
   | {
@@ -556,6 +559,30 @@ function failedSubmissionStorageKey(session: SessionEntry): string {
   const base = `draft:${(session.workspaceId ?? activeWorkspaceId()) || "general"}`;
   if (session.courseId) return `${base}:course:${encodeURIComponent(session.courseId)}`;
   return session.activeCapability === "study_agenda" ? `${base}:agenda` : base;
+}
+
+function matchingSetupFailure(
+  session: Awaited<ReturnType<typeof getSession>>,
+  records: FailedSubmissionRecord[],
+) {
+  const receipt = session.setup_failure;
+  const workspace = activeWorkspaceId();
+  if (!receipt || session.status !== "failed" || session.messages?.length || session.active_turns?.length ||
+      workspace !== (session.preferences?.workspace_id || "")) return;
+  return records.find(record => record.setupTurn && record.setupTurn === receipt.turn_id &&
+    record.submissionId === receipt.client_submission_id &&
+    ((record.requestSnapshot as MessageRequestSnapshot).workspaceId ?? "") === workspace);
+}
+
+function withSetupReceipt(user: MessageItem, setupTurn: string): MessageItem {
+  const snapshot = user.requestSnapshot;
+  // An attachment or source may no longer resolve to the same material.
+  // Require fresh selection both on the original page and after reopening.
+  const review = user.failedSubmissionNeedsReview || !snapshot || snapshot.attachments?.length ||
+    snapshot.knowledgeBases.length || snapshot.courseId || snapshot.readingMaterialId ||
+    snapshot.timedMediaId || snapshot.readingSelection || snapshot.config?._studio_card ||
+    snapshot.config?.linked_task_ids || Object.keys(snapshot).some(key => key.endsWith("References"));
+  return { ...user, setupTurn, failedSubmission: false, failedSubmissionNeedsReview: Boolean(review) };
 }
 
 function restoredFailedMessage(
@@ -938,7 +965,7 @@ function reducer(state: ProviderState, action: Action): ProviderState {
         flaggedTail?.role === "user" && (flaggedTail.failedSubmission || action.retry)
           ? [
               ...existing.slice(0, -1),
-              { ...flaggedTail, ...action.retry, failedSubmission: false, submissionUnconfirmed: false },
+              { ...flaggedTail, ...action.retry, failedSubmission: false, submissionUnconfirmed: false, setupTurn: undefined },
             ]
           : existing;
       // Chain the placeholder assistant onto whatever message currently
@@ -1143,6 +1170,9 @@ function reducer(state: ProviderState, action: Action): ProviderState {
         messages[messages.length - 1] = { ...last, content: repaired, trace, events };
         return messages;
       })();
+      if (action.setupTurn && settled.at(-2)?.role === "user") {
+        settled[settled.length - 2] = withSetupReceipt(settled[settled.length - 2], action.setupTurn);
+      }
       const endedTurnId = action.turnId || ending?.activeTurnId || null;
       // A completed turn can still own an unanswered card (for example, a
       // replay/sentinel race). Keep its address so submit_user_reply can
@@ -1897,6 +1927,8 @@ export function ChatStateAdapterProvider({
       unconfirmed: boolean;
       priorDeliveryUnconfirmed: boolean;
       visibleSubmissionIds: string[];
+      first: boolean;
+      turnId?: string | null;
     }>
   >(new Map());
   const resolvingResendRef = useRef<Set<string>>(new Set());
@@ -2096,6 +2128,7 @@ export function ChatStateAdapterProvider({
             ), { tone: "error", durationMs: 10_000 });
           }
           if (pendingSubmission) {
+            pendingSubmission.turnId = turnId;
             pendingSubmissionIdsRef.current.delete(effectiveKey);
             pendingSubmissionIdsRef.current.set(sessionId, movedIds.includes(pendingSubmission.submissionId)
               ? {
@@ -2308,15 +2341,24 @@ export function ChatStateAdapterProvider({
         if (submissionRejected && admittedPendingSubmission && !priorDeliveryUnconfirmed) {
           setSubmissionUnconfirmed(admittedPendingSubmission.storageKey, admittedPendingSubmission.submissionId, false);
         }
+        let setupTurn: string | undefined;
         if (!submissionRejected && event.turn_id && admittedPendingSubmission) {
-          // A server terminal event is admission proof even when the turn
-          // failed before durable message rows were written. Retire the local
-          // outbox copy; otherwise the next session revalidate restores the
-          // already-answered question as an unsent network failure.
-          clearFailedSubmission(admittedPendingSubmission.storageKey, admittedPendingSubmission.submissionId);
-          if (admittedPendingSubmission.sourceStorageKey) {
-            clearFailedSubmission(admittedPendingSubmission.sourceStorageKey, admittedPendingSubmission.submissionId);
+          const { storageKey, submissionId, sourceStorageKey, first, turnId } = admittedPendingSubmission;
+          // Only an admitted first question with this exact receipt may stay
+          // in bounded recovery. All other terminal replies retire the outbox.
+          if (first && admittedPendingSubmission.unconfirmed &&
+              turnId === event.turn_id && storageKey === event.session_id &&
+              event.metadata?.error_code === "llm_not_configured" && event.metadata.status === "failed" &&
+              setSubmissionUnconfirmed(storageKey, submissionId, false, turnId)) {
+            setupTurn = turnId;
+          } else {
+            clearFailedSubmission(storageKey, submissionId);
           }
+          if (sourceStorageKey) clearFailedSubmission(sourceStorageKey, submissionId);
+          if (setupTurn) siblingTabs.current?.postMessage({
+            principal: recoveryPrincipal(), workspace: stateRef.current.sessions[effectiveKey]?.workspaceId || "",
+            sessionId: effectiveKey, settledTurn: setupTurn,
+          });
         }
         pendingSubmissionIdsRef.current.delete(effectiveKey);
         const status = String(
@@ -2330,6 +2372,7 @@ export function ChatStateAdapterProvider({
           errorMessage: event.content || undefined,
           errorCode: String((event.metadata as { error_code?: string } | undefined)?.error_code || "") || undefined,
           turnId: event.turn_id || null,
+          setupTurn,
           submissionFailed: submissionRejected,
           submissionUnconfirmed: submissionRejected && priorDeliveryUnconfirmed,
         });
@@ -2500,7 +2543,9 @@ export function ChatStateAdapterProvider({
    *  result it usually already has. */
   const showCachedSession = useCallback((sessionId: string) => {
     const cached = stateRef.current.sessions[sessionId];
-    if (!cached?.messages.length) return false;
+    // A different tab may have retired a local receipt while this session
+    // was hidden. Validate it before painting cached text.
+    if (!cached?.messages.length || cached.messages.some(message => message.setupTurn)) return false;
     dispatch({ type: "SELECT_SESSION", key: sessionId });
     return true;
   }, []);
@@ -2669,9 +2714,8 @@ export function ChatStateAdapterProvider({
         Date.now(),
         readStoredChatResponseTimeout() * 1000,
       );
-      // Restore every pending submission. A matching client_submission_id on
-      // a persisted user row is the only evidence that this particular send
-      // was accepted; equal text from another tab is not enough.
+      // Match persisted rows by client_submission_id. An admitted setup
+      // failure has a separate receipt because it wrote no message row.
       let restoredMessages = messages;
       let restoredStatus = loadedStatus;
       const localTerminalTranscript = (stateRef.current.sessions[key]?.messages ?? []).some(
@@ -2679,7 +2723,8 @@ export function ChatStateAdapterProvider({
           (event) => event.type === "error" && Boolean(event.metadata?.turn_terminal),
         ),
       );
-      if ((session.messages ?? []).length === 0 && localTerminalTranscript && loadedStatus === "failed") {
+      if (!stateRef.current.sessions[key]?.messages.some(message => message.setupTurn) &&
+          (session.messages ?? []).length === 0 && localTerminalTranscript && loadedStatus === "failed") {
         // Fast configuration/provider failures can legitimately end before the
         // backend writes any durable message rows. Their terminal event is
         // still the only truthful receipt the user saw; an empty revalidate
@@ -2687,11 +2732,25 @@ export function ChatStateAdapterProvider({
         restoredMessages = stateRef.current.sessions[key]?.messages ?? [];
         restoredStatus = "failed";
       }
-      const pendingRecords = readFailedSubmissions(key).filter(record => {
-        if (!serverContainsFailedSubmission(session.messages ?? [], record)) return true;
-        clearFailedSubmission(key, record.submissionId);
-        return false;
+      const records = readSessionSubmissions(key);
+      const pendingRecords = records.filter(record => {
+        if (serverContainsFailedSubmission(session.messages ?? [], record)) {
+          clearFailedSubmission(key, record.submissionId);
+          return false;
+        }
+        return !record.setupTurn;
       });
+      const setup = matchingSetupFailure(session, records);
+      if (setup?.setupTurn) {
+        const user = withSetupReceipt(restoredFailedMessage(setup, null), setup.setupTurn);
+        restoredMessages = [
+          user,
+          { id: nextOptimisticId(), parentMessageId: user.id, role: "assistant", content: "",
+            events: [{ type: "error", turn_id: setup.setupTurn, source: "chat", stage: "",
+              content: "", timestamp: setup.savedAt / 1000,
+              metadata: { turn_terminal: true, status: "failed", error_code: "llm_not_configured" } }] },
+        ];
+      }
       // A background refresh must reconcile pending records exactly like a
       // foreground load; otherwise they vanish until the next full reload.
       if (loadedStatus !== "running") {
@@ -3417,6 +3476,10 @@ export function ChatStateAdapterProvider({
           submissionId,
           unconfirmed,
         });
+        const previous = session.messages.at(-2);
+        if (saved && previous?.setupTurn && previous.failedSubmissionId) {
+          clearFailedSubmission(submissionStorageKey, previous.failedSubmissionId);
+        }
         dispatch({
           type: "SET_SUBMISSION_PERSISTENCE", key, submissionId,
           saved: saved !== null,
@@ -3433,6 +3496,7 @@ export function ChatStateAdapterProvider({
           submissionId,
           unconfirmed,
           priorDeliveryUnconfirmed: unconfirmed,
+          first: persistUserMessage !== false && (!session.messages.length || Boolean(session.messages.at(-2)?.setupTurn)),
           visibleSubmissionIds: [
             ...session.messages
               .map((message) => message.failedSubmissionId)
@@ -3676,7 +3740,9 @@ export function ChatStateAdapterProvider({
         {
           displayUserMessage: false,
           requestSnapshotOverride: snapshot,
-          retrySubmissionId: confirmedFailure ? randomUuid() : liveLastUser.failedSubmissionId,
+          // Two tabs confirming the same failed turn share one fresh reservation.
+          retrySubmissionId: liveLastUser.setupTurn ? "retry:" + liveLastUser.setupTurn
+            : confirmedFailure ? randomUuid() : liveLastUser.failedSubmissionId,
           parentMessageId:
             typeof liveLastUser.parentMessageId === "number" &&
             liveLastUser.parentMessageId <= 0
@@ -3733,6 +3799,14 @@ export function ChatStateAdapterProvider({
       .reverse()
       .find((message) => message.role === "user" && message.requestSnapshot);
     if (!liveLastUser?.requestSnapshot) return;
+    if (lastUser.setupTurn || liveLastUser.setupTurn) {
+      const setup = matchingSetupFailure(remote, readSessionSubmissions(key));
+      if (!setup || setup.setupTurn !== lastUser.setupTurn || setup.setupTurn !== liveLastUser.setupTurn ||
+          setup.submissionId !== liveLastUser.failedSubmissionId || liveLastUser.failedSubmissionNeedsReview) {
+        void loadSessionRef.current?.(session.sessionId, { revalidate: true });
+        return;
+      }
+    }
     const decision = decideFailedTurnReplay(
       liveSession.messages,
       { ...liveLastUser, requestSnapshot: liveLastUser.requestSnapshot },
@@ -3938,8 +4012,17 @@ export function ChatStateAdapterProvider({
     const session = key ? currentState.sessions[key] : undefined;
     if (!key || !session || session.isStreaming) return false;
     const message = session.messages.find((item) => item.id === messageId);
-    if (message?.role !== "user" || !message.failedSubmission || messageId >= 0 || !message.failedSubmissionId) return false;
+    if (message?.role !== "user" || messageId >= 0 || !message.failedSubmissionId) return false;
     const storageKey = failedSubmissionStorageKey(session);
+    if (message.setupTurn) {
+      if (!clearFailedSubmission(storageKey, message.failedSubmissionId)) return false;
+      dispatch({ type: "DELETE_TURN", key, messageId });
+      siblingTabs.current?.postMessage({
+        principal: recoveryPrincipal(), workspace: session.workspaceId || "", sessionId: key,
+      });
+      return true;
+    }
+    if (!message.failedSubmission) return false;
     const rootId = message.requestSnapshot?.replacementRootSubmissionId ?? message.failedSubmissionId;
     const pendingEdits = readFailedSubmissions(storageKey, true).filter((record) => {
       const snapshot = record.requestSnapshot as MessageRequestSnapshot;

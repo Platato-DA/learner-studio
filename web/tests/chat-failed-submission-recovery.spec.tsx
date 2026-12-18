@@ -17,6 +17,7 @@ import {
   clearFailedSubmission,
   moveFailedSubmissions,
   readFailedSubmission,
+  readSessionSubmissions,
   readFailedSubmissions,
   storeFailedSubmission,
 } from "@/lib/failed-submissions";
@@ -160,6 +161,9 @@ function Harness({ parent }: { parent?: number | null } = {}) {
   return (
     <>
       <button onClick={() => void loadSession("s1")}>Load</button>
+      <button onClick={() => discardFailedSubmission(state.messages[0].id!)}>Discard local</button>
+      <output data-testid="reason">{String(state.messages.at(-1)?.events?.at(-1)?.metadata.error_code)}</output>
+      <output data-testid="review">{String(state.messages[0]?.failedSubmissionNeedsReview)}</output>
       <button onClick={() => void loadSession("new-session")}>Load new</button>
       <button onClick={() => void loadSession("s1", { revalidate: true })}>Revalidate</button>
       <button onClick={() => {
@@ -185,6 +189,8 @@ function Harness({ parent }: { parent?: number | null } = {}) {
       )}>Send with options</button>
       <button onClick={() => void sendMessage("Admitted offline", undefined, undefined, undefined, undefined, { resolveOnAdmission: true }).then(setAdmission)}>Check admission</button>
       <output data-testid="admission">{String(admission)}</output>
+      <button onClick={() => sendMessage("Referenced", undefined, undefined,
+        [{ notebook_id: "old", record_ids: ["gone"] }])}>Send with source</button>
       <button onClick={() => sendMessage("Second offline")}>Send another</button>
       <button onClick={() => sendMessage("", [{ type: "image", filename: "figure.png", base64: "YWJj" }])}>Send image only</button>
       <button onClick={() => sendMessage("Course question", [1, 2, 3, 4].map(index => ({
@@ -1127,6 +1133,119 @@ it("keeps an admitted fast-failure terminal error instead of reviving it as unse
     { role: "user", content: "Hello offline", failed: false },
     { role: "assistant", content: "", failed: false },
   ]);
+});
+
+async function firstSetupFailure(button = "Send") {
+  const turn = "setup-1";
+  fixture.connected = true;
+  const view = render(<ChatStateAdapterProvider><Harness /></ChatStateAdapterProvider>);
+  fireEvent.click(screen.getByText(button));
+  const id = fixture.sent[0].client_submission_id;
+  const savedAt = readFailedSubmission("draft:general")!.savedAt;
+  await failSetup(turn);
+  expect(screen.getByTestId("review")).toHaveTextContent(button === "Send" ? "false" : "true");
+  expect(readFailedSubmissions("draft:general")).toEqual([]);
+  expect(readFailedSubmissions("s1")).toEqual([]);
+  expect(readSessionSubmissions("s1")).toMatchObject([
+    { submissionId: id, setupTurn: turn, unconfirmed: false, savedAt },
+  ]);
+  view.unmount();
+  fixture.session = { ...completedServerSession(), status: "failed", messages: [],
+    setup_failure: { turn_id: turn, client_submission_id: id } };
+  render(<ChatStateAdapterProvider><Harness /></ChatStateAdapterProvider>);
+  return id;
+}
+
+async function failSetup(turn: string) {
+  const receipt = { session_id: "s1", turn_id: turn, timestamp: Date.now() / 1000, content: "", source: "chat", stage: "" };
+  await act(async () => {
+    fixture.emit?.({ ...receipt, type: "session", seq: 1 });
+    fixture.emit?.({ ...receipt, type: "error", seq: 2, metadata: {
+      turn_terminal: true, status: "failed", error_code: "llm_not_configured", retryable: false,
+    } });
+    fixture.emit?.({ ...receipt, type: "done", seq: 3, metadata: { status: "failed" } });
+  });
+}
+
+async function clickRecovery(label: string) {
+  await act(async () => fireEvent.click(screen.getByText(label)));
+}
+
+it("recovers only a matching admitted setup failure, including a second failed explicit send", async () => {
+  const id = await firstSetupFailure();
+  await clickRecovery("Load new");
+  expect(readMessages()).toEqual([]);
+  await clickRecovery("Load");
+  await clickRecovery("Revalidate");
+  expect(readMessages()).toEqual([
+    { role: "user", content: "Hello offline", failed: false },
+    { role: "assistant", content: "", failed: false },
+  ]);
+  expect(screen.getByTestId("reason")).toHaveTextContent("llm_not_configured");
+  expect(screen.getByTestId("submissionFailed")).toHaveTextContent("false");
+  expect(fixture.sent).toHaveLength(1);
+  await clickRecovery("Resend");
+  expect(fixture.sent).toHaveLength(2);
+  const retry = fixture.sent[1].client_submission_id;
+  expect(retry).not.toEqual(id);
+  expect(fixture.sent[1]).toMatchObject({ type: "start_turn", session_id: "s1", content: "Hello offline" });
+  await failSetup("setup-2");
+  fixture.session!.setup_failure = { turn_id: "setup-2", client_submission_id: retry };
+  await clickRecovery("Load");
+  expect(readMessages()).toHaveLength(2);
+  expect(readSessionSubmissions("s1")).toMatchObject([{ submissionId: retry, setupTurn: "setup-2" }]);
+  await clickRecovery("Discard local");
+  await clickRecovery("Load");
+  expect(readMessages()).toEqual([]);
+  expect(readSessionSubmissions("s1")).toEqual([]);
+  expect(fixture.deleted).toEqual([]);
+  expect(fixture.sent).toHaveLength(2);
+});
+
+it.each(["turn", "submission", "completed", "active", "workspace", "owner", "expired", "deleted"])(
+  "does not misattribute an empty failed session after %s changes", async change => {
+    const id = await firstSetupFailure();
+    const session = fixture.session!;
+    if (change === "turn") session.setup_failure = { turn_id: "different", client_submission_id: id };
+    if (change === "submission") session.setup_failure = { turn_id: "setup-1", client_submission_id: "other" };
+    if (change === "completed") session.status = "completed";
+    if (change === "active") session.active_turns = [{ turn_id: "another" }];
+    if (change === "workspace") session.preferences = { workspace_id: "different" };
+    if (change === "owner") act(() => updateRecoveryPrincipal({ enabled: true, authenticated: true, user_id: "other" }));
+    if (change === "expired") vi.spyOn(Date, "now").mockReturnValue(Date.now() + 7 * 86400000 + 1);
+    if (change === "deleted") expect(clearFailedSubmission("s1")).toBe(true);
+    await clickRecovery("Load");
+    expect(readMessages().some(row => row.content === "Hello offline")).toBe(false);
+    expect(fixture.sent.filter(item => item.type === "start_turn")).toHaveLength(1);
+  },
+);
+
+it("does not send from a stale tab after retirement", async () => {
+  const id = await firstSetupFailure();
+  await clickRecovery("Load");
+  expect(readMessages()).toHaveLength(2);
+  expect(clearFailedSubmission("s1", String(id))).toBe(true);
+  await clickRecovery("Resend");
+  expect(fixture.sent).toHaveLength(1);
+  expect(readMessages()).toEqual([]);
+});
+
+it("prefers the exact persisted user row over local recovery", async () => {
+  const id = await firstSetupFailure();
+  const row = completedServerSession().messages[0];
+  fixture.session!.messages = [{ ...row, metadata: { client_submission_id: id } }];
+  await clickRecovery("Load");
+  expect(readMessages()).toEqual([{ role: "user", content: row.content, failed: false }]);
+  expect(readSessionSubmissions("s1")).toEqual([]);
+});
+
+it.each(["Send with source", "Send course images"])("requires context review on recovery of %s", async button => {
+  await firstSetupFailure(button);
+  await clickRecovery("Load");
+  expect(screen.getByTestId("reason")).toHaveTextContent("llm_not_configured");
+  expect(screen.getByTestId("review")).toHaveTextContent("true");
+  await clickRecovery("Resend");
+  expect(fixture.sent).toHaveLength(1);
 });
 
 it.each([true, false])("distinguishes a lost failure receipt from explicit retry (saved user = %s)", async (persisted) => {

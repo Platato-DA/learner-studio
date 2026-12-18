@@ -115,6 +115,29 @@ async def test_submission_identity_does_not_cross_accounts_or_workspaces(tmp_pat
 
 
 @pytest.mark.asyncio
+async def test_setup_receipt_only_identifies_latest_empty_failed_turn(tmp_path):
+    store = SQLiteSessionStore(tmp_path / "recovery.db")
+    sid = await store.reserve_submission("first", "digest")
+    first = await store.begin_turn(sid, submission_id="first")
+    assert "setup_failure" not in await store.get_session_with_messages(sid)
+    await store.transition_turn(first["id"], "failed", failure_code="llm_not_configured")
+    assert (await store.get_session_with_messages(sid))["setup_failure"] == {
+        "client_submission_id": "first",
+        "turn_id": first["id"],
+    }
+    await store.reserve_submission("second", "next", sid)
+    second = await store.begin_turn(sid, submission_id="second")
+    await store.transition_turn(second["id"], "failed", failure_code="provider_unavailable")
+    assert "setup_failure" not in await store.get_session_with_messages(sid)
+    await store.reserve_submission("third", "third", sid)
+    third = await store.begin_turn(sid, submission_id="third")
+    await store.transition_turn(third["id"], "failed", failure_code="llm_not_configured")
+    assert (await store.get_session_with_messages(sid))["setup_failure"]["turn_id"] == third["id"]
+    await store.add_message(sid, "user", "persisted", metadata={"client_submission_id": "third"})
+    assert "setup_failure" not in await store.get_session_with_messages(sid)
+
+
+@pytest.mark.asyncio
 async def test_resend_does_not_recreate_a_recycled_conversation(tmp_path):
     store = SQLiteSessionStore(tmp_path / "deleted.db")
     session_id = await store.reserve_submission("original", "digest")

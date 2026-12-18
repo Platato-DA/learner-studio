@@ -3257,6 +3257,27 @@ class SQLiteSessionStore:
     ) -> bool:
         return await self._run(self._update_session_preferences_sync, session_id, preferences)
 
+    def _setup_failure_sync(self, session_id: str) -> dict[str, str] | None:
+        # Only identify the latest turn. Never search backwards for an older
+        # failure after a different submission has taken its place.
+        with self._connect() as conn:
+            row = conn.execute(
+                """
+                SELECT s.client_submission_id, t.id AS turn_id
+                FROM turns t
+                JOIN turn_submissions s ON s.turn_id = t.id AND s.session_id = t.session_id
+                JOIN sessions c ON c.id = t.session_id
+                WHERE t.id = (SELECT id FROM turns WHERE session_id = ?
+                              ORDER BY created_at DESC, rowid DESC LIMIT 1)
+                  AND c.deleted_at IS NULL AND s.superseded_by IS NULL
+                  AND t.status = 'failed' AND t.failure_code = 'llm_not_configured'
+                  AND t.assistant_message_id IS NULL
+                  AND NOT EXISTS (SELECT 1 FROM messages WHERE session_id = c.id)
+                """,
+                (session_id,),
+            ).fetchone()
+        return dict(row) if row else None
+
     async def get_session_with_messages(self, session_id: str) -> dict[str, Any] | None:
         session = await self.get_session(session_id)
         if session is None:
@@ -3264,6 +3285,14 @@ class SQLiteSessionStore:
         session["messages"] = await self.get_messages(session_id)
         redact_private_message_metadata(session["messages"])
         session["active_turns"] = await self.list_active_turns(session_id)
+        if (
+            session["status"] == "failed"
+            and not session["messages"]
+            and not session["active_turns"]
+        ):
+            failure = await self._run(self._setup_failure_sync, session_id)
+            if failure:
+                session["setup_failure"] = failure
         return session
 
     # ── Notebook entries ──────────────────────────────────────────────

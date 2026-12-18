@@ -19,6 +19,7 @@ expected = (
 if Path(os.environ.get("DEEPTUTOR_HOME", "")).resolve() != expected:
     raise SystemExit("Use manage.py: runtime home must be the project G1 directory")
 install()
+os.environ["LEARNER_STUDIO_OFFLINE_TRIAL"] = "1"
 from deeptutor.services.config import ensure_runtime_settings_files, get_runtime_settings_service
 from deeptutor.services.config.model_catalog import get_model_catalog_service
 from deeptutor.services.settings.interface_settings import get_ui_settings, replace_ui_settings

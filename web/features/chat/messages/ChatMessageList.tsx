@@ -4,6 +4,7 @@
 import { useChatUsageVisible } from "@/lib/chat-display-preferences";
 import dynamic from "next/dynamic";
 import Link from "next/link";
+import { scopedUrl } from "@/lib/workspace-scope";
 import { UsageFooter } from "./UsageFooter";
 import { cumulativeMessageUsage, messageUsage } from "./usage-summary";
 import {
@@ -96,9 +97,7 @@ import {
   type MasteryAnswerRejection,
   type MasteryQuestion,
 } from "@/lib/mastery-question";
-import { SetupCredentialCard } from "@/components/chat/home/SetupCredentialCard";
 import { extractSetupCredential } from "@/lib/setup-signals";
-import { PartnerDraftCard } from "@/components/chat/home/PartnerDraftCard";
 import { extractPartnerDraft } from "@/lib/partner-draft";
 import {
   extractCourseHandoffs,
@@ -130,6 +129,14 @@ import { StudyRecoveryActions } from "@/features/study-desk/StudyRecoveryActions
 import { courseAnswerSegments, courseCitationInstanceKey, courseHasInterpretations, notebookCourseCitations } from "@/lib/course-citations";
 import { AgendaTaskAction } from "./AgendaTaskAction";
 
+const SetupCredentialCard = dynamic(
+  () => import("@/components/chat/home/SetupCredentialCard").then(module => module.SetupCredentialCard),
+  { ssr: false },
+);
+const PartnerDraftCard = dynamic(
+  () => import("@/components/chat/home/PartnerDraftCard").then(module => module.PartnerDraftCard),
+  { ssr: false },
+);
 const MathAnimatorViewer = dynamic(
   () => import("@/components/math-animator/MathAnimatorViewer"),
   { ssr: false },
@@ -176,6 +183,7 @@ interface ChatMessageItem {
   /** The server never accepted this submission (#1594) — rendered as an
    *  unsent message, not an ordinary sent one. */
   failedSubmission?: boolean;
+  setupTurn?: string;
   submissionUnconfirmed?: boolean;
   failedSubmissionNeedsReview?: boolean;
   orphanedFailedTurn?: OrphanedFailedTurn;
@@ -1659,7 +1667,7 @@ export const UserMessage = memo(function UserMessage({
   showModeBadge?: boolean;
   onOpenConsultation?: () => void;
 }) {
-  const { t } = useTranslation();
+  const { t, i18n } = useTranslation();
   const [editing, setEditing] = useState(false);
   const [draft, setDraft] = useState(msg.content);
   const [discarding, setDiscarding] = useState(false);
@@ -1934,6 +1942,16 @@ export const UserMessage = memo(function UserMessage({
         )}
         {/* Recovery records are local to this browser. Keep their actions
             visible so an old pending submission can be resolved in place. */}
+        {!editing && msg.setupTurn && onDiscardFailedSubmission && (
+          <div className="text-xs text-[var(--muted-foreground)]">
+            {msg.failedSubmissionNeedsReview && <p role="alert">{i18n.language?.startsWith("zh")
+              ? "请复制问题，重新确认附件和来源后再发送。"
+              : "Copy the question and confirm attachments and sources again before sending."}</p>}
+            <button type="button" disabled={editDisabled || discarding} onClick={() => void discardDraft()}>
+              {t("Discard local copy")}
+            </button>
+          </div>
+        )}
         {!editing && msg.failedSubmission ? (
           <div
             data-unsent={msg.submissionUnconfirmed ? undefined : "true"}
@@ -2041,6 +2059,7 @@ export const ChatMessageList = memo(function ChatMessageList({
   onCopyAssistantMessage,
   onRegenerateMessage,
   canResendLastTurn = false,
+  onConnectModel,
   onResendLastTurn,
   onConfirmOutline,
   onPreviewAttachment,
@@ -2072,6 +2091,8 @@ export const ChatMessageList = memo(function ChatMessageList({
   language?: string;
   onCopyAssistantMessage: CopyHandler;
   onRegenerateMessage: () => void;
+  /** Undefined keeps the legacy links. Null retires historical setup prompts. */
+  onConnectModel?: (() => void) | null;
   /** True when the last turn failed (not cancelled) and streaming has
    *  stopped. Drives the Resend affordance on the trailing assistant. */
   canResendLastTurn?: boolean;
@@ -2365,7 +2386,7 @@ export const ChatMessageList = memo(function ChatMessageList({
                 index={i}
                 onPreviewAttachment={onPreviewAttachment}
                 onCopy={onCopyAssistantMessage}
-                onEdit={onEditMessage}
+                onEdit={msg.setupTurn ? undefined : onEditMessage}
                 onDiscardFailedSubmission={onDiscardFailedSubmission}
                 onRetryFailedSubmission={onRetryFailedSubmission}
                 editDisabled={isStreaming}
@@ -2426,6 +2447,8 @@ export const ChatMessageList = memo(function ChatMessageList({
             ?.retryable,
         );
         const isLastAssistant = i === lastRenderedAssistantIndex;
+        const setupFailure = onConnectModel !== undefined &&
+          terminalError?.metadata?.error_code === "llm_not_configured";
         const showRegenerate =
           msg.capability !== "deep_research" && !isStreaming &&
           isLastAssistant &&
@@ -2437,10 +2460,11 @@ export const ChatMessageList = memo(function ChatMessageList({
           msg.capability !== "deep_research" && !isStreaming &&
           isLastAssistant &&
           canResendLastTurn &&
+          !pairedUserMessage?.failedSubmissionNeedsReview &&
           Boolean(pairedUserMessage?.requestSnapshot) &&
           Boolean(onResendLastTurn);
         const deletableTurnUserId =
-          msgDone && pairedUserMessage?.id != null && onDeleteTurn
+          msgDone && !pairedUserMessage?.setupTurn && pairedUserMessage?.id != null && onDeleteTurn
             ? pairedUserMessage.id
             : null;
         const showDelete = deletableTurnUserId != null;
@@ -2509,6 +2533,13 @@ export const ChatMessageList = memo(function ChatMessageList({
                 </div>
               );
               if (!terminalError && !emptyResponse) return null;
+              if (setupFailure && (!isLastAssistant || !onConnectModel)) {
+                return showResend ? (
+                  <button type="button" onClick={onResendLastTurn} className="mt-3 text-sm underline underline-offset-4">
+                    {t("Resend")}
+                  </button>
+                ) : <p className="mt-3 text-sm text-[var(--muted-foreground)]">{t("No response was generated. Please try again.")}</p>;
+              }
               // Old stored events had prose only. Recognise known public summaries
               // without rendering exception strings verbatim.
               const legacyMessage = String(terminalError?.content ?? "").trim().toLowerCase();
@@ -2517,9 +2548,11 @@ export const ChatMessageList = memo(function ChatMessageList({
               const errorCode = String(terminalError?.metadata?.error_code || legacyCode);
               const zh = language?.toLowerCase().startsWith("zh");
               const copy = (zhText: string, enText: string) => (zh ? zhText : enText);
-              const friendlyError = errorCode === "llm_not_configured"
-                ? copy("还没有连接模型", "No model is connected yet")
-                : errorCode === "quota_exceeded"
+              const friendlyError = onConnectModel !== undefined && errorCode === "permission_denied"
+                ? copy("当前账号没有模型使用权限，请联系管理员。", "Ask your administrator for permission to use the model.")
+                : errorCode === "llm_not_configured"
+                  ? copy("还没有连接模型", "No model is connected yet")
+                  : errorCode === "quota_exceeded"
                   ? copy("模型服务额度已用完，请检查模型设置或服务商额度。", "The model provider quota was reached. Check model settings or the provider plan.")
                   : errorCode === "rate_limited"
                   ? copy("模型服务暂时限流，请稍后重试。", "The model provider is rate limiting requests. Retry in a moment.")
@@ -2538,24 +2571,29 @@ export const ChatMessageList = memo(function ChatMessageList({
                               : terminalError
                                 ? copy("这次回答未能生成，请重试。", "The answer could not be generated. Please try again.")
                                 : t("No response was generated. Please try again.");
+              const setupClass = "shrink-0 rounded-md bg-[var(--foreground)] px-2 py-1 text-[11.5px] font-medium text-[var(--background)]";
               return (
                 <div role="alert" className="mt-3 w-full max-w-[min(560px,90%)] rounded-xl border border-[var(--destructive)]/30 bg-[var(--destructive)]/5 px-3 py-2">
-                  <div className="flex items-center gap-2">
+                  <div className="flex flex-wrap items-center gap-2">
                   <AlertCircle className="h-4 w-4 shrink-0 text-[var(--destructive)]" />
                   <span className="min-w-0 flex-1 text-[12px] leading-[1.5] text-[var(--foreground)]">
                     {friendlyError}
                   </span>
-                  {["llm_not_configured", "auth_failed", "model_not_found", "quota_exceeded"].includes(errorCode) ? (
-                    <Link href="/settings/llm" className="shrink-0 rounded-md bg-[var(--foreground)] px-2 py-1 text-[11.5px] font-medium text-[var(--background)]">
-                      {copy("去配置模型", "Configure model")}
+                  {setupFailure && onConnectModel ? (
+                    <button type="button" onClick={onConnectModel} className={setupClass}>
+                      {copy("去配置模型", "Set up a model")}
+                    </button>
+                  ) : ["llm_not_configured", "auth_failed", "model_not_found", "quota_exceeded"].includes(errorCode) ? (
+                    <Link href={onConnectModel === undefined ? "/settings/llm" : scopedUrl("/settings/llm")} className={setupClass}>
+                      {onConnectModel === undefined ? copy("去配置模型", "Configure model") : copy("检查设置", "Check settings")}
                     </Link>
                   ) : null}
                   {errorCode === "llm_not_configured" ? (
-                    <Link href="/studio" className="shrink-0 rounded-md px-2 py-1 text-[11.5px] font-medium text-[var(--foreground)] hover:bg-[var(--muted)]">
+                    <Link href={setupFailure ? scopedUrl("/studio?examples=1") : "/studio"} className="shrink-0 rounded-md px-2 py-1 text-[11.5px] font-medium text-[var(--foreground)] hover:bg-[var(--muted)]">
                       {copy("先看示例", "View examples")}
                     </Link>
                   ) : null}
-                  {showRegenerate ? (
+                  {!setupFailure && showRegenerate ? (
                     <button
                       type="button"
                       onClick={() => onRegenerateMessage()}
@@ -2564,7 +2602,7 @@ export const ChatMessageList = memo(function ChatMessageList({
                       {t("Retry")}
                     </button>
                   ) : null}
-                  {showResend && !showRegenerate ? (
+                  {!setupFailure && showResend && !showRegenerate ? (
                     <button
                       type="button"
                       onClick={() => onResendLastTurn?.()}
@@ -2606,7 +2644,7 @@ export const ChatMessageList = memo(function ChatMessageList({
                         onClick={() => onRegenerateMessage()}
                       />
                     )}
-                    {showResend && (
+                    {showResend && !setupFailure && (
                       <RoughActionButton
                         icon={RefreshCcw}
                         label={t("Resend")}

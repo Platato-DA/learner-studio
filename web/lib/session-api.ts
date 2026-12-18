@@ -176,6 +176,8 @@ export interface ActiveTurnSummary {
 }
 
 export interface SessionDetail {
+  /** Latest admitted turn failed before writing any messages. No prompt is returned. */
+  setup_failure?: { client_submission_id: string; turn_id: string };
   id: string;
   session_id: string;
   title: string;

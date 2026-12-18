@@ -7,7 +7,7 @@ import { useTranslation } from 'react-i18next'
 
 import { useAuthStatus } from '@/hooks/useAuthStatus'
 import { listCourses } from '@/lib/courses-api'
-import { getStudioSetup } from '@/lib/studio-setup-api'
+import { getStudioSetup, modelSetupV1Enabled } from '@/lib/studio-setup-api'
 import { activeWorkspaceId } from '@/lib/workspace-scope'
 
 import { setupCopy } from './setup-copy'
@@ -18,13 +18,16 @@ export function StudioSetupEntry({ children }: { children: ReactNode }) {
   const router = useRouter()
   const { i18n } = useTranslation()
   const [checked, setChecked] = useState(false)
+  // Model setup v1: the student lands on the existing canvas and connects only
+  // when AI is first needed. The old automatic redirect stays behind the flag.
+  const modelSetupV1 = modelSetupV1Enabled()
   // Imported/alternate workspaces or auth-managed accounts already have their
   // own context. Only an empty primary workspace gets the automatic guide.
   const eligible =
     auth.statusAvailable && !auth.enabled && !activeWorkspaceId() && !params.get('setup')
 
   useEffect(() => {
-    if (!eligible || checked) return
+    if (modelSetupV1 || !eligible || checked) return
     const controller = new AbortController()
     const timeout = setTimeout(() => {
       controller.abort()
@@ -49,8 +52,9 @@ export function StudioSetupEntry({ children }: { children: ReactNode }) {
       controller.abort()
       clearTimeout(timeout)
     }
-  }, [checked, eligible, router])
+  }, [checked, eligible, modelSetupV1, router])
 
+  if (modelSetupV1) return children
   if (!params.get('setup') && (auth.loading || (eligible && !checked))) {
     const locale = i18n.resolvedLanguage?.startsWith('zh') ? 'zh' : 'en'
     const copy = setupCopy[locale]

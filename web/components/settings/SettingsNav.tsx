@@ -15,6 +15,8 @@ import {
   type SettingsLeaf,
 } from '@/features/settings/navigation/settings-nav'
 import {
+  MODEL_SETUP_PAGE,
+  MODEL_SETTINGS_GROUP,
   SETTINGS_PAGE_GROUPS,
   settingsPageLabel,
   visibleSettingsPages,
@@ -34,18 +36,18 @@ function SettingsPageLink({
   onNavigate,
 }: {
   page: SettingsLeaf
-  active: boolean
+  active: 'page' | 'location' | undefined
   label: Lang
   tr: (label: Lang) => string
-  onNavigate?: () => void
+  onNavigate?: (key: string) => void
 }) {
   return (
     <Tooltip label={tr(page.blurb)} as="div" side="right">
       <Link
         href={settingsAnchorHref(page.key)}
         scroll={false}
-        onClick={onNavigate}
-        aria-current={active ? 'page' : undefined}
+        onClick={() => onNavigate?.(page.key)}
+        aria-current={active}
         data-tour={`tour-nav-${page.key}`}
         className={`flex min-h-9 items-center gap-2 rounded-lg px-2.5 py-2 text-[13px] outline-none transition-colors focus-visible:ring-2 focus-visible:ring-[var(--ring)] ${active ? 'bg-[var(--accent)] font-medium text-[var(--foreground)]' : 'text-[var(--foreground)] hover:bg-accent/60'}`}
       >
@@ -72,7 +74,7 @@ function CollapsibleSettingsGroups({
   activeGroupKey: string
   currentKey: string
   tr: (label: Lang) => string
-  onNavigate?: () => void
+  onNavigate?: (key: string) => void
 }) {
   const [openOverrides, setOpenOverrides] = useState<Record<string, boolean>>({})
 
@@ -81,6 +83,20 @@ function CollapsibleSettingsGroups({
       {groups
         .filter(group => group.pages.length)
         .map(group => {
+          const overview = group.pages.find(page => page.key === MODEL_SETUP_PAGE.key)
+          if (overview) {
+            return (
+              <div key={group.key} className="pt-3">
+                <SettingsPageLink
+                  page={overview}
+                  active={currentKey === overview.key ? 'page' : activeGroupKey === group.key ? 'location' : undefined}
+                  label={group.label}
+                  tr={tr}
+                  onNavigate={onNavigate}
+                />
+              </div>
+            )
+          }
           const expanded = openOverrides[group.key] ?? group.key === activeGroupKey
           const contentId = `settings-nav-${group.key}`
           return (
@@ -111,7 +127,7 @@ function CollapsibleSettingsGroups({
                     <SettingsPageLink
                       key={page.key}
                       page={page}
-                      active={currentKey === page.key}
+                      active={currentKey === page.key ? 'page' : undefined}
                       label={settingsPageLabel(page.key, page.label)}
                       tr={tr}
                       onNavigate={onNavigate}
@@ -126,7 +142,7 @@ function CollapsibleSettingsGroups({
   )
 }
 
-export default function SettingsNav({ onNavigate }: { onNavigate?: () => void }) {
+export default function SettingsNav({ onNavigate }: { onNavigate?: (reselectedModel: boolean) => void }) {
   const { t, i18n } = useTranslation()
   const zh = i18n.language?.toLowerCase().startsWith('zh')
   const tr = (label: Lang) => (zh ? label.zh : label.en)
@@ -136,8 +152,23 @@ export default function SettingsNav({ onNavigate }: { onNavigate?: () => void })
   const [query, setQuery] = useState('')
   const needle = query.trim().toLocaleLowerCase()
   const currentKey = resolveSettingsKey(pathname.split('/')[2] || 'general')
-  const matches = pages.filter(page =>
-    [
+  const modelSetup = pages.some(page => page.key === MODEL_SETUP_PAGE.key)
+  const navigate = (key: string) => {
+    const modelLink = modelSetup && MODEL_SETTINGS_GROUP.keys.includes(key)
+    if (modelLink) setQuery('')
+    onNavigate?.(modelLink && key === currentKey)
+  }
+  const matches = pages.filter(page => {
+    const group = SETTINGS_PAGE_GROUPS.find(group => group.keys.includes(page.key))
+    // A family name should find the overview. Keep direct matches for individual services.
+    const modelDetail = modelSetup && group === MODEL_SETTINGS_GROUP && page.key !== MODEL_SETUP_PAGE.key
+    if (
+      modelDetail &&
+      page.key !== needle &&
+      Object.values(group.label).some(label => label.toLowerCase().includes(needle))
+    ) return false
+    if (modelDetail && resolveSettingsKey(needle) === page.key) return true
+    return [
       page.label.en,
       page.label.zh,
       page.blurb.en,
@@ -145,13 +176,13 @@ export default function SettingsNav({ onNavigate }: { onNavigate?: () => void })
       page.key,
       page.key === 'connections' ? 'API Key token base url 密钥 凭据 地址 供应商' : '',
       ...Object.values(settingsPageLabel(page.key, page.label)),
-      ...Object.values(SETTINGS_PAGE_GROUPS.find(group => group.keys.includes(page.key))?.label ?? {}),
+      ...Object.values(modelDetail ? {} : group?.label ?? {}),
       page.key === 'data-migration' ? '隐私 上传 云端 本地 密钥 删除 导出 privacy upload cloud local keys delete export' : '',
     ]
       .join(' ')
       .toLocaleLowerCase()
       .includes(needle)
-  )
+  })
   const groups: NavigationGroup[] = SETTINGS_PAGE_GROUPS.map(group => ({
     key: group.key,
     label: group.label,
@@ -200,10 +231,10 @@ export default function SettingsNav({ onNavigate }: { onNavigate?: () => void })
                 <SettingsPageLink
                   key={page.key}
                   page={page}
-                  active={page.key === currentKey}
+                  active={page.key === currentKey ? 'page' : undefined}
                   label={page.label}
                   tr={tr}
-                  onNavigate={onNavigate}
+                  onNavigate={navigate}
                 />
               ))}
             </div>
@@ -215,7 +246,7 @@ export default function SettingsNav({ onNavigate }: { onNavigate?: () => void })
             activeGroupKey={activeGroupKey}
             currentKey={currentKey}
             tr={tr}
-            onNavigate={onNavigate}
+            onNavigate={navigate}
           />
         )}
         {needle && !matches.length && (

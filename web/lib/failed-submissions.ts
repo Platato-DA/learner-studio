@@ -1,5 +1,5 @@
 // Modified for Learner Studio (upstream DeepTutor v1.6.15); see NOTICE and MODIFICATIONS.md.
-/** Locally persisted chat submissions whose acceptance has not been proved. */
+/** Bounded browser recovery for pending submissions and early setup failures. */
 
 import { browserStorage } from "@/shared/storage";
 import { randomUuid } from "@/lib/random-uuid";
@@ -21,6 +21,8 @@ export interface FailedSubmissionRecord {
   retryRequiresReview?: boolean;
   /** Sent to the socket, but no acceptance or rejection has arrived. */
   unconfirmed?: boolean;
+  /** Admitted, no model configured. Never present this as an unsent message. */
+  setupTurn?: string;
 }
 
 const MAX_AGE_MS = 7 * 24 * 60 * 60 * 1000;
@@ -278,9 +280,10 @@ export function storeFailedSubmission(
 /** Update only existing copies without resurrecting a cleared submission
  * or replacing a quota fallback with a different snapshot. */
 export function setSubmissionUnconfirmed(
-  sessionId: string, submissionId: string, unconfirmed: boolean,
-): void {
-  if (recoveryPrincipal() === null) return;
+  sessionId: string, submissionId: string, unconfirmed: boolean, setupTurn?: string,
+): boolean {
+  if (recoveryPrincipal() === null) return false;
+  let saved = false;
   const key = recordKey(sessionId, submissionId);
   for (const scope of ["local", "session"] as const) {
     const raw = browserStorage.readRaw(scope, key);
@@ -288,16 +291,21 @@ export function setSubmissionUnconfirmed(
     try {
       const record: unknown = JSON.parse(raw);
       if (!isRecord(record) || record.submissionId !== submissionId) continue;
-      if (browserStorage.readRaw(scope, key) === raw) {
-        browserStorage.writeRaw(scope, key, JSON.stringify({ ...record, unconfirmed }));
+      if (!record.setupTurn && browserStorage.readRaw(scope, key) === raw) {
+        // A confirmed failure cannot replay the original wire command.
+        // Keep the original savedAt and never promote a tab-only fallback.
+        if (setupTurn) delete (record.requestSnapshot as { startRequest?: unknown }).startRequest;
+        const next = JSON.stringify({ ...record, unconfirmed, setupTurn });
+        if (browserStorage.writeRaw(scope, key, next)) saved = true;
       }
     } catch { /* Ignore unreadable recovery records. */ }
   }
+  return saved;
 }
 
 /** Read this owner's local and tab fallback records. Unowned legacy data is
  * preserved in storage, never silently attributed to the current account. */
-export function readFailedSubmissions(sessionId: string, includeSuperseded = false): FailedSubmissionRecord[] {
+export function readSessionSubmissions(sessionId: string, includeSuperseded = false): FailedSubmissionRecord[] {
   if (recoveryPrincipal() === null || !sessionId) return [];
   const byId = new Map<string, FailedSubmissionRecord>();
   const bindings = readBindings();
@@ -328,6 +336,10 @@ export function readFailedSubmissions(sessionId: string, includeSuperseded = fal
   }));
   return records.filter((record) => includeSuperseded || !replacedIds.has(record.submissionId!))
     .sort((left, right) => left.savedAt - right.savedAt);
+}
+
+export function readFailedSubmissions(sessionId: string, includeSuperseded = false): FailedSubmissionRecord[] {
+  return readSessionSubmissions(sessionId, includeSuperseded).filter(record => !record.setupTurn);
 }
 
 /** Kept for callers interested in the most recent pending submission. */
@@ -373,7 +385,7 @@ export function clearFailedSubmission(sessionId: string, submissionId?: string):
   if (recoveryPrincipal() === null || !sessionId) return false;
   if (!submissionId) {
     let cleared = true;
-    for (const record of readFailedSubmissions(sessionId)) {
+    for (const record of readSessionSubmissions(sessionId)) {
       if (record.submissionId && !clearFailedSubmission(sessionId, record.submissionId)) cleared = false;
     }
     return cleared;

@@ -73,6 +73,10 @@ class SettingsDraftService:
         return cls._instances[key]
 
     def load(self) -> dict[str, Any]:
+        with self._lock:
+            return self._read()
+
+    def _read(self) -> dict[str, Any]:
         try:
             with open_private_text(self.path) as handle:
                 loaded = json.load(handle)
@@ -89,14 +93,15 @@ class SettingsDraftService:
             draft["extensions"] = {}
         return draft
 
-    def save(self, draft: dict[str, Any]) -> dict[str, Any]:
+    def save(self, draft: dict[str, Any], *, preserve_timestamp: bool = False) -> dict[str, Any]:
         with self._lock:
             normalized = _empty_draft()
             normalized.update({key: draft.get(key, normalized[key]) for key in normalized})
             if not isinstance(normalized.get("extensions"), dict):
                 normalized["extensions"] = {}
             normalized["version"] = DRAFT_VERSION
-            normalized["updated_at"] = _now()
+            if not preserve_timestamp:
+                normalized["updated_at"] = _now()
             self.path.parent.mkdir(parents=True, exist_ok=True)
             fd, temp_name = tempfile.mkstemp(
                 prefix=f".{self.path.name}.", suffix=".tmp", dir=self.path.parent

@@ -7052,6 +7052,26 @@ export interface paths {
     readonly patch?: never;
     readonly trace?: never;
   };
+  readonly "/api/settings/model-setup": {
+    readonly parameters: {
+      readonly query?: never;
+      readonly header?: never;
+      readonly path?: never;
+      readonly cookie?: never;
+    };
+    /**
+     * Get Model Setup State
+     * @description Safe, permission-aware connection summary for the learner studio.
+     */
+    readonly get: operations["get_model_setup_state_api_settings_model_setup_get"];
+    readonly put?: never;
+    readonly post?: never;
+    readonly delete?: never;
+    readonly options?: never;
+    readonly head?: never;
+    readonly patch?: never;
+    readonly trace?: never;
+  };
   readonly "/api/settings/network": {
     readonly parameters: {
       readonly query?: never;
@@ -7467,6 +7487,26 @@ export interface paths {
     /** Complete Studio Setup */
     readonly put: operations["complete_studio_setup_api_settings_studio_setup_put"];
     readonly post?: never;
+    readonly delete?: never;
+    readonly options?: never;
+    readonly head?: never;
+    readonly patch?: never;
+    readonly trace?: never;
+  };
+  readonly "/api/settings/studio-setup/connect": {
+    readonly parameters: {
+      readonly query?: never;
+      readonly header?: never;
+      readonly path?: never;
+      readonly cookie?: never;
+    };
+    readonly get?: never;
+    readonly put?: never;
+    /**
+     * Connect Studio Model
+     * @description Save a tested connection idempotently; reusable across manual/on-demand UI.
+     */
+    readonly post: operations["connect_studio_model_api_settings_studio_setup_connect_post"];
     readonly delete?: never;
     readonly options?: never;
     readonly head?: never;
@@ -15902,8 +15942,16 @@ export interface components {
        */
       readonly todo: string;
     };
-    /** StudioSetupProbe */
-    readonly StudioSetupProbe: {
+    /**
+     * StudioSetupConnect
+     * @description Connect one model through model setup v1 without echoing secrets.
+     */
+    readonly StudioSetupConnect: {
+      /**
+       * Api Format
+       * @default openai_chat
+       */
+      readonly api_format: string;
       /**
        * Api Key
        * @default
@@ -15916,8 +15964,60 @@ export interface components {
       readonly base_url: string;
       /** Binding */
       readonly binding: string;
+      /** Connection Id */
+      readonly connection_id?: string | null;
+      /** Local Tools */
+      readonly local_tools?: boolean | null;
       /** Model */
       readonly model: string;
+      /**
+       * Name
+       * @default
+       */
+      readonly name: string;
+      /** Profile Id */
+      readonly profile_id?: string | null;
+      /**
+       * Require Verified
+       * @default false
+       */
+      readonly require_verified: boolean;
+      /**
+       * Tested
+       * @default false
+       */
+      readonly tested: boolean;
+    };
+    /** StudioSetupProbe */
+    readonly StudioSetupProbe: {
+      /**
+       * Api Format
+       * @default openai_chat
+       */
+      readonly api_format: string;
+      /**
+       * Api Key
+       * @default
+       */
+      readonly api_key: string;
+      /**
+       * Base Url
+       * @default
+       */
+      readonly base_url: string;
+      /** Binding */
+      readonly binding: string;
+      /** Connection Id */
+      readonly connection_id?: string | null;
+      /** Model */
+      readonly model: string;
+      /** Profile Id */
+      readonly profile_id?: string | null;
+      /**
+       * Record Status
+       * @default false
+       */
+      readonly record_status: boolean;
     };
     /** StudioSetupUpdate */
     readonly StudioSetupUpdate: {
@@ -18738,6 +18838,8 @@ export type SchemaSourceResolveRequest =
 export type SchemaStagedDraft = components["schemas"]["StagedDraft"];
 export type SchemaStartRequest = components["schemas"]["StartRequest"];
 export type SchemaStatusColors = components["schemas"]["StatusColors"];
+export type SchemaStudioSetupConnect =
+  components["schemas"]["StudioSetupConnect"];
 export type SchemaStudioSetupProbe = components["schemas"]["StudioSetupProbe"];
 export type SchemaStudioSetupUpdate =
   components["schemas"]["StudioSetupUpdate"];
@@ -34566,6 +34668,41 @@ export interface operations {
       };
     };
   };
+  readonly get_model_setup_state_api_settings_model_setup_get: {
+    readonly parameters: {
+      readonly query?: never;
+      readonly header?: {
+        readonly Authorization?: string | null;
+      };
+      readonly path?: never;
+      readonly cookie?: {
+        readonly dt_token?: string | null;
+      };
+    };
+    readonly requestBody?: never;
+    readonly responses: {
+      /** @description Successful Response */
+      readonly 200: {
+        headers: {
+          readonly [name: string]: unknown;
+        };
+        content: {
+          readonly "application/json": {
+            readonly [key: string]: unknown;
+          };
+        };
+      };
+      /** @description Validation Error */
+      readonly 422: {
+        headers: {
+          readonly [name: string]: unknown;
+        };
+        content: {
+          readonly "application/json": components["schemas"]["HTTPValidationError"];
+        };
+      };
+    };
+  };
   readonly get_network_settings_api_settings_network_get: {
     readonly parameters: {
       readonly query?: never;
@@ -35445,6 +35582,45 @@ export interface operations {
         content: {
           readonly "application/json": {
             readonly [key: string]: boolean;
+          };
+        };
+      };
+      /** @description Validation Error */
+      readonly 422: {
+        headers: {
+          readonly [name: string]: unknown;
+        };
+        content: {
+          readonly "application/json": components["schemas"]["HTTPValidationError"];
+        };
+      };
+    };
+  };
+  readonly connect_studio_model_api_settings_studio_setup_connect_post: {
+    readonly parameters: {
+      readonly query?: never;
+      readonly header?: {
+        readonly Authorization?: string | null;
+      };
+      readonly path?: never;
+      readonly cookie?: {
+        readonly dt_token?: string | null;
+      };
+    };
+    readonly requestBody: {
+      readonly content: {
+        readonly "application/json": components["schemas"]["StudioSetupConnect"];
+      };
+    };
+    readonly responses: {
+      /** @description Successful Response */
+      readonly 200: {
+        headers: {
+          readonly [name: string]: unknown;
+        };
+        content: {
+          readonly "application/json": {
+            readonly [key: string]: unknown;
           };
         };
       };

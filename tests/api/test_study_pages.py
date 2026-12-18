@@ -449,7 +449,7 @@ def test_generation_uses_bounded_model_calls_and_saved_teaching_preferences(stor
         calls.append(kwargs)
         return json.dumps({"text": "First identify the midpoint."})
 
-    monkeypatch.setattr(study_pages, "complete", model)
+    monkeypatch.setattr(study_pages, "complete_with_config", model)
     page = client.post(PREFIX, json=_request(course.id)).json()
     assert not calls
     response = client.post(
@@ -457,7 +457,7 @@ def test_generation_uses_bounded_model_calls_and_saved_teaching_preferences(stor
     )
     assert response.json()["blocks"]["explanation"]["status"] == "ready"
     assert len(calls) == 1 and calls[0]["max_retries"] == 0
-    assert calls[0]["reasoning_effort"] == ""
+    assert calls[0]["single_request"] and not calls[0]["allow_image_fallback"]
     prompt = json.loads(calls[0]["prompt"])
     assert prompt["topic"] == "Trace the search" and prompt["teaching_style"] == "hint"
     assert prompt["methods"] == ["Use a diagram."] and prompt["citations"] == []
@@ -479,10 +479,10 @@ def test_generation_uses_bounded_model_calls_and_saved_teaching_preferences(stor
     ],
 )
 @pytest.mark.parametrize("empty_response", ["", "<think>hidden reasoning</think>"])
-def test_empty_structured_response_retries_once_with_low_reasoning(
+def test_empty_structured_response_requires_manual_retry(
     stores, monkeypatch, block_name, valid_payload, empty_response
 ):
-    """Reasoning starvation gets the project escape hatch before schema repair."""
+    """Budget exhaustion never authorizes a second request."""
     client, _, courses, _, *_ = stores
     course = _goal(courses)
     calls = []
@@ -499,16 +499,22 @@ def test_empty_structured_response_retries_once_with_low_reasoning(
             return empty_response
         return json.dumps(valid_payload, ensure_ascii=False)
 
-    monkeypatch.setattr(study_pages, "complete", complete)
+    monkeypatch.setattr(study_pages, "complete_with_config", complete)
     page = client.post(PREFIX, json=_request(course.id)).json()
     result = client.post(
         f"{PREFIX}/{page['id']}/blocks/{block_name}/generate", json={"expected_attempt": 0}
     ).json()
 
-    assert result["blocks"][block_name]["status"] == "ready"
+    failed = result["blocks"][block_name]
+    assert failed["status"] == "failed" and len(calls) == 1
+    assert failed["error"] == "study_block_invalid_response"
+    assert failed["error_detail"]["repair_attempted"] is False
+    retry = client.post(
+        f"{PREFIX}/{page['id']}/blocks/{block_name}/generate",
+        json={"expected_attempt": failed["attempt"]},
+    ).json()
+    assert retry["blocks"][block_name]["status"] == "ready"
     assert len(calls) == 2
-    assert [call["reasoning_effort"] for call in calls] == ["", RETRY_REASONING_EFFORT]
-    assert "failed schema validation" not in calls[1]["system_prompt"]
 
 
 def test_model_configured_reasoning_effort_is_used_before_any_retry(stores, monkeypatch):
@@ -530,7 +536,7 @@ def test_model_configured_reasoning_effort_is_used_before_any_retry(stores, monk
         calls.append(kwargs)
         return json.dumps({"text": "先确定有序范围，再检查中间位置。"}, ensure_ascii=False)
 
-    monkeypatch.setattr(study_pages, "complete", complete)
+    monkeypatch.setattr(study_pages, "complete_with_config", complete)
     page = client.post(PREFIX, json=_request(course.id)).json()
     result = client.post(
         f"{PREFIX}/{page['id']}/blocks/explanation/generate", json={"expected_attempt": 0}
@@ -538,7 +544,7 @@ def test_model_configured_reasoning_effort_is_used_before_any_retry(stores, monk
 
     assert result["blocks"]["explanation"]["status"] == "ready"
     assert len(calls) == 1
-    assert calls[0]["reasoning_effort"] == RETRY_REASONING_EFFORT
+    assert calls[0]["config"].reasoning_effort == RETRY_REASONING_EFFORT
 
 
 def test_course_with_no_material_never_runs_the_model_as_a_general_goal(stores, monkeypatch):
@@ -557,7 +563,7 @@ def test_course_with_no_material_never_runs_the_model_as_a_general_goal(stores, 
     assert reply.json()["blocks"]["explanation"]["error"] == "study_block_source_required"
 
 
-def test_question_parse_failure_is_fed_back_once_and_then_repaired(stores, monkeypatch):
+def test_question_parse_failure_waits_for_manual_retry(stores, monkeypatch):
     client, _, courses, _, *_ = stores
     course = _goal(courses)
     calls = []
@@ -581,22 +587,25 @@ def test_question_parse_failure_is_fed_back_once_and_then_repaired(stores, monke
             }
         )
 
-    monkeypatch.setattr(study_pages, "complete", complete)
+    monkeypatch.setattr(study_pages, "complete_with_config", complete)
     page = client.post(PREFIX, json=_request(course.id)).json()
     result = client.post(
         f"{PREFIX}/{page['id']}/blocks/self_test/generate", json={"expected_attempt": 0}
     ).json()
 
-    assert result["blocks"]["self_test"]["status"] == "ready"
+    failed = result["blocks"]["self_test"]
+    assert failed["status"] == "failed" and len(calls) == 1
+    assert failed["error"] == "study_block_invalid_response"
+    assert failed["error_detail"]["repair_attempted"] is False
+    retry = client.post(
+        f"{PREFIX}/{page['id']}/blocks/self_test/generate",
+        json={"expected_attempt": failed["attempt"]},
+    ).json()
+    assert retry["blocks"]["self_test"]["status"] == "ready"
     assert len(calls) == 2
-    assert [call["reasoning_effort"] for call in calls] == ["", ""]
-    repair_prompt = calls[1]["system_prompt"]
-    assert "failed schema validation" in repair_prompt
-    assert "model_type" in repair_prompt
-    assert "not a JSON object" not in repair_prompt
 
 
-def test_prose_schema_failure_goes_straight_to_schema_repair(stores, monkeypatch):
+def test_prose_schema_failure_waits_for_manual_retry(stores, monkeypatch):
     """A wrong-shape but non-empty answer is not mistaken for reasoning starvation."""
     client, _, courses, _, *_ = stores
     course = _goal(courses)
@@ -614,20 +623,25 @@ def test_prose_schema_failure_goes_straight_to_schema_repair(stores, monkeypatch
             return json.dumps({"unexpected": "shape"})
         return json.dumps({"text": "先确定有序范围，再检查中间位置。"}, ensure_ascii=False)
 
-    monkeypatch.setattr(study_pages, "complete", complete)
+    monkeypatch.setattr(study_pages, "complete_with_config", complete)
     page = client.post(PREFIX, json=_request(course.id)).json()
     result = client.post(
         f"{PREFIX}/{page['id']}/blocks/explanation/generate", json={"expected_attempt": 0}
     ).json()
 
-    assert result["blocks"]["explanation"]["status"] == "ready"
+    failed = result["blocks"]["explanation"]
+    assert failed["status"] == "failed" and len(calls) == 1
+    assert failed["error"] == "study_block_invalid_response"
+    assert failed["error_detail"]["repair_attempted"] is False
+    retry = client.post(
+        f"{PREFIX}/{page['id']}/blocks/explanation/generate",
+        json={"expected_attempt": failed["attempt"]},
+    ).json()
+    assert retry["blocks"]["explanation"]["status"] == "ready"
     assert len(calls) == 2
-    assert [call["reasoning_effort"] for call in calls] == ["", ""]
-    assert "failed schema validation" in calls[1]["system_prompt"]
-    assert "text" in calls[1]["system_prompt"]
 
 
-def test_question_schema_failure_is_fed_back_once_and_then_repaired(stores, monkeypatch):
+def test_question_schema_failure_waits_for_manual_retry(stores, monkeypatch):
     client, _, courses, _, *_ = stores
     course = _goal(courses)
     calls = []
@@ -644,14 +658,20 @@ def test_question_schema_failure_is_fed_back_once_and_then_repaired(stores, monk
         f"{PREFIX}/{page['id']}/blocks/self_test/generate", json={"expected_attempt": 0}
     ).json()
 
-    assert result["blocks"]["self_test"]["status"] == "ready"
+    failed = result["blocks"]["self_test"]
+    assert failed["status"] == "failed" and len(calls) == 1
+    assert failed["error"] == "study_block_invalid_response"
+    assert failed["error_detail"]["repair_attempted"] is False
+    assert "items.0.expected" in str(failed["error_detail"]["fields"])
+    retry = client.post(
+        f"{PREFIX}/{page['id']}/blocks/self_test/generate",
+        json={"expected_attempt": failed["attempt"]},
+    ).json()
+    assert retry["blocks"]["self_test"]["status"] == "ready"
     assert len(calls) == 2
-    assert calls[0]["repair"] is None
-    assert "items.0.expected" in calls[1]["repair"]
-    assert "items" in calls[1]["repair"]
 
 
-def test_question_schema_second_bad_response_has_sanitized_structured_detail(stores, monkeypatch):
+def test_question_schema_bad_response_has_sanitized_structured_detail(stores, monkeypatch):
     client, _, courses, _, *_ = stores
     course = _goal(courses)
     calls = 0
@@ -672,10 +692,10 @@ def test_question_schema_second_bad_response_has_sanitized_structured_detail(sto
     assert block["error"] == "study_block_invalid_response"
     detail = block["error_detail"]
     assert detail["code"] == "study_block_invalid_response"
-    assert detail["repair_attempted"] is True
+    assert detail["repair_attempted"] is False
     assert any(field.startswith("items:") for field in detail["fields"])
     assert "raw-model-output-with-secret" not in json.dumps(result)
-    assert calls == 2
+    assert calls == 1
 
 
 def test_self_test_has_triple_feedback_three_attempts_and_incorrect_recap(stores, monkeypatch):
@@ -864,7 +884,7 @@ def test_chinese_courseware_controls_generation_language_in_english_ui(stores, m
             ensure_ascii=False,
         )
 
-    monkeypatch.setattr(study_pages, "complete", model)
+    monkeypatch.setattr(study_pages, "complete_with_config", model)
     result = client.post(
         f"{PREFIX}/{page['id']}/blocks/self_test/generate", json={"expected_attempt": 0}
     )

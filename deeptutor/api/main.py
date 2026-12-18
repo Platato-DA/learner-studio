@@ -431,6 +431,16 @@ def sanitize_error_payload(value, key: str = ""):
     return value
 
 
+from deeptutor.services.config.model_catalog import CredentialDestinationError
+
+
+@app.exception_handler(CredentialDestinationError)
+async def credential_destination_error(request: Request, exc: CredentialDestinationError):
+    return JSONResponse(
+        status_code=400, content={"detail": "Re-enter credentials for the new destination."}
+    )
+
+
 @app.exception_handler(RequestValidationError)
 async def validation_error_handler(request: Request, exc: RequestValidationError):
     """FastAPI echoes the offending input in 422s; credentials must never round-trip."""

@@ -1,5 +1,5 @@
 // Modified for Learner Studio (upstream DeepTutor v1.6.15); see NOTICE and MODIFICATIONS.md.
-import { Activity, Archive, BarChart3, Settings2 } from 'lucide-react'
+import { Activity, Archive, BarChart3, Boxes, Settings2 } from 'lucide-react'
 import {
   SETTINGS_CATEGORIES,
   isSettingsCategoryVisible,
@@ -8,23 +8,36 @@ import {
   type Lang,
   type SettingsLeaf,
 } from './settings-nav'
+import { modelSetupV1Enabled } from '@/lib/model-setup-flag'
 import type { SettingsAccess } from './settings-access'
 
+export const MODEL_SETUP_PAGE: SettingsLeaf = {
+  key: 'model-setup',
+  label: { en: 'Models & connections', zh: '模型与连接' },
+  blurb: { en: 'Current model and connection status', zh: '当前模型与连接状态' },
+  icon: Boxes,
+  href: '/settings/model-setup',
+  tile: '',
+}
+
+export const MODEL_SETTINGS_GROUP = {
+  key: 'models-connections',
+  label: MODEL_SETUP_PAGE.label,
+  keys: [
+    MODEL_SETUP_PAGE.key,
+    'connections',
+    'llm',
+    'task-models',
+    'embedding',
+    'search',
+    'voice',
+    'multimodal',
+    'network',
+  ],
+}
+
 export const SETTINGS_PAGE_GROUPS: { key: string; label: Lang; keys: string[] }[] = [
-  {
-    key: 'models-connections',
-    label: { en: 'Models & connections', zh: '模型与连接' },
-    keys: [
-      'connections',
-      'llm',
-      'task-models',
-      'embedding',
-      'search',
-      'voice',
-      'multimodal',
-      'network',
-    ],
-  },
+  MODEL_SETTINGS_GROUP,
   {
     key: 'learning-preferences',
     label: { en: 'Learning preferences', zh: '学习偏好' },
@@ -128,6 +141,7 @@ const extraPages: SettingsLeaf[] = [
 
 export function visibleSettingsPages(access: SettingsAccess): SettingsLeaf[] {
   return [
+    ...(modelSetupV1Enabled() ? [MODEL_SETUP_PAGE] : []),
     ...extraPages,
     ...SETTINGS_CATEGORIES.filter(category => isSettingsCategoryVisible(category, access))
       .flatMap(category => category.children ?? [{ ...category, tile: '' }])

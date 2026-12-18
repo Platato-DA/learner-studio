@@ -1,6 +1,6 @@
 import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/react'
 import fc from 'fast-check'
-import { expect, it, vi } from 'vitest'
+import { afterEach, expect, it, vi } from 'vitest'
 import { CapabilityAccessProvider, useCapabilityAccess } from '@/components/access/CapabilityAccessContext'
 import LlmGuidanceBar from '@/components/access/LlmGuidanceBar'
 import ChatHistorySection from '@/components/space/ChatHistorySection'
@@ -26,7 +26,10 @@ function ReadingAccess() {
   return <><output>{loading ? 'loading' : has('llm') ? 'allowed' : 'unavailable'}</output><LlmGuidanceBar /></>
 }
 
-it('P0-03/P1-12 gates the chat entry using the selected model and grants and offers its model setup link', async () => {
+afterEach(() => vi.unstubAllEnvs())
+
+it('P0-03/P1-12 gates legacy chat using the selected model and grants and offers its model setup link', async () => {
+  vi.stubEnv('NEXT_PUBLIC_LEARNER_STUDIO_MODEL_SETUP_V1', '0')
   await fc.assert(fc.asyncProperty(fc.boolean(), fc.boolean(), fc.boolean(), fc.array(fc.boolean(), { maxLength: 4 }),
     async (admin, selected, configured, credentials) => {
       fixture.settings.mockResolvedValue({ ok: true, json: async () => admin ? { catalog: {} } : {} })
@@ -47,6 +50,32 @@ it('P0-03/P1-12 gates the chat entry using the selected model and grants and off
         }
       } finally { cleanup() }
     }), { numRuns: 28 })
+})
+
+it('offers one local recovery for a missing model, then waits for manual resend', () => {
+  const connect = vi.fn(), resend = vi.fn()
+  const tree = (action: (() => void) | null) => <ChatMessageList messages={[
+    { id: 1, role: 'user', content: 'Explain', requestSnapshot: { content: 'Explain', enabledTools: [], knowledgeBases: [], language: 'en' } },
+    { id: 2, parentMessageId: 1, role: 'assistant', content: '', events: [
+      { type: 'error', stage: '', source: 'chat', timestamp: 1, content: '',
+        metadata: { turn_terminal: true, error_code: 'llm_not_configured', retryable: false } },
+    ] },
+  ]} isStreaming={false} onConnectModel={action} canResendLastTurn onResendLastTurn={resend}
+    onCopyAssistantMessage={vi.fn()} onRegenerateMessage={vi.fn()} onDeleteTurn={vi.fn()} />
+  const view = render(tree(connect))
+  try {
+    fireEvent.click(screen.getByRole('button', { name: 'Set up a model' }))
+    expect(connect).toHaveBeenCalledOnce()
+    expect(screen.queryByRole('button', { name: 'Resend' })).toBeNull()
+    expect(screen.queryByRole('link', { name: 'Configure model' })).toBeNull()
+    expect(screen.getByRole('link', { name: 'View examples' })).toHaveAttribute('href', '/studio?examples=1&dt_workspace=')
+    view.rerender(tree(null))
+    expect(screen.queryByRole('alert')).toBeNull()
+    expect(screen.queryByText('No model is connected yet')).toBeNull()
+    expect(resend).not.toHaveBeenCalled()
+    fireEvent.click(screen.getByRole('button', { name: 'Resend' }))
+    expect(resend).toHaveBeenCalledOnce()
+  } finally { cleanup() }
 })
 
 it('P0-03/P1-15 renders a saved provider failure with its actionable reason and no raw provider payload', () => {

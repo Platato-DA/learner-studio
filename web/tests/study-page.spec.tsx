@@ -10,6 +10,10 @@ const test = vi.hoisted(() => ({
   query: new URLSearchParams(), open: vi.fn(), create: vi.fn(), generate: vi.fn(),
   cancel: vi.fn(), answer: vi.fn(), save: vi.fn(), replace: vi.fn(),
 }));
+vi.mock("@/lib/studio-setup-api", async original => ({
+  ...await original<typeof import("@/lib/studio-setup-api")>(),
+  getModelSetup: async () => ({ status: "verified" }),
+}));
 vi.mock("next/navigation", () => ({ useSearchParams: () => test.query, useRouter: () => ({ replace: test.replace }) }));
 vi.mock("next/link", () => ({ default: (props: ComponentProps<"a">) => <a {...props} /> }));
 vi.mock("react-i18next", () => ({ useTranslation: () => ({ t: (key: string) => key, i18n: { language: "en" } }) }));
@@ -262,7 +266,7 @@ it("translates block failure codes into student-facing causes, clues, and action
 
   expect(await screen.findByText(/did not respond successfully/)).toBeVisible();
   expect(screen.getAllByRole("link", { name: "Check or change model" })[0]).toHaveAttribute("href", "/settings/llm?dt_workspace=study");
-  expect(screen.getByText(/wrong structure/)).toBeVisible();
+  expect(screen.getByText(/response format was invalid/i)).toBeVisible();
   expect(screen.getByText(/Field clues: Question 1 expected answer \(items\.0\.expected:missing\)/)).toBeVisible();
   expect(screen.getByText(/One automatic repair was requested/)).toBeVisible();
   expect(screen.getByText(/did not pass source verification/)).toBeVisible();
@@ -271,4 +275,17 @@ it("translates block failure codes into student-facing causes, clues, and action
   expect(screen.getByRole("link", { name: "Return and choose again" })).toHaveAttribute("href", "/studio?doubt=doubt-1&dt_workspace=study#studio-doubts");
   const source = screen.getByRole("link", { name: "Open cited source" });
   expect(source).toHaveAttribute("href", expect.stringContaining("#page=7"));
+});
+
+it("reports a model permission failure as an account limit without a change-model link", async () => {
+  test.query.set("lesson", "lesson-1");
+  test.open.mockResolvedValue(page({ revision: 2, blocks: {
+    ...page().blocks,
+    explanation: { status: "failed", attempt: 1, error: "study_block_model_forbidden" },
+  } }));
+  render(<StudyPageWorkspace />);
+  expect(
+    await screen.findByText(/This is an account permission limit, not a missing key/)
+  ).toBeVisible();
+  expect(screen.queryByRole("link", { name: "Check or change model" })).not.toBeInTheDocument();
 });

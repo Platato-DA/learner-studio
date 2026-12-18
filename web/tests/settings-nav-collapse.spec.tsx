@@ -1,5 +1,5 @@
 import { fireEvent, render, screen } from '@testing-library/react'
-import { expect, it, vi } from 'vitest'
+import { afterEach, expect, it, vi } from 'vitest'
 
 import SettingsNav from '@/components/settings/SettingsNav'
 
@@ -26,7 +26,10 @@ vi.mock('@/features/settings/navigation/SettingsAccessProvider', () => ({
   }),
 }))
 
-it('shows exactly five keyboard-operable groups and expands only the active one by default', () => {
+afterEach(() => { vi.unstubAllEnvs() })
+
+it('with setup v1 disabled shows exactly five keyboard-operable groups and expands only the active one by default', () => {
+  vi.stubEnv('NEXT_PUBLIC_LEARNER_STUDIO_MODEL_SETUP_V1', '0')
   mocks.pathname = '/settings/llm'
   render(<SettingsNav />)
 
@@ -62,4 +65,26 @@ it('expands collapsed groups from the keyboard and search shows matching leaves 
   })
   expect(screen.getByRole('link', { name: 'Knowledge retrieval models' })).toBeInTheDocument()
   expect(screen.queryByRole('button', { name: 'Models & connections' })).not.toBeInTheDocument()
+})
+
+it('uses one summary link for a deep link and clears a targeted search after selection', () => {
+  vi.stubEnv('NEXT_PUBLIC_LEARNER_STUDIO_MODEL_SETUP_V1', '1')
+  mocks.pathname = '/settings/embedding'
+  const navigate = vi.fn()
+  render(<SettingsNav onNavigate={navigate} />)
+  const overview = () => screen.getByRole('link', { name: 'Models & connections' })
+  expect(overview()).toHaveAttribute('href', '/settings/model-setup')
+  expect(overview()).toHaveAttribute('aria-current', 'location')
+  expect(screen.getAllByRole('link')).toHaveLength(1)
+  const search = screen.getByRole('textbox')
+  fireEvent.change(search, { target: { value: '模型与连接' } })
+  expect(screen.getAllByRole('link')).toEqual([overview()])
+  fireEvent.change(search, { target: { value: 'embedding' } })
+  const result = screen.getByRole('link', { name: 'Knowledge retrieval models' })
+  expect(result).toHaveAttribute('aria-current', 'page')
+  result.addEventListener('click', event => event.preventDefault())
+  fireEvent.click(result)
+  expect(navigate).toHaveBeenCalledWith(true)
+  expect(search).toHaveValue('')
+  expect(screen.getAllByRole('link')).toEqual([overview()])
 })

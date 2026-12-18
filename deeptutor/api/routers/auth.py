@@ -967,6 +967,10 @@ def _learning_surface_for_path(
     # /api/settings would also open catalog writes on the same router (#1222).
     if method.upper() == "GET" and normalized == "/api/settings/llm-options":
         return "chat"
+    # Read-only, grant-filtered connection status for the learner studio. The
+    # handler returns no credentials and no catalog; configuration stays admin.
+    if method.upper() == "GET" and normalized == "/api/settings/model-setup":
+        return "chat"
     if (
         method.upper() == "GET"
         and route_path == "/files/attachments/{session_id}/{attachment_id}/{filename:path}"
