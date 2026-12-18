@@ -225,7 +225,7 @@ def test_p0_09_p2_01_self_test_follows_material_language_and_persists_correct_gr
         )
 
     with (
-        patch.object(study_pages, "complete", complete),
+        patch.object(study_pages, "complete_with_config", complete),
         patch.object(
             study_pages,
             "activate_llm_selection",
@@ -235,6 +235,12 @@ def test_p0_09_p2_01_self_test_follows_material_language_and_persists_correct_gr
     ):
         base = f"{test_study_pages.PREFIX}/{page['id']}/blocks/self_test"
         response = client.post(base + "/generate", json={"expected_attempt": 0})
+        if repair:
+            failed = response.json()["blocks"]["self_test"]
+            assert failed["status"] == "failed" and len(calls) == 1
+            assert failed["error"] == "study_block_invalid_response"
+            assert failed["error_detail"]["repair_attempted"] is False
+            response = client.post(base + "/generate", json={"expected_attempt": failed["attempt"]})
     assert (
         response.status_code == 200 and response.json()["blocks"]["self_test"]["status"] == "ready"
     )

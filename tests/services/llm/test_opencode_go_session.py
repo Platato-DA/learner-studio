@@ -285,25 +285,33 @@ async def test_complete_and_stream_wire_requests_use_loopback_transport(monkeypa
         return real_client(transport=httpx.MockTransport(respond), **kwargs)
 
     monkeypatch.setattr(provider_module, "AsyncClient", isolated_client)
-    provider = OpenAICompatProvider(
-        api_key="synthetic-key",  # pragma: allowlist secret
-        api_base="https://opencode.ai/zen/go/v1",
-        default_model="deepseek-v4.1-flash",
-        wire_api="chat_completions",
-        configure_env=False,
-        single_request=True,
-    )
+
+    def loopback_provider() -> OpenAICompatProvider:
+        return OpenAICompatProvider(
+            api_key="synthetic-key",  # pragma: allowlist secret
+            api_base="https://opencode.ai/zen/go/v1",
+            default_model="deepseek-v4.1-flash",
+            wire_api="chat_completions",
+            configure_env=False,
+            single_request=True,
+        )
+
+    # single_request providers allow one request per instance, so the
+    # complete and stream calls each get their own provider instance.
+    complete_provider = loopback_provider()
+    stream_provider = loopback_provider()
     try:
-        complete = await provider.chat(
+        complete = await complete_provider.chat(
             messages=[{"role": "user", "content": "hi"}],
             deeptutor_session_id="conversation-a",
         )
-        streamed = await provider.chat_stream(
+        streamed = await stream_provider.chat_stream(
             messages=[{"role": "user", "content": "hi"}],
             deeptutor_session_id="conversation-a",
         )
     finally:
-        await provider.aclose()
+        await complete_provider.aclose()
+        await stream_provider.aclose()
 
     assert complete.content == "OK"
     assert streamed.content == "OK"

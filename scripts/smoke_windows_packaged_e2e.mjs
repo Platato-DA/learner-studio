@@ -310,6 +310,40 @@ async function stepFirstStartCanvas() {
       timeoutMs: 30000,
       description: 'the study canvas after sample setup',
     });
+  } else {
+    // A fresh desktop home persists interface language "en" and the app
+    // shell adopts it, so switch deterministically to Simplified Chinese:
+    // persist it server-side and in this browser, then reload /studio.
+    const switched = await page.evaluate(async () => {
+      const response = await fetch('/api/settings/language', {
+        method: 'PUT',
+        credentials: 'include',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ language: 'zh' }),
+      });
+      if (!response.ok) return { status: response.status, uiLanguage: null };
+      localStorage.setItem('deeptutor-language', 'zh');
+      const uiResponse = await fetch('/api/settings/ui', {
+        credentials: 'include',
+        cache: 'no-store',
+      });
+      const ui = uiResponse.ok ? await uiResponse.json() : {};
+      return { status: response.status, uiLanguage: ui.language ?? null };
+    });
+    assert(
+      switched.status === 200 && switched.uiLanguage === 'zh',
+      `switching the UI language to zh failed: HTTP ${switched.status}, ui language ${switched.uiLanguage}`
+    );
+    await page.reload({ waitUntil: 'domcontentloaded', timeout: 60000 });
+    await waitFor(() => pathname(page.url()) === '/studio', {
+      timeoutMs: 30000,
+      description: 'the study canvas after switching the UI language to zh',
+    });
+    await expectVisible(
+      page.getByRole('button', { name: /导入(第一份)?课件/ }).first(),
+      'Chinese courseware import button after language switch',
+      30000
+    );
   }
   await expectVisible(page.locator('[data-canvas-hero]'), 'first-start canvas hero', 30000);
   await expectVisible(page.locator('.studio-desktop-tabs'), 'desktop study navigation', 15000);
@@ -466,7 +500,7 @@ async function stepOfflineDraftRecovery() {
   const modelNotice = page.locator('[data-model-setup-notice]');
   await expectVisible(modelNotice, 'missing-model setup notice', 45000);
   const configureLink = modelNotice.getByRole('link', { name: '去配置模型', exact: true });
-  await expectVisible(configureLink, 'settings/llm link in missing-model notice');
+  await expectVisible(configureLink, 'model setup link in missing-model notice');
   const composer = page.getByRole('textbox', { name: /问学习助手|Ask your study assistant/i });
   await expectVisible(composer, 'studio chat composer');
   const composerRoot = composer.locator('xpath=./ancestor::div[contains(@class, "max-w-[960px]")][1]');
