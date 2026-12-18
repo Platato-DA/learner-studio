@@ -55,18 +55,26 @@ it('lists what this machine can read alongside the course materials', async () =
 })
 
 it('asks for page status without asking for forty pages of text', async () => {
-  fixture.fetch.mockResolvedValue(response({ version: 'v1', pages: [{ number: 1, status: 'available', reason: '', characters: 220 }] }))
+  fixture.fetch.mockResolvedValue(response({ material_id: 'cm_1', version: 'v1', pages: [{ number: 1, status: 'available', reason: '', characters: 220 }] }))
   const payload = await listMaterialPages('course-1', 'cm_1')
   expect(payload.pages[0]).toMatchObject({ number: 1, status: 'available' })
   expect(fixture.fetch).toHaveBeenCalledWith('/api/courses/course-1/materials/cm_1/pages', { cache: 'no-store' })
 })
 
 it('reads one page on demand and keeps an unreadable page an explicit answer', async () => {
-  fixture.fetch.mockResolvedValue(response({ version: 'v1', page: { number: 2, status: 'unavailable', reason: 'image_only', text: '' } }))
+  fixture.fetch.mockResolvedValue(response({ material_id: 'cm_1', version: 'v1', page: { number: 2, status: 'unavailable', reason: 'image_only', text: '' } }))
   const payload = await getMaterialPage('course-1', 'cm_1', 2)
   expect(payload.page.reason).toBe('image_only')
   fixture.fetch.mockResolvedValue(failure(404, 'Page not found'))
   await expect(getMaterialPage('course-1', 'cm_1', 99)).rejects.toMatchObject({ status: 404 })
+})
+
+it.each(['cm_2', undefined])('rejects a page from a different or unknown file even at the same version (%s)', async materialId => {
+  const receipt = { material_id: materialId, version: 'v1' }
+  fixture.fetch.mockResolvedValueOnce(response({ ...receipt, page: { number: 2, status: 'available', text: 'Other file' } }))
+  await expect(getMaterialPage('course-1', 'cm_1', 2)).rejects.toThrow('Invalid material page receipt')
+  fixture.fetch.mockResolvedValueOnce(response({ ...receipt, pages: [{ number: 2, status: 'available' }] }))
+  await expect(listMaterialPages('course-1', 'cm_1')).rejects.toThrow('Invalid page list receipt')
 })
 
 it('confirms a point against the alignment version the student was looking at', async () => {

@@ -1,6 +1,7 @@
 // Modified for Learner Studio (upstream DeepTutor v1.6.15); see NOTICE and MODIFICATIONS.md.
 import { activeWorkspaceId } from './workspace-scope'
 import { fetchAuthStatus } from './auth'
+import { clearCourseValues } from './course-recovery'
 import { recoveryPrincipal } from './recovery-principal'
 
 export type CoursePageSnapshot = {
@@ -203,6 +204,7 @@ export async function transferWorkspaceDraft(destination: string): Promise<void>
  * accounts on the same browser keep their own keys.
  */
 export async function clearWorkspaceDrafts(workspaceId?: string): Promise<void> {
+  clearCourseValues(...(workspaceId === undefined ? [] : [workspaceId]))
   if (typeof indexedDB === 'undefined') return
   const principal = recoveryPrincipal()
   if (principal === null) return

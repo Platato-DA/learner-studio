@@ -1,8 +1,9 @@
 'use client'
 
-import { useCallback, useEffect, useId, useMemo, useRef, useState } from 'react'
+import { useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { AlertTriangle, Check, FileText, PencilLine, RefreshCw, Trash2, Undo2 } from 'lucide-react'
+import { courseRecoveryKey, readCourseValue, storeCourseValue } from '@/lib/course-recovery'
 import { activeWorkspaceId, scopedUrl } from '@/lib/workspace-scope'
 import Tooltip from '@/shared/ui/Tooltip'
 import {
@@ -59,6 +60,7 @@ export type CourseMaterialsReadiness = {
   reason: 'loading' | 'processing' | 'no-materials' | 'no-points' | 'error' | null
   knowledgePointCount: number
   readableMaterial?: { id: string; filename: string }
+  requiresSelection?: boolean
 }
 
 export type CourseMaterialAction = { kind: 'read' | 'practice' | 'select'; materialId?: string; page?: number; point?: string; version?: string }
@@ -70,6 +72,39 @@ const hasReadablePages = (material: CourseMaterial) => material.page_count > 0
   && material.counts.available + material.counts.partial > 0
   && !awaitingVision(material.status, material.reason)
 const waitingForFirstPages = (material: CourseMaterial) => inFlight(material) && !hasReadablePages(material)
+
+// Keep a deep link pinned to its original file until the learner reselects.
+// A citation without a file (the sample exit) must have a unique owner.
+function initialMaterialLink(): CourseMaterialAction | null {
+  if (typeof window === 'undefined') return null
+  const params = new URLSearchParams(window.location.search)
+  const fields = ['material', 'version', 'page', 'point', 'citation']
+  if (!fields.some(key => params.has(key))) return null
+  const materialId = params.get('material') ?? undefined
+  const version = params.get('version') ?? undefined
+  const point = params.get('point') ?? params.get('citation') ?? undefined
+  const page = params.has('page') ? Number(params.get('page')) : undefined
+  if (fields.some(key => params.getAll(key).length > 1 || params.get(key) === '') ||
+    (params.has('point') && params.has('citation') && params.get('citation') !== point) ||
+    (page !== undefined && (!Number.isSafeInteger(page) || page < 1))) return { kind: 'read' }
+  return { kind: page || version || point ? 'read' : 'select', materialId, version, point, page }
+}
+
+function linkedOriginal(link: CourseMaterialAction, materials: CourseMaterial[]) {
+  if (link.materialId) return materials.find(file => file.id === link.materialId)
+  if (!link.point) return undefined
+  const owners = materials.filter(file => file.knowledge_points.some(point => point.id === link.point))
+  return owners.length === 1 ? owners[0] : undefined
+}
+
+function matchesLink(link: CourseMaterialAction, file: CourseMaterial) {
+  if (link.version && file.version !== link.version) return false
+  if (!hasReadablePages(file) || (link.page && link.page > file.page_count)) return false
+  if (!link.point) return true
+  return file.knowledge_points.some(point => point.id === link.point && point.status !== 'stale' &&
+    point.page > 0 && point.page <= file.page_count && (!link.page || point.page === link.page) &&
+    point.evidence.some(item => item.page === point.page && item.quote.trim()))
+}
 
 function materialNames(materials: CourseMaterial[], locale: string) {
   const copy = (zh: string, en: string) => locale.startsWith('zh') ? zh : en
@@ -301,6 +336,11 @@ type CourseMaterialsProps = {
   humanities?: boolean
   view?: 'all' | 'materials' | 'points'
   action?: CourseMaterialAction | null
+  renderPractice?: (
+    material: { id: string; version?: string; status?: string },
+    removed: boolean,
+    refreshMaterials: () => void,
+  ) => React.ReactNode
   onReadinessChange?: (readiness: CourseMaterialsReadiness) => void
 }
 
@@ -322,9 +362,10 @@ function CourseMaterialsView({
   courseId,
   active = true,
   humanities = false,
+  renderPractice,
   onReadinessChange,
   view = 'all',
-  action,
+  action: headerAction,
   visible = true,
   workspace,
 }: CourseMaterialsProps & { workspace: string }) {
@@ -335,13 +376,17 @@ function CourseMaterialsView({
   const [jobs, setJobs] = useState<Record<string, MaterialJob>>({})
   const [capability, setCapability] = useState<MaterialCapability | null>(null)
   const [pageRows, setPageRows] = useState<Record<string, { version: string; rows: PageRow[] | null }>>({})
-  const [selectedId, setSelectedId] = useState('')
+  const selectionKey = courseRecoveryKey(workspace, courseId, 'selection')
+  const [link, setLink] = useState(initialMaterialLink)
+  const [rejectedLink, setRejectedLink] = useState(false)
+  const action = headerAction ?? link
+  const [chosenId, setSelectedId] = useState(() => action?.materialId || readCourseValue(selectionKey) || '')
   const [loading, setLoading] = useState(true)
   const [loadFailed, setLoadFailed] = useState(false)
   const [fileProblem, setFileProblem] = useState<FileProblem | null>(null)
   const [actionError, setActionError] = useState('')
   const [uploading, setUploading] = useState(false)
-  const [batchProgress, setBatchProgress] = useState({ imported: 0, total: 0 })
+  const [batchProgress, setBatchProgress] = useState<{ ids: string[]; total: number }>({ ids: [], total: 0 })
   const [batchProblems, setBatchProblems] = useState<{ file: File; message: string }[]>([])
   const [confirmPage, setConfirmPage] = useState(false)
   const [visionTarget, setVisionTarget] = useState<{ material: CourseMaterial; changed?: boolean } | null>(null)
@@ -365,7 +410,6 @@ function CourseMaterialsView({
   const [choosePractice, setChoosePractice] = useState(false)
   const handledAction = useRef<CourseMaterialAction | null>(null)
   const pageRequest = useRef(0)
-  const citationAutoOpenRef = useRef<string | null>(null)
   const pageLauncher = useRef<HTMLButtonElement | null>(null)
   const pagePosition = useRef<HTMLParagraphElement | null>(null)
   const [practice, setPractice] = useState<{ point: KnowledgePoint; materialId: string; title?: string } | null>(null)
@@ -373,19 +417,46 @@ function CourseMaterialsView({
   const inputRef = useRef<HTMLInputElement | null>(null)
   const headingRef = useRef<HTMLHeadingElement | null>(null)
   const requestRef = useRef(0)
+  const selectionRevision = useRef(0)
 
-  const load = useCallback(async (signal?: AbortSignal) => {
+  async function selectMaterial(id: string, userChoice = true) {
+    if (userChoice) selectionRevision.current++
+    pageRequest.current++
+    if (invalidLink) {
+      // The file may have changed between listing its metadata and fetching
+      // the page. Keep the link blocked until the new choice is confirmed.
+      const revision = selectionRevision.current
+      const current = await load(undefined, true)
+      if (revision !== selectionRevision.current || !current?.some(file => file.id === id)) return
+    }
+    setActionError('')
+    setPanel(null)
+    setSelectedId(id)
+    setLink(null)
+    setRejectedLink(false)
+    // Replace an old deep link only after choosing a new source. Otherwise
+    // reload would override the stored choice with a previous page or file.
+    const url = new URL(window.location.href)
+    if (link || url.searchParams.has('material')) {
+      url.searchParams.set('material', id)
+      for (const key of ['version', 'page', 'point', 'citation']) url.searchParams.delete(key)
+      window.history.replaceState(window.history.state, '', url)
+    }
+  }
+
+  const load = useCallback(async (signal?: AbortSignal, silent = false) => {
     const requestId = ++requestRef.current
     const isCurrent = () => !signal?.aborted && requestRef.current === requestId
-    setLoading(true)
+    if (!silent) setLoading(true)
     try {
       const payload = await listCourseMaterials(courseId)
       if (!isCurrent()) return
       setMaterials(payload.materials)
       setCapability(payload.capability)
-      setSelectedId(previous => payload.materials.some(material => material.id === previous)
-        ? previous : payload.materials[0]?.id || '')
+      setPanel(previous => previous && payload.materials.some(file =>
+        file.id === previous.materialId && file.version === previous.version) ? previous : null)
       setLoadFailed(false)
+      return payload.materials
     } catch {
       if (isCurrent()) setLoadFailed(true)
     } finally {
@@ -393,11 +464,26 @@ function CourseMaterialsView({
     }
   }, [courseId])
 
+  const refreshMaterials = useCallback(() => { void load(undefined, true) }, [load])
+
   useEffect(() => {
     const controller = new AbortController()
     void load(controller.signal)
     return () => controller.abort()
   }, [load, locale])
+
+  useEffect(() => {
+    if (loading || fileBusy || removing || retryingId) return
+    const controller = new AbortController()
+    const refresh = () => { void load(controller.signal, true) }
+    window.addEventListener('focus', refresh)
+    window.addEventListener('pageshow', refresh)
+    return () => {
+      controller.abort()
+      window.removeEventListener('focus', refresh)
+      window.removeEventListener('pageshow', refresh)
+    }
+  }, [fileBusy, loading, removing, retryingId, load])
 
   // A parse is a background job, so the page keeps asking until it lands.
   useEffect(() => {
@@ -420,7 +506,10 @@ function CourseMaterialsView({
             }
             return next
           })
-          setMaterials(current => current.map(item => results.find(result => result.material.id === item.id)?.material ?? item))
+          setMaterials(current => current.map(item => {
+            if (!inFlight(item)) return item
+            return results.find(result => result.material.id === item.id && result.material.version === item.version)?.material ?? item
+          }))
         })
         .finally(() => { checking = false })
     }, 1200)
@@ -430,7 +519,43 @@ function CourseMaterialsView({
     }
   }, [materials, courseId])
 
-  const selected = materials.find(material => material.id === selectedId) ?? materials[0]
+  const linked = link && linkedOriginal(link, materials)
+  const selectedId = linked?.id ?? chosenId
+  const resolving = Boolean(link?.kind === 'read' && linked && waitingForFirstPages(linked))
+  const invalidLink = link?.kind === 'read' && (rejectedLink || !linked || !matchesLink(link, linked))
+  const needsSelection = invalidLink && !loading && !loadFailed && !resolving
+
+  // Without a choice, keep course-wide discovery. A deliberate selection,
+  // including a failed file or a removed deep link, never borrows another file.
+  const readable = useMemo(
+    () => invalidLink ? [] : materials.filter(material => (!selectedId || material.id === selectedId) && hasReadablePages(material)),
+    [materials, selectedId, invalidLink],
+  )
+  const firstCitation = useMemo(
+    () => pickFirstCitation(readable, locale, selectedId),
+    [readable, locale, selectedId],
+  )
+  const selected = invalidLink ? undefined : selectedId
+    ? materials.find(material => material.id === selectedId)
+    : firstCitation?.material ?? readable[0] ?? materials[0]
+  const missingSelection = Boolean(!invalidLink && selectedId && !selected && !loading && !loadFailed)
+  useEffect(() => {
+    if (!invalidLink && selectedId) storeCourseValue(selectionKey, selectedId)
+  }, [invalidLink, selectedId, selectionKey])
+
+  useLayoutEffect(() => {
+    // Invalidate reads from the old version before the new selection paints.
+    pageRequest.current++
+  }, [selected?.id, selected?.version])
+
+  useLayoutEffect(() => {
+    if (!needsSelection && !(link?.kind === 'read' && panel?.stale)) return
+    // A second check can fail after the list response. Remove the old
+    // reader as well as the course citation and give the learner a way back.
+    setRejectedLink(true)
+    setPanel(null)
+  }, [needsSelection, link, panel?.stale])
+
   const displayedMaterial = panel && materials.find(material => material.id === panel.materialId)
   const panelMaterial = displayedMaterial?.version === panel?.version ? displayedMaterial : undefined
   const panelCanTurnPages = !panel?.title || panelMaterial?.filename.toLowerCase().endsWith('.pdf')
@@ -442,7 +567,6 @@ function CourseMaterialsView({
   const legacyPdf = selected?.parser === 'pymupdf' && selected.parser_signature.split('|').includes('page-text-v1')
   const selectedName = selected ? names.get(selected.id) ?? selected.filename : ''
 
-  const readable = useMemo(() => materials.filter(hasReadablePages), [materials])
   const practiceOptions = useMemo(() => readable.flatMap(material => material.knowledge_points
     .filter(point => point.status !== 'stale' && point.page >= 1 && point.page <= material.page_count)
     .map(point => ({ point, material }))), [readable])
@@ -450,11 +574,7 @@ function CourseMaterialsView({
     .filter(option => option.material.id === selected?.id)
     .map(option => option.point.id)), [practiceOptions, selected?.id])
   const knowledgePointCount = practiceOptions.length
-  const readingMaterial = readable.find(material => material.id === selected?.id) ?? readable[0]
-  const firstCitation = useMemo(
-    () => pickFirstCitation(readable, locale, selected?.id),
-    [readable, locale, selected?.id],
-  )
+  const readingMaterial = selected && hasReadablePages(selected) ? selected : undefined
   const readableWithoutPoints = !loading && !firstCitation && knowledgePointCount === 0
     && readable.length > 0
   const glossaryRevision = materials.filter(material => !inFlight(material))
@@ -475,9 +595,10 @@ function CourseMaterialsView({
             : 'no-points'
     return {
       courseId, ready: reason === null, busy, reason, knowledgePointCount,
+      requiresSelection: needsSelection || missingSelection,
       readableMaterial: readingMaterial ? { id: readingMaterial.id, filename: readingMaterial.filename } : undefined,
     }
-  }, [courseId, loadFailed, fileProblem, actionError, fileBusy, knowledgePointCount, loading, materials, readingMaterial])
+  }, [courseId, loadFailed, fileProblem, actionError, fileBusy, knowledgePointCount, loading, materials, readingMaterial, needsSelection, missingSelection])
 
   useEffect(() => {
     onReadinessChange?.(readiness)
@@ -574,13 +695,14 @@ function CourseMaterialsView({
       setFileProblem({ text: `${file.name} · ${courseFileRejectionCopy(rejection, ux)}` })
       return
     }
+    const selection = selectionRevision.current
     filePending.current = true
     setUploading(true)
     setFileProblem(null)
     try {
       const payload = await uploadCourseMaterial(courseId, file, capability?.max_bytes, { confirmReplace })
       applyFileReceipt(payload)
-      setSelectedId(payload.material.id)
+      if (selectionRevision.current === selection) selectMaterial(payload.material.id, false)
       setSameBytesUpload(null)
     } catch (uploadError) {
       const confirmation = courseMaterialConfirmationFromError(uploadError)
@@ -601,20 +723,21 @@ function CourseMaterialsView({
   async function onBatchUpload(files: File[]) {
     if (!files.length || filePending.current) return
     setBatchProblems([])
-    setBatchProgress({ imported: 0, total: files.length })
+    setBatchProgress({ ids: [], total: files.length })
     if (files.length === 1) {
       await onUpload(files[0])
       return
     }
     const boundary = captureClientBoundary()
+    const selection = selectionRevision.current
     filePending.current = true
     setUploading(true)
     setFileProblem(null)
     try {
       const failures = await importMaterialBatch(files, file => uploadCourseMaterial(courseId, file, capability?.max_bytes), receipt => {
         applyFileReceipt(receipt)
-        setSelectedId(receipt.material.id)
-        setBatchProgress(previous => ({ ...previous, imported: previous.imported + 1 }))
+        if (selectionRevision.current === selection) selectMaterial(receipt.material.id, false)
+        setBatchProgress(previous => ({ ...previous, ids: [...previous.ids, receipt.material.id] }))
       }, boundary.isCurrent)
       if (boundary.isCurrent()) setBatchProblems(failures.map(({ file, error }) => ({
         file, message: courseMaterialConfirmationFromError(error)
@@ -657,7 +780,6 @@ function CourseMaterialsView({
         })
       }
     } finally {
-      setSelectedId(target.material.id)
       setReplacement(null)
       filePending.current = false
       setReplacing(false)
@@ -714,7 +836,7 @@ function CourseMaterialsView({
       await deleteCourseMaterial(courseId, material.id)
       setLastRemoved(material)
       setMaterials(current => current.filter(item => item.id !== material.id))
-      setSelectedId(current => current === material.id ? '' : current)
+      setSelectedId(current => current || material.id)
       setPanel(current => current?.materialId === material.id ? null : current)
       setRemoval(null)
       requestAnimationFrame(() => headingRef.current?.focus({ preventScroll: true }))
@@ -735,7 +857,9 @@ function CourseMaterialsView({
       if (request !== pageRequest.current) return
       setPanel(current => {
         if (!current) return current
-        if (payload.version !== material.version) return { ...current, stale: true, loading: false }
+        if (payload.version !== material.version || payload.page.number !== number) {
+          return { ...current, stale: true, loading: false }
+        }
         const { text, visual_text, visual_read, images, reason } = payload.page
         return { ...current, text, visualText: visual_text, visualRead: visual_read, images, reason, loading: false }
       })
@@ -747,7 +871,7 @@ function CourseMaterialsView({
   }, [courseId])
 
   useEffect(() => {
-    if (!action || handledAction.current === action || loading) return
+    if (!action || handledAction.current === action || loading || invalidLink) return
     handledAction.current = action
     if (action.kind === 'select') {
       setSelectedId(action.materialId ?? '')
@@ -760,10 +884,15 @@ function CourseMaterialsView({
       } else setChoosePractice(true)
       return
     }
-    const material = readable.find(item => item.id === action.materialId)
-    if (!material) return
-    setSelectedId(material.id)
-    if (action.version && material.version !== action.version) {
+    const material = action === link ? linked : materials.find(item => item.id === action.materialId)
+    if (action.materialId) setSelectedId(action.materialId)
+    if (!material || !hasReadablePages(material)) {
+      setActionError(copy.courseware.staleQuote)
+      return
+    }
+    selectionRevision.current++
+    const request = ++pageRequest.current
+    if (!matchesLink(action, material)) {
       setActionError(copy.courseware.staleQuote)
       return
     }
@@ -777,17 +906,22 @@ function CourseMaterialsView({
     }
     if (action.page && action.page <= material.page_count) { read(action.page); return }
     let activeRequest = true
-    void listMaterialPages(courseId, material.id).then(({ pages }) => {
-      if (!activeRequest) return
+    void listMaterialPages(courseId, material.id).then(({ pages, version }) => {
+      if (!activeRequest || request !== pageRequest.current) return
+      if (version !== material.version) {
+        if (link?.kind === 'read') setRejectedLink(true)
+        setActionError(copy.courseware.staleQuote)
+        return
+      }
       const first = pages.find(page => page.status === 'available' || page.status === 'partial')
       if (first) read(first.number)
       else setActionError(copy.courseware.noPoints)
-    }).catch(() => { if (activeRequest) setActionError(copy.courseware.loadFailure) })
+    }).catch(() => { if (activeRequest && request === pageRequest.current) setActionError(copy.courseware.loadFailure) })
     return () => { activeRequest = false }
   // The request is new only when dispatched by the course header. Material
   // metadata updates during parsing must not consume or cancel the click.
   // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [action, courseId, loading, openPage])
+  }, [action, courseId, loading, invalidLink, openPage])
 
   const openPoint = useCallback(async (material: CourseMaterial, point: KnowledgePoint) => {
     const request = ++pageRequest.current
@@ -795,6 +929,12 @@ function CourseMaterialsView({
     setPanel({ materialId: material.id, version: material.version, page: point.page, text: '', loading: true, title: point.title, evidenceOcr: point.evidence.some(item => item.ocr) })
     try {
       const reading = await readPointEvidence(courseId, point.id)
+      if (request !== pageRequest.current) return
+      if (reading.point_id !== point.id || reading.material_id !== material.id ||
+        reading.version !== material.version || reading.page !== point.page) {
+        setPanel({ materialId: material.id, version: material.version, page: point.page, text: '', loading: false, title: point.title, stale: true })
+        return
+      }
       const page = await getMaterialPage(courseId, material.id, reading.page).catch(() => null)
       if (request !== pageRequest.current) return
       const evidence = Array.isArray(reading.evidence) && reading.evidence.length ? reading.evidence : point.evidence
@@ -810,33 +950,13 @@ function CourseMaterialsView({
         quote: reading.quote,
         title: point.title,
         evidenceOcr: evidence.some(item => item.ocr),
-        stale: reading.stale || reading.reason !== 'ok' || !page || page.version !== reading.version,
+        stale: reading.stale || reading.reason !== 'ok' || !page || page.version !== reading.version || page.page.number !== point.page,
       })
     } catch {
       if (request !== pageRequest.current) return
       setPanel({ materialId: material.id, version: material.version, page: point.page, text: '', loading: false, title: point.title, stale: true })
     }
   }, [courseId])
-
-  // `?citation=<point-id>#materials` is the no-model sample exit: after the
-  // sample course's aggregate lands, open the cited passage rather than making
-  // the learner discover the evidence path by themselves.
-  useEffect(() => {
-    if (typeof window === 'undefined') return
-    const wanted = new URLSearchParams(window.location.search).get('citation')
-    if (!wanted || citationAutoOpenRef.current === wanted) return
-    for (const material of materials) {
-      const point = material.knowledge_points.find(item =>
-        item.id === wanted && item.status !== 'stale' && item.page > 0 && item.page <= material.page_count &&
-        item.evidence.some(evidence => evidence.quote.trim()),
-      )
-      if (!point) continue
-      citationAutoOpenRef.current = wanted
-      setSelectedId(material.id)
-      void openPoint(material, point)
-      return
-    }
-  }, [materials, openPoint])
 
   async function onConfirm(material: CourseMaterial, point: KnowledgePoint) {
     if (confirming || point.status === 'stale') return
@@ -912,7 +1032,16 @@ function CourseMaterialsView({
     ? ux('只截取1000字', 'Use 1000 characters')
     : ux('只截取前1000字', 'Use only the first 1000 characters')
 
+  const batch = materials.filter(material => batchProgress.ids.includes(material.id))
+  const complete = batch.filter(material => material.status === 'ready').length
+  const partial = batch.filter(material => material.status === 'partial').length
+  const tooLarge = batchProblems.filter(({ file }) =>
+    precheckCourseMaterialFile(file, capability?.max_bytes)?.code === 'file_too_large').length
+  const failed = batch.filter(material => material.status === 'failed').length + batchProblems.length - tooLarge
+  const reading = batch.filter(inFlight).length
+  const practiceSource = selected ?? (missingSelection ? { id: selectedId } : null)
   return <>
+  {!humanities && practiceSource && renderPractice?.(practiceSource, !selected, refreshMaterials)}
   <section hidden={!visible} {...(view !== 'points' && materialDropHandlers(files => { void onBatchUpload(files) }, fileBusy))} className="rounded-2xl border border-[var(--border)] bg-[var(--card)] p-4 sm:p-5">
     <div className="mb-3 flex flex-wrap items-center justify-between gap-3">
       <h2 ref={headingRef} tabIndex={-1} className="font-serif text-lg font-semibold outline-none">{view === 'points' ? copy.courseware.points : copy.courseware.title}</h2>
@@ -946,8 +1075,11 @@ function CourseMaterialsView({
 
     {view !== 'points' && <ImportPrivacy workspace={workspace} />}
     {batchProgress.total > 1 && <p role="status" className="my-2 text-xs tabular-nums">{ux(
-      `已导入 ${batchProgress.imported} / ${batchProgress.total}`, `Imported ${batchProgress.imported} / ${batchProgress.total}`,
-    )}</p>}
+      `已导入 ${batchProgress.ids.length} / ${batchProgress.total}`, `Imported ${batchProgress.ids.length} / ${batchProgress.total}`,
+    )} <span>{ux(
+      `完整可读 ${complete} · 部分可读 ${partial} · 读取中 ${reading} · 失败 ${failed} · 超限 ${tooLarge}`,
+      `Fully readable ${complete} · Partly readable ${partial} · Reading ${reading} · Failed ${failed} · Oversized ${tooLarge}`,
+    )}</span></p>}
     {batchProblems.map(({ file, message }, index) => <MaterialsAlert key={index}
       text={`${file.name} · ${message}`} retryLabel={copy.courseware.loadRetry} busy={fileBusy}
       retry={precheckCourseMaterialFile(file, capability?.max_bytes) ? undefined : () => {
@@ -958,7 +1090,17 @@ function CourseMaterialsView({
       busy={loading} retry={() => void load()} />}
     {fileProblem && <MaterialsAlert text={fileProblem.text} retryLabel={copy.courseware.loadRetry}
       busy={fileBusy} retry={fileProblem.retry ? () => void retryFileProblem() : undefined} />}
-    {actionError && <MaterialsAlert text={actionError} retryLabel={copy.courseware.loadRetry} busy={loading} retry={() => {
+    {resolving && <p role="status" className="mb-3 text-sm">{copy.courseware.loading}</p>}
+    {needsSelection && <div role="alert" className="mb-3 rounded-xl border border-amber-500/30 bg-amber-500/5 p-3 text-sm leading-6">
+      <p>{ux(
+        '原链接已失效，无法核实指定的原页或引文。请重新选择文件以查看当前版本。',
+        'The link no longer identifies a valid page or quote. Choose a file again to view the current version.',
+      )}</p>
+      {linked && <button type="button" className={secondaryClass} onClick={() => selectMaterial(linked.id)}>
+        {ux('选择当前版本', 'Select current version')}
+      </button>}
+    </div>}
+    {actionError && !invalidLink && <MaterialsAlert text={actionError} retryLabel={copy.courseware.loadRetry} busy={loading} retry={() => {
       setActionError('')
       void load()
     }} />}
@@ -1001,9 +1143,12 @@ function CourseMaterialsView({
       </button>}
     </div>}
 
-    {materials.length > 1 && <div className="mb-3 flex flex-wrap gap-2">
+    {missingSelection && !actionError && !lastRemoved && <p role="status" className="mb-3 text-sm">
+      {ux('原资料已不在课程中。请恢复原件或选择其他文件。', 'The original handout is missing. Restore it or choose another file.')}
+    </p>}
+    {(materials.length > 1 || ((missingSelection || needsSelection) && materials.length > 0)) && <div className="mb-3 flex flex-wrap gap-2">
       {materials.map(material => <Tooltip key={material.id} label={names.get(material.id) ?? material.filename} side="top" className="min-w-0 max-w-full">
-        <button type="button" onClick={() => setSelectedId(material.id)} aria-pressed={material.id === selected?.id}
+        <button type="button" onClick={() => selectMaterial(material.id)} aria-pressed={material.id === selected?.id}
           className={`motion-press min-h-11 min-w-0 max-w-full truncate rounded-full border px-3 text-left text-xs transition-colors ${material.id === selected?.id ? 'border-[var(--ring)] bg-[var(--muted)]/60 font-medium' : 'border-[var(--border)] text-[var(--muted-foreground)] hover:bg-[var(--muted)]/40'}`}>{names.get(material.id)}</button>
       </Tooltip>)}
     </div>}
@@ -1197,7 +1342,7 @@ function CourseMaterialsView({
 
     {view !== 'points' && <RemovedCourseMaterials courseId={courseId} lastRemoved={lastRemoved} onRestore={restored => {
       setMaterials(current => [...current.filter(item => item.id !== restored.id), restored])
-      setSelectedId(restored.id)
+      selectMaterial(restored.id)
       setLastRemoved(current => current?.id === restored.id ? null : current)
       requestAnimationFrame(() => headingRef.current?.focus({ preventScroll: true }))
     }} />}

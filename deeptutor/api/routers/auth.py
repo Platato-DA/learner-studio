@@ -806,6 +806,15 @@ _LEARNER_READING_WORKFLOW_ROUTES = frozenset(
         ("PATCH", "/api/learner/doubts/{doubt_id}"),
         ("GET", "/api/learner/study-plan/{course_id}"),
         ("POST", "/api/learner/study-plan/{course_id}/confirm"),
+        ("GET", "/api/learner/courses/{course_id}/probability-pilot/status"),
+        ("POST", "/api/learner/courses/{course_id}/probability-pilot/start"),
+        ("POST", "/api/learner/courses/{course_id}/probability-pilot/answer"),
+        ("POST", "/api/learner/courses/{course_id}/probability-pilot/reveal"),
+        ("POST", "/api/learner/courses/{course_id}/probability-pilot/draft"),
+        ("POST", "/api/learner/courses/{course_id}/probability-pilot/advance"),
+        ("POST", "/api/learner/courses/{course_id}/probability-pilot/dispute"),
+        ("POST", "/api/learner/courses/{course_id}/probability-pilot/dispute/resolve"),
+        ("POST", "/api/learner/courses/{course_id}/probability-pilot/clear"),
     }
 )
 

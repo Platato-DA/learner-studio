@@ -275,6 +275,21 @@ class SampleSpaceService:
         except CourseNotFoundError:
             return None
 
+    def is_original_material(
+        self, key: SampleSpaceKey, course_id: str, material: CourseMaterial
+    ) -> bool:
+        """Only the registered, unchanged handout can open a built-in example."""
+        try:
+            record = self._load().get(key)
+        except SampleSpaceError:
+            return False
+        return bool(
+            record
+            and record.get("course_id") == course_id
+            and record.get("material_id") == material.id
+            and record.get("material_fingerprint") == _fingerprint(material.to_dict())
+        )
+
     def catalog(self) -> list[dict[str, object]]:
         records = self._load()
         samples = []

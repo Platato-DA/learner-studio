@@ -589,6 +589,7 @@ from deeptutor.api.routers import (
     outputs,
     personas,
     practice,
+    probability_pilot,
     question_notebook,
     reading,
     reading_extensions,
@@ -728,6 +729,12 @@ app.include_router(
     course_practice.router,
     prefix="/api",
     tags=["course-practice"],
+    dependencies=_auth,
+)
+app.include_router(
+    probability_pilot.router,
+    prefix="/api/learner",
+    tags=["probability-pilot"],
     dependencies=_auth,
 )
 app.include_router(

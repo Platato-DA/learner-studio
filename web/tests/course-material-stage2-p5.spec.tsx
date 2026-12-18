@@ -297,7 +297,7 @@ describe('PDF originals', () => {
   it.each(['render', 'invalid bytes', 'expired version'])('recovers from %s while keeping text and download available', async failure => {
     if (failure === 'render') pdf.render.mockImplementationOnce(() => { throw new Error('canvas failed') })
     else pdf.fetch.mockResolvedValueOnce(new Response('no PDF', { status: failure === 'expired version' ? 409 : 200 }))
-    fixture.page.mockResolvedValue({ version: 'v1', page: { text: '正常正文', images: 0 } })
+    fixture.page.mockResolvedValue({ version: 'v1', page: { number: 2, text: '正常正文', images: 0 } })
     render(<CourseMaterials courseId="course-1" />)
     fireEvent.click(await screen.findByRole('button', { name: '第 2 页' }))
     const reader = within(await screen.findByRole('dialog', { name: '原件' }))
@@ -313,9 +313,19 @@ describe('PDF originals', () => {
     }
   })
 
+  it('rejects a different page even on a matching material version', async () => {
+    fixture.page.mockResolvedValue({ version: 'v1', page: { number: 1, text: '其他页', images: 0 } })
+    render(<CourseMaterials courseId="course-1" />)
+    fireEvent.click(await screen.findByRole('button', { name: '第 2 页' }))
+    const reader = within(await screen.findByRole('dialog', { name: '原件' }))
+    expect(await reader.findByText(/这段引文与已保存的原件不一致/)).toBeVisible()
+    expect(reader.queryByText('其他页')).toBeNull()
+    expect(pdf.fetch).not.toHaveBeenCalled()
+  })
+
   it.each(['pptx', 'docx', 'txt', 'md', 'png'])('keeps %s in the existing text reader', async extension => {
     fixture.list.mockResolvedValue({ materials: [material({ filename: `notes.${extension}` })], capability: null })
-    fixture.page.mockResolvedValue({ version: 'v1', page: { text: '已有原文', images: 2 } })
+    fixture.page.mockResolvedValue({ version: 'v1', page: { number: 2, text: '已有原文', images: 2 } })
     render(<CourseMaterials courseId="course-1" />)
     fireEvent.click(await screen.findByRole('button', { name: '第 2 页' }))
     const reader = within(await screen.findByRole('dialog', { name: '原件' }))
@@ -403,6 +413,97 @@ describe('Stage 2 course-material evidence guidance', () => {
     const card = await screen.findByRole('complementary', { name: '第一条引文' })
     expect(await within(card).findByText(/本页 OCR 置信度低/)).toBeVisible()
     expect(fixture.pages).toHaveBeenCalledWith('course-1', 'material-1')
+  })
+
+  it('does not substitute an unrelated quotation after deliberate selection or a missing link', async () => {
+    const withQuotes = material({ id: 'm1', filename: 'cited.pdf', knowledge_points: [point({})] })
+    const empty = material({ id: 'm2', filename: 'notes.pdf', knowledge_points: [] })
+    fixture.list.mockResolvedValue({ materials: [withQuotes, empty], capability: null })
+    const { rerender } = render(<CourseMaterials courseId="course-1" />)
+    expect(await screen.findByRole('complementary', { name: '第一条引文' })).toBeVisible()
+    fireEvent.click(screen.getByRole('button', { name: 'notes.pdf' }))
+    expect(screen.queryByRole('complementary', { name: '第一条引文' })).toBeNull()
+    expect(screen.getByRole('button', { name: 'notes.pdf' })).toHaveAttribute('aria-pressed', 'true')
+    rerender(<CourseMaterials courseId="course-1" action={{ kind: 'read', materialId: 'removed', page: 1 }} />)
+    expect(await screen.findByText(/这段引文与已保存的原件不一致/)).toBeVisible()
+    expect(screen.queryByRole('complementary', { name: '第一条引文' })).toBeNull()
+    expect(screen.queryByRole('dialog')).toBeNull()
+    fireEvent.click(screen.getByRole('button', { name: 'cited.pdf' }))
+    expect(await screen.findByRole('complementary', { name: '第一条引文' })).toBeVisible()
+  })
+
+  it.each([
+    'material=material-1&version=v2&page=2',
+    'material=material-1&version=v1&point=kp-1&page=1',
+    'material=material-1&point=foreign',
+    'material=material-1&version=v1&page=0',
+    'material=material-1&page=4',
+    'material=material-1&page=two',
+    'material=material-1&material=foreign&page=2',
+    'citation=missing',
+  ])('requires an explicit file choice before showing any evidence for %s', async query => {
+    window.history.replaceState({}, '', '/courses/course-1?' + query + '#materials')
+    fixture.list.mockResolvedValue({ materials: [material({ knowledge_points: [point()] })], capability: null })
+    const readiness = vi.fn()
+    const practice = vi.fn(() => <div>Practice</div>)
+    render(<CourseMaterials courseId="course-1" renderPractice={practice} onReadinessChange={readiness} />)
+    expect(await screen.findByText(/请重新选择文件/)).toBeVisible()
+    expect(screen.queryByRole('complementary', { name: '第一条引文' })).toBeNull()
+    expect(screen.queryByRole('dialog')).toBeNull()
+    expect(screen.queryByText(/第一行原文/)).toBeNull()
+    expect(readiness).toHaveBeenLastCalledWith(expect.objectContaining({ ready: false, readableMaterial: undefined }))
+    expect(practice).not.toHaveBeenCalled()
+    expect(fixture.page).not.toHaveBeenCalled()
+    expect(fixture.evidence).not.toHaveBeenCalled()
+    fireEvent.click(screen.getByRole('button', { name: 'lecture.pdf' }))
+    expect(await screen.findByRole('complementary', { name: '第一条引文' })).toBeVisible()
+    expect(screen.getByText('Practice')).toBeVisible()
+    expect(window.location.search).toBe('?material=material-1')
+    expect(screen.queryByText(/请重新选择文件/)).toBeNull()
+  })
+
+  it('withdraws the reader and current citation if the linked page changed after the list arrived', async () => {
+    window.history.replaceState({}, '', '/courses/course-1?material=material-1&page=2&version=v1')
+    fixture.list.mockResolvedValue({ materials: [material({ knowledge_points: [point()] })], capability: null })
+    const late = Promise.withResolvers<unknown>()
+    fixture.page.mockReturnValueOnce(late.promise)
+    const practice = () => <div>Current practice</div>
+    render(<CourseMaterials courseId="course-1" renderPractice={practice} />)
+    await screen.findByRole('dialog', { name: '原件' })
+    await act(async () => late.resolve({ version: 'v2', page: { number: 2, text: 'Replacement content' } }))
+    expect(await screen.findByText(/请重新选择文件/)).toBeVisible()
+    expect(screen.queryByRole('dialog')).toBeNull()
+    expect(screen.queryByRole('complementary', { name: '第一条引文' })).toBeNull()
+    expect(screen.queryByText('Current practice')).toBeNull()
+    expect(document.body.textContent).not.toContain('Replacement content')
+    const latest = Promise.withResolvers<unknown>()
+    fixture.list.mockReturnValueOnce(latest.promise)
+    fireEvent.click(screen.getByRole('button', { name: '选择当前版本' }))
+    expect(screen.queryByRole('complementary', { name: '第一条引文' })).toBeNull()
+    expect(screen.queryByText('Current practice')).toBeNull()
+    await act(async () => latest.resolve({
+      materials: [material({ version: 'v2', knowledge_points: [point({ title: '当前版本的新引文' })] })],
+      capability: null,
+    }))
+    expect(await screen.findByRole('complementary', { name: '第一条引文' })).toHaveTextContent('当前版本的新引文')
+    expect(screen.getByText('Current practice')).toBeVisible()
+  })
+
+  it('ignores a late page list after a different file is selected', async () => {
+    const late = Promise.withResolvers<unknown>()
+    fixture.list.mockResolvedValue({ materials: [material({ knowledge_points: [point()] }), material({ id: 'm2', filename: 'notes.pdf' })], capability: null })
+    const { rerender } = render(<CourseMaterials courseId="course-1" />)
+    await screen.findByRole('button', { name: 'notes.pdf' })
+    await waitFor(() => expect(fixture.pages).toHaveBeenCalledTimes(1))
+    fixture.pages.mockReturnValueOnce(late.promise)
+    rerender(<CourseMaterials courseId="course-1" action={{ kind: 'read', materialId: 'material-1' }} />)
+    await waitFor(() => expect(fixture.pages).toHaveBeenCalledTimes(2))
+    fireEvent.click(screen.getByRole('button', { name: 'notes.pdf' }))
+    late.resolve({ version: 'v1', pages: [{ number: 2, status: 'available' }] })
+    await waitFor(() => expect(fixture.pages).toHaveBeenCalledWith('course-1', 'm2'))
+    expect(screen.getByRole('button', { name: 'notes.pdf' })).toHaveAttribute('aria-pressed', 'true')
+    expect(fixture.page).not.toHaveBeenCalled()
+    expect(screen.queryByRole('dialog')).toBeNull()
   })
 
   it('uses a generic compare-with-original OCR caution when evidence is OCR but the page row is unavailable', async () => {

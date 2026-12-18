@@ -4,6 +4,7 @@ import { useRef, useState } from 'react'
 import Link from 'next/link'
 import { useRouter } from 'next/navigation'
 import { ArrowRight, Paperclip, SendHorizontal } from 'lucide-react'
+import { ApiError } from '@/shared/api/errors'
 import { DEFAULT_COURSE_COLORS, type StudyCourse } from '@/lib/courses-api'
 import {
   courseMaterialFileAccept,
@@ -142,7 +143,9 @@ export function useFileFirstCourseImport({
       }
     } catch (error) {
       if (!current()) return
-      const rejection = describeCourseFileError(error, ux)
+      const rejection = error instanceof ApiError && error.code === 'course_name_conflict'
+        ? ux('已有同名课程。请打开该课添加资料，或给文件改名后再新建。', 'A course with this name exists. Add the file to that course or rename the file to create another course.')
+        : describeCourseFileError(error, ux)
       const previous = failed.map(item => `${item.file.name} · ${item.message}`)
       setFailure({ files: remaining, requestId, courseId: course?.id, retryable: !rejection,
         message: [...previous, rejection ?? ux('还没收到导入结果。请点「重试上传」确认这次导入。', 'The import result did not arrive. Use Retry upload to check this import.')].join(' · ') })

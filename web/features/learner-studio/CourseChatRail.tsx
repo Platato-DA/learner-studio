@@ -11,6 +11,7 @@ import { useAutoSizedTextarea } from '@/lib/use-auto-sized-textarea'
 import { questionDraftHref } from '@/lib/learner-composer'
 import { activeWorkspaceId } from '@/lib/workspace-scope'
 import { courseScope, studioConversationHref } from '@/lib/studio-conversation'
+import { courseRecoveryKey, readCourseValue, storeCourseValue } from '@/lib/course-recovery'
 import { recoveryPrincipalEpoch } from '@/lib/recovery-principal'
 import type { StudyCourse } from '@/lib/courses-api'
 import type { SessionSummary } from '@/lib/session-api'
@@ -37,7 +38,10 @@ export function CourseChatRail({
   const copy = useWorkbenchCopy()
   const { copy: ux } = useSpaceCopy()
   const router = useRouter()
-  const [question, setQuestion] = useState('')
+  const workspace = activeWorkspaceId()
+  const draftKey = courseRecoveryKey(workspace, course.id, 'question')
+  const [question, setQuestion] = useState(() => readCourseValue(draftKey) ?? '')
+  const [storageError, setStorageError] = useState(false)
   const [stageError, setStageError] = useState(false)
   const [staging, setStaging] = useState(false)
   const textareaRef = useRef<HTMLTextAreaElement>(null)
@@ -47,7 +51,6 @@ export function CourseChatRail({
   const recent = [...sessions]
     .sort((a, b) => (b.updated_at ?? 0) - (a.updated_at ?? 0))
     .slice(0, RECENT_CHATS_SHOWN)
-  const workspace = activeWorkspaceId()
   const scope = courseScope(course.id)
   const returnTo = `/courses/${encodeURIComponent(course.id)}${section ? `#${section}` : ''}`
   const chatUrl = studioConversationHref({ workspace, scope, sessionId: recent[0]?.session_id, returnTo })
@@ -64,7 +67,10 @@ export function CourseChatRail({
     setStageError(false)
     setStaging(true)
     try {
-      router.push(await questionDraftHref(chatUrl, text, workspace, assertCurrent))
+      const href = await questionDraftHref(chatUrl, text, workspace, assertCurrent)
+      assertCurrent()
+      router.push(href)
+      if (readCourseValue(draftKey) === question) storeCourseValue(draftKey, '')
     } catch {
       // Stay put with the text intact; losing the question silently is worse
       // than telling the learner to carry it across themselves.
@@ -123,7 +129,11 @@ export function CourseChatRail({
           ref={textareaRef}
           rows={2}
           value={question}
-          onChange={(event) => setQuestion(event.target.value)}
+          onChange={(event) => {
+            const value = event.target.value
+            setQuestion(value)
+            setStorageError(!storeCourseValue(draftKey, value))
+          }}
           onKeyDown={(event) => {
             if (shouldSubmitOnEnter(event)) {
               event.preventDefault()
@@ -133,6 +143,11 @@ export function CourseChatRail({
           placeholder={copy.askPlaceholder(course.name)}
           className={`${fieldClass} resize-none leading-5`}
         />
+        {storageError && question && (
+          <p role="status" className="mt-1 text-xs text-[var(--destructive)]">
+            {ux('未能暂存问题，离开前请复制。', 'Could not save the question. Copy it before leaving.')}
+          </p>
+        )}
         {stageError ? (
           <p role="alert" className="mt-1.5 text-[12px] text-[var(--destructive)]">
             {t(

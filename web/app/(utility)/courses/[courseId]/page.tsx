@@ -23,6 +23,7 @@ import { CourseChatRail } from "@/features/learner-studio/CourseChatRail";
 import { courseScope, studioConversationHref } from "@/lib/studio-conversation";
 import { activeWorkspaceId } from "@/lib/workspace-scope";
 import { CourseMaterials, type CourseMaterialAction, type CourseMaterialsReadiness } from "@/features/learner-studio/CourseMaterials";
+import { ProbabilityPilot } from "@/features/learner-studio/ProbabilityPilot";
 import { useStudioCopy } from "@/features/learner-studio/copy";
 import { StudioCard, StudioEvidenceBadge, StudioHero, StudioPill } from "@/features/learner-studio/StudioUI";
 import { GoalRoadmap } from "@/features/learner-studio/GoalRoadmap";
@@ -108,15 +109,7 @@ export default function CourseDetailPage() {
       setChosenPanel(panels.find((panel) => panel === hash) ?? null);
     };
     fromHash();
-    const search = new URLSearchParams(window.location.search);
-    const materialId = search.get("material");
-    const page = Number(search.get("page"));
-    const point = search.get("point") ?? undefined;
-    const version = search.get("version") ?? undefined;
-    setMaterialAction(materialId ? {
-      kind: page || point || version ? "read" : "select", materialId, version, point,
-      page: Number.isSafeInteger(page) && page > 0 ? page : undefined,
-    } : null);
+    setMaterialAction(null);
     window.addEventListener("hashchange", fromHash);
     return () => window.removeEventListener("hashchange", fromHash);
   }, [courseId]);
@@ -410,6 +403,7 @@ export default function CourseDetailPage() {
   // A course chat is only grounded when the course reports readable material.
   // The ask link stays usable — general answers are still answers — but must
   // not promise citations there is nothing to ground in.
+  const requiresSelection = readinessForCourse?.requiresSelection === true;
   const askIsGeneral =
     readinessForCourse?.reason === "no-materials" ||
     (readinessForCourse?.reason === "no-points" && !readinessForCourse.readableMaterial);
@@ -459,15 +453,15 @@ export default function CourseDetailPage() {
         description={course.goal?.description || course.description || undefined}
         actions={
           <div className="relative flex flex-wrap items-center gap-2">
-            {readable ? <button type="button" className={pageActionClass()} onClick={() => {
+            {readable ? <button type="button" className={`${pageActionClass()} min-w-0 max-w-full`} onClick={() => {
               showPanel("materials");
               setMaterialAction({ kind: "read", materialId: readable.id });
-            }}><BookOpen size={14} aria-hidden />{ux("打开讲义", "Open handout")} · {readable.filename}</button>
+            }}><BookOpen size={14} className="shrink-0" aria-hidden />{ux("打开讲义", "Open handout")} · <span className="min-w-0 truncate" title={readable.filename}>{readable.filename}</span></button>
               : isGoal ? <button type="button" className={pageActionClass()} onClick={() => showPanel("roadmap")}>
                 {state?.syllabus?.total ? ux("继续学习路线", "Continue roadmap") : ux("规划学习路线", "Plan a learning roadmap")}
               </button> : course.status === "active" ? <button type="button" className={pageActionClass()}
                 onClick={uploadCourseware}>{ux("导入课件", "Import courseware")}</button> : null}
-            {askIsGeneral && !isGoal ? (
+            {askIsGeneral && !requiresSelection && !isGoal ? (
               <Tooltip label={t("No readable course material yet — answers can't cite this course.")}>
                 {askLink}
               </Tooltip>
@@ -546,7 +540,7 @@ export default function CourseDetailPage() {
           {course.goal.weekly_minutes != null && <span>{ux(`每周 ${course.goal.weekly_minutes} 分钟`, `${course.goal.weekly_minutes} minutes per week`)}</span>}
         </p>}
       </StudioHero>
-      {!courseStudyReady && (
+      {!courseStudyReady && !requiresSelection && (
         <p
           role="status"
           className="mt-3 flex flex-wrap items-center gap-2 text-sm leading-5 text-[var(--studio-muted)]"
@@ -573,7 +567,20 @@ export default function CourseDetailPage() {
             <CourseMaterials key={courseId} courseId={courseId} view={selectedPanel === "points" ? "points" : "materials"}
               visible={selectedPanel === "materials" || selectedPanel === "points"}
               action={materialAction} active={selectedPanel === "materials"} humanities={course.subject_family === "humanities"}
-              onReadinessChange={setMaterialsReadiness} />
+              onReadinessChange={setMaterialsReadiness}
+              renderPractice={(material, removed, refreshMaterials) => (
+                <ProbabilityPilot
+                  key={JSON.stringify([material.id, material.version, material.status, removed])}
+                  courseId={courseId}
+                  materialId={material.id}
+                  materialVersion={material.version}
+                  onMaterialChanged={refreshMaterials}
+                  subjectFamily={course.subject_family}
+                  workspace={activeWorkspaceId() || undefined}
+                  visible={selectedPanel === "materials" || selectedPanel === "points"}
+                  className="mb-4"
+                />
+              )} />
           </div>
           {selectedPanel === "materials" && <details className="rounded-2xl border border-[var(--border)] bg-[var(--card)] p-4">
             <summary className="cursor-pointer text-sm font-semibold">
@@ -666,7 +673,7 @@ export default function CourseDetailPage() {
           </>}
         </div>
 
-        <CourseChatRail course={course} sessions={activeSessions} section={selectedPanel} />
+        <CourseChatRail key={JSON.stringify([identityEpoch, activeWorkspaceId(), course.id])} course={course} sessions={activeSessions} section={selectedPanel} />
       </div>
 
       <CourseDialog

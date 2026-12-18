@@ -814,6 +814,40 @@ export interface paths {
     readonly patch?: never;
     readonly trace?: never;
   };
+  readonly "/api/courses/{course_id}/materials/{material_id}/pages/{page_number}/image": {
+    readonly parameters: {
+      readonly query?: never;
+      readonly header?: never;
+      readonly path?: never;
+      readonly cookie?: never;
+    };
+    /** Pdf Page Image */
+    readonly get: operations["pdf_page_image_api_courses__course_id__materials__material_id__pages__page_number__image_get"];
+    readonly put?: never;
+    readonly post?: never;
+    readonly delete?: never;
+    readonly options?: never;
+    readonly head?: never;
+    readonly patch?: never;
+    readonly trace?: never;
+  };
+  readonly "/api/courses/{course_id}/materials/{material_id}/pages/{page_number}/vision-read": {
+    readonly parameters: {
+      readonly query?: never;
+      readonly header?: never;
+      readonly path?: never;
+      readonly cookie?: never;
+    };
+    readonly get?: never;
+    readonly put?: never;
+    /** Read Pdf Page With Vision */
+    readonly post: operations["read_pdf_page_with_vision_api_courses__course_id__materials__material_id__pages__page_number__vision_read_post"];
+    readonly delete?: never;
+    readonly options?: never;
+    readonly head?: never;
+    readonly patch?: never;
+    readonly trace?: never;
+  };
   readonly "/api/courses/{course_id}/materials/{material_id}/points/{point_id}/confirm": {
     readonly parameters: {
       readonly query?: never;
@@ -3201,6 +3235,159 @@ export interface paths {
     readonly put?: never;
     /** Post Course Work Submit Check */
     readonly post: operations["post_course_work_submit_check_api_learner_course_work__course_id___task_id__submit_check_post"];
+    readonly delete?: never;
+    readonly options?: never;
+    readonly head?: never;
+    readonly patch?: never;
+    readonly trace?: never;
+  };
+  readonly "/api/learner/courses/{course_id}/probability-pilot/advance": {
+    readonly parameters: {
+      readonly query?: never;
+      readonly header?: never;
+      readonly path?: never;
+      readonly cookie?: never;
+    };
+    readonly get?: never;
+    readonly put?: never;
+    /** Post Advance */
+    readonly post: operations["post_advance_api_learner_courses__course_id__probability_pilot_advance_post"];
+    readonly delete?: never;
+    readonly options?: never;
+    readonly head?: never;
+    readonly patch?: never;
+    readonly trace?: never;
+  };
+  readonly "/api/learner/courses/{course_id}/probability-pilot/answer": {
+    readonly parameters: {
+      readonly query?: never;
+      readonly header?: never;
+      readonly path?: never;
+      readonly cookie?: never;
+    };
+    readonly get?: never;
+    readonly put?: never;
+    /** Post Answer */
+    readonly post: operations["post_answer_api_learner_courses__course_id__probability_pilot_answer_post"];
+    readonly delete?: never;
+    readonly options?: never;
+    readonly head?: never;
+    readonly patch?: never;
+    readonly trace?: never;
+  };
+  readonly "/api/learner/courses/{course_id}/probability-pilot/clear": {
+    readonly parameters: {
+      readonly query?: never;
+      readonly header?: never;
+      readonly path?: never;
+      readonly cookie?: never;
+    };
+    readonly get?: never;
+    readonly put?: never;
+    /** Post Clear */
+    readonly post: operations["post_clear_api_learner_courses__course_id__probability_pilot_clear_post"];
+    readonly delete?: never;
+    readonly options?: never;
+    readonly head?: never;
+    readonly patch?: never;
+    readonly trace?: never;
+  };
+  readonly "/api/learner/courses/{course_id}/probability-pilot/dispute": {
+    readonly parameters: {
+      readonly query?: never;
+      readonly header?: never;
+      readonly path?: never;
+      readonly cookie?: never;
+    };
+    readonly get?: never;
+    readonly put?: never;
+    /** Post Dispute */
+    readonly post: operations["post_dispute_api_learner_courses__course_id__probability_pilot_dispute_post"];
+    readonly delete?: never;
+    readonly options?: never;
+    readonly head?: never;
+    readonly patch?: never;
+    readonly trace?: never;
+  };
+  readonly "/api/learner/courses/{course_id}/probability-pilot/dispute/resolve": {
+    readonly parameters: {
+      readonly query?: never;
+      readonly header?: never;
+      readonly path?: never;
+      readonly cookie?: never;
+    };
+    readonly get?: never;
+    readonly put?: never;
+    /** Post Resolve Dispute */
+    readonly post: operations["post_resolve_dispute_api_learner_courses__course_id__probability_pilot_dispute_resolve_post"];
+    readonly delete?: never;
+    readonly options?: never;
+    readonly head?: never;
+    readonly patch?: never;
+    readonly trace?: never;
+  };
+  readonly "/api/learner/courses/{course_id}/probability-pilot/draft": {
+    readonly parameters: {
+      readonly query?: never;
+      readonly header?: never;
+      readonly path?: never;
+      readonly cookie?: never;
+    };
+    readonly get?: never;
+    readonly put?: never;
+    /** Post Draft */
+    readonly post: operations["post_draft_api_learner_courses__course_id__probability_pilot_draft_post"];
+    readonly delete?: never;
+    readonly options?: never;
+    readonly head?: never;
+    readonly patch?: never;
+    readonly trace?: never;
+  };
+  readonly "/api/learner/courses/{course_id}/probability-pilot/reveal": {
+    readonly parameters: {
+      readonly query?: never;
+      readonly header?: never;
+      readonly path?: never;
+      readonly cookie?: never;
+    };
+    readonly get?: never;
+    readonly put?: never;
+    /** Post Reveal */
+    readonly post: operations["post_reveal_api_learner_courses__course_id__probability_pilot_reveal_post"];
+    readonly delete?: never;
+    readonly options?: never;
+    readonly head?: never;
+    readonly patch?: never;
+    readonly trace?: never;
+  };
+  readonly "/api/learner/courses/{course_id}/probability-pilot/start": {
+    readonly parameters: {
+      readonly query?: never;
+      readonly header?: never;
+      readonly path?: never;
+      readonly cookie?: never;
+    };
+    readonly get?: never;
+    readonly put?: never;
+    /** Post Start */
+    readonly post: operations["post_start_api_learner_courses__course_id__probability_pilot_start_post"];
+    readonly delete?: never;
+    readonly options?: never;
+    readonly head?: never;
+    readonly patch?: never;
+    readonly trace?: never;
+  };
+  readonly "/api/learner/courses/{course_id}/probability-pilot/status": {
+    readonly parameters: {
+      readonly query?: never;
+      readonly header?: never;
+      readonly path?: never;
+      readonly cookie?: never;
+    };
+    /** Get Status */
+    readonly get: operations["get_status_api_learner_courses__course_id__probability_pilot_status_get"];
+    readonly put?: never;
+    readonly post?: never;
     readonly delete?: never;
     readonly options?: never;
     readonly head?: never;
@@ -10130,6 +10317,21 @@ export interface components {
        */
       readonly week: string;
     };
+    /** AdvanceRequest */
+    readonly AdvanceRequest: {
+      /** Action */
+      readonly action: string;
+      /** Concept Id */
+      readonly concept_id: string;
+      /** Material Id */
+      readonly material_id?: string | null;
+      /** Presentation Id */
+      readonly presentation_id?: string | null;
+      /** Round Id */
+      readonly round_id: string;
+      /** Version */
+      readonly version?: string | null;
+    };
     /** AnnotationInfo */
     readonly AnnotationInfo: {
       /** Annotation Id */
@@ -10282,14 +10484,6 @@ export interface components {
        * @default
        */
       readonly url: string;
-    };
-    /** AnswerRequest */
-    readonly AnswerRequest: {
-      /**
-       * Answer
-       * @default
-       */
-      readonly answer: string;
     };
     /** ApplyOpsRequest */
     readonly ApplyOpsRequest: {
@@ -10589,10 +10783,10 @@ export interface components {
     /** Body_import_course_material_api_courses__course_id__materials_post */
     readonly Body_import_course_material_api_courses__course_id__materials_post: {
       /**
-       * Confirm Replace Form
+       * Confirm Replace
        * @default false
        */
-      readonly confirm_replace_form: boolean;
+      readonly confirm_replace: boolean;
       /**
        * File
        * Format: binary
@@ -11159,6 +11353,16 @@ export interface components {
      * @enum {string}
      */
     readonly CitationKind: "primary" | "secondary";
+    /** ClearRequest */
+    readonly ClearRequest: {
+      /** Concept Id */
+      readonly concept_id?: string | null;
+      /**
+       * Confirm
+       * @default false
+       */
+      readonly confirm: boolean;
+    };
     /** ClearSampleSpacesRequest */
     readonly ClearSampleSpacesRequest: {
       /** Confirmed */
@@ -11721,6 +11925,26 @@ export interface components {
        */
       readonly version: string;
     };
+    /** RevealRequest */
+    readonly deeptutor__api__routers__course_practice__RevealRequest: {
+      /** Item Id */
+      readonly item_id: string;
+      /**
+       * Material Id
+       * @default
+       */
+      readonly material_id: string;
+      /**
+       * Mode
+       * @default answer
+       */
+      readonly mode: string;
+      /**
+       * Version
+       * @default
+       */
+      readonly version: string;
+    };
     /** ReviewRequest */
     readonly deeptutor__api__routers__course_practice__ReviewRequest: {
       /**
@@ -11730,6 +11954,14 @@ export interface components {
       readonly review_id: string;
       /** Verdict */
       readonly verdict: string;
+    };
+    /** AnswerRequest */
+    readonly deeptutor__api__routers__practice__AnswerRequest: {
+      /**
+       * Answer
+       * @default
+       */
+      readonly answer: string;
     };
     /** ReviewRequest */
     readonly deeptutor__api__routers__practice__ReviewRequest: {
@@ -11752,6 +11984,52 @@ export interface components {
       readonly self_report: boolean;
       /** Version */
       readonly version: number;
+    };
+    /** AnswerRequest */
+    readonly deeptutor__api__routers__probability_pilot__AnswerRequest: {
+      /** Answer */
+      readonly answer: string;
+      /**
+       * Attempt Id
+       * @default
+       */
+      readonly attempt_id: string;
+      /** Concept Id */
+      readonly concept_id: string;
+      /** Draft Revision */
+      readonly draft_revision?: number | null;
+      /** Item Id */
+      readonly item_id: string;
+      /** Material Id */
+      readonly material_id?: string | null;
+      /** Option Id */
+      readonly option_id?: string | null;
+      /** Presentation Id */
+      readonly presentation_id?: string | null;
+      /** Round Id */
+      readonly round_id: string;
+      /** Version */
+      readonly version?: string | null;
+    };
+    /** RevealRequest */
+    readonly deeptutor__api__routers__probability_pilot__RevealRequest: {
+      /** Concept Id */
+      readonly concept_id: string;
+      /** Item Id */
+      readonly item_id: string;
+      /** Material Id */
+      readonly material_id?: string | null;
+      /**
+       * Mode
+       * @default hint
+       */
+      readonly mode: string;
+      /** Presentation Id */
+      readonly presentation_id?: string | null;
+      /** Round Id */
+      readonly round_id: string;
+      /** Version */
+      readonly version?: string | null;
     };
     /** AttemptRequest */
     readonly deeptutor__services__manual_study__models__AttemptRequest: {
@@ -11894,6 +12172,22 @@ export interface components {
       | "law_case_analysis"
       | "social_business_report"
       | "custom";
+    /** DisputeRequest */
+    readonly DisputeRequest: {
+      /** Attempt Id */
+      readonly attempt_id: string;
+      /** Concept Id */
+      readonly concept_id: string;
+      /** Item Id */
+      readonly item_id: string;
+      /**
+       * Note
+       * @default
+       */
+      readonly note: string;
+      /** Round Id */
+      readonly round_id: string;
+    };
     /**
      * DoclingRemoteTest
      * @description Draft Docling remote-server test. ``api_token`` is tri-state: ``None``
@@ -12049,6 +12343,40 @@ export interface components {
     readonly DraftRebase: {
       /** Expected Updated At */
       readonly expected_updated_at?: string | null;
+    };
+    /** DraftRequest */
+    readonly DraftRequest: {
+      /**
+       * Base Revision
+       * @default 0
+       */
+      readonly base_revision: number;
+      /** Concept Id */
+      readonly concept_id: string;
+      /**
+       * Draft
+       * @default
+       */
+      readonly draft: string;
+      /** Item Id */
+      readonly item_id: string;
+      /** Material Id */
+      readonly material_id?: string | null;
+      /** Presentation Id */
+      readonly presentation_id?: string | null;
+      /** Round Id */
+      readonly round_id: string;
+      /** Selected Choice */
+      readonly selected_choice?: string | null;
+      /**
+       * Sequence
+       * @default 0
+       */
+      readonly sequence: number;
+      /** Version */
+      readonly version?: string | null;
+      /** Writer Id */
+      readonly writer_id?: string | null;
     };
     /** DraftSave */
     readonly DraftSave: {
@@ -14086,6 +14414,15 @@ export interface components {
        */
       readonly top_mm: number;
     };
+    /** PageVisionRequest */
+    readonly PageVisionRequest: {
+      /** Confirmed By User */
+      readonly confirmed_by_user: boolean;
+      /** Version */
+      readonly version: string;
+      /** Vision Recipient */
+      readonly vision_recipient: string;
+    };
     /** PatchWritingProjectConfigPayload */
     readonly PatchWritingProjectConfigPayload: {
       /** Assignment Prompt */
@@ -14892,6 +15229,19 @@ export interface components {
       /** Rename To */
       readonly rename_to: string;
     };
+    /** ResolveDisputeRequest */
+    readonly ResolveDisputeRequest: {
+      /** Action */
+      readonly action: string;
+      /** Attempt Id */
+      readonly attempt_id: string;
+      /** Concept Id */
+      readonly concept_id: string;
+      /** Item Id */
+      readonly item_id: string;
+      /** Round Id */
+      readonly round_id: string;
+    };
     /** RestoreRequest */
     readonly RestoreRequest: {
       /** Confirmed */
@@ -14963,26 +15313,6 @@ export interface components {
        * Format: date
        */
       readonly week_start: string;
-    };
-    /** RevealRequest */
-    readonly RevealRequest: {
-      /** Item Id */
-      readonly item_id: string;
-      /**
-       * Material Id
-       * @default
-       */
-      readonly material_id: string;
-      /**
-       * Mode
-       * @default answer
-       */
-      readonly mode: string;
-      /**
-       * Version
-       * @default
-       */
-      readonly version: string;
     };
     /** ReviewAttemptRequest */
     readonly ReviewAttemptRequest: {
@@ -15537,6 +15867,22 @@ export interface components {
       readonly origin: string;
       /** Working Version */
       readonly working_version: number;
+    };
+    /** StartRequest */
+    readonly StartRequest: {
+      /** Concept Id */
+      readonly concept_id?: string | null;
+      /** Material Id */
+      readonly material_id?: string | null;
+      /**
+       * New Round
+       * @default false
+       */
+      readonly new_round: boolean;
+      /** Previous Round Id */
+      readonly previous_round_id?: string | null;
+      /** Version */
+      readonly version?: string | null;
     };
     /** StatusColors */
     readonly StatusColors: {
@@ -17314,6 +17660,10 @@ export interface components {
     };
     /** ValidationError */
     readonly ValidationError: {
+      /** Context */
+      readonly ctx?: Record<string, never>;
+      /** Input */
+      readonly input?: unknown;
       /** Location */
       readonly loc: readonly (string | number)[];
       /** Message */
@@ -17823,13 +18173,13 @@ export type SchemaAdminBatchDeleteRequest =
 export type SchemaAdminCreateUserRequest =
   components["schemas"]["AdminCreateUserRequest"];
 export type SchemaAdoptSuggestion = components["schemas"]["AdoptSuggestion"];
+export type SchemaAdvanceRequest = components["schemas"]["AdvanceRequest"];
 export type SchemaAnnotationInfo = components["schemas"]["AnnotationInfo"];
 export type SchemaAnnotationPayload =
   components["schemas"]["AnnotationPayload"];
 export type SchemaAnswerImageItem = components["schemas"]["AnswerImageItem"];
 export type SchemaAnswerImageUpload =
   components["schemas"]["AnswerImageUpload"];
-export type SchemaAnswerRequest = components["schemas"]["AnswerRequest"];
 export type SchemaApplyOpsRequest = components["schemas"]["ApplyOpsRequest"];
 export type SchemaApplyPolishDecisionsPayload =
   components["schemas"]["ApplyPolishDecisionsPayload"];
@@ -17935,6 +18285,7 @@ export type SchemaChatStarterSettingsUpdate =
 export type SchemaChecklistSourceType =
   components["schemas"]["ChecklistSourceType"];
 export type SchemaCitationKind = components["schemas"]["CitationKind"];
+export type SchemaClearRequest = components["schemas"]["ClearRequest"];
 export type SchemaClearSampleSpacesRequest =
   components["schemas"]["ClearSampleSpacesRequest"];
 export type SchemaCodexOAuthCallbackPayload =
@@ -17999,10 +18350,18 @@ export type SchemaDataMigrationPayload =
 export type SchemaDedupRequest = components["schemas"]["DedupRequest"];
 export type SchemaDeeptutorApiRoutersCoursePracticeAttemptRequest =
   components["schemas"]["deeptutor__api__routers__course_practice__AttemptRequest"];
+export type SchemaDeeptutorApiRoutersCoursePracticeRevealRequest =
+  components["schemas"]["deeptutor__api__routers__course_practice__RevealRequest"];
 export type SchemaDeeptutorApiRoutersCoursePracticeReviewRequest =
   components["schemas"]["deeptutor__api__routers__course_practice__ReviewRequest"];
+export type SchemaDeeptutorApiRoutersPracticeAnswerRequest =
+  components["schemas"]["deeptutor__api__routers__practice__AnswerRequest"];
 export type SchemaDeeptutorApiRoutersPracticeReviewRequest =
   components["schemas"]["deeptutor__api__routers__practice__ReviewRequest"];
+export type SchemaDeeptutorApiRoutersProbabilityPilotAnswerRequest =
+  components["schemas"]["deeptutor__api__routers__probability_pilot__AnswerRequest"];
+export type SchemaDeeptutorApiRoutersProbabilityPilotRevealRequest =
+  components["schemas"]["deeptutor__api__routers__probability_pilot__RevealRequest"];
 export type SchemaDeeptutorServicesManualStudyModelsAttemptRequest =
   components["schemas"]["deeptutor__services__manual_study__models__AttemptRequest"];
 export type SchemaDeleteKnowledgeBaseRequest =
@@ -18020,6 +18379,7 @@ export type SchemaDigestSourceManifestEntry =
 export type SchemaDigestSourceType = components["schemas"]["DigestSourceType"];
 export type SchemaDisciplinePresetId =
   components["schemas"]["DisciplinePresetId"];
+export type SchemaDisputeRequest = components["schemas"]["DisputeRequest"];
 export type SchemaDoclingRemoteTest =
   components["schemas"]["DoclingRemoteTest"];
 export type SchemaDocumentParsingInstall =
@@ -18036,6 +18396,7 @@ export type SchemaDoubtResponse = components["schemas"]["DoubtResponse"];
 export type SchemaDraftFeedbackRequest =
   components["schemas"]["DraftFeedbackRequest"];
 export type SchemaDraftRebase = components["schemas"]["DraftRebase"];
+export type SchemaDraftRequest = components["schemas"]["DraftRequest"];
 export type SchemaDraftSave = components["schemas"]["DraftSave"];
 export type SchemaDraftStart = components["schemas"]["DraftStart"];
 export type SchemaDriftWarning = components["schemas"]["DriftWarning"];
@@ -18212,6 +18573,8 @@ export type SchemaOutgoingAttachment =
 export type SchemaPageIndexConfigUpdate =
   components["schemas"]["PageIndexConfigUpdate"];
 export type SchemaPageMargins = components["schemas"]["PageMargins"];
+export type SchemaPageVisionRequest =
+  components["schemas"]["PageVisionRequest"];
 export type SchemaPatchWritingProjectConfigPayload =
   components["schemas"]["PatchWritingProjectConfigPayload"];
 export type SchemaPatchWritingProjectConfigResponse =
@@ -18298,10 +18661,11 @@ export type SchemaRegistryEditPayload =
   components["schemas"]["RegistryEditPayload"];
 export type SchemaRelatedQuestion = components["schemas"]["RelatedQuestion"];
 export type SchemaRenameTagRequest = components["schemas"]["RenameTagRequest"];
+export type SchemaResolveDisputeRequest =
+  components["schemas"]["ResolveDisputeRequest"];
 export type SchemaRestoreRequest = components["schemas"]["RestoreRequest"];
 export type SchemaRetrieveRequest = components["schemas"]["RetrieveRequest"];
 export type SchemaRetrospective = components["schemas"]["Retrospective"];
-export type SchemaRevealRequest = components["schemas"]["RevealRequest"];
 export type SchemaReviewAttemptRequest =
   components["schemas"]["ReviewAttemptRequest"];
 export type SchemaRevisionSnapshot = components["schemas"]["RevisionSnapshot"];
@@ -18372,6 +18736,7 @@ export type SchemaSourceReference = components["schemas"]["SourceReference"];
 export type SchemaSourceResolveRequest =
   components["schemas"]["SourceResolveRequest"];
 export type SchemaStagedDraft = components["schemas"]["StagedDraft"];
+export type SchemaStartRequest = components["schemas"]["StartRequest"];
 export type SchemaStatusColors = components["schemas"]["StatusColors"];
 export type SchemaStudioSetupProbe = components["schemas"]["StudioSetupProbe"];
 export type SchemaStudioSetupUpdate =
@@ -20470,6 +20835,88 @@ export interface operations {
       };
     };
   };
+  readonly pdf_page_image_api_courses__course_id__materials__material_id__pages__page_number__image_get: {
+    readonly parameters: {
+      readonly query: {
+        readonly version: string;
+      };
+      readonly header?: {
+        readonly Authorization?: string | null;
+      };
+      readonly path: {
+        readonly course_id: string;
+        readonly material_id: string;
+        readonly page_number: number;
+      };
+      readonly cookie?: {
+        readonly dt_token?: string | null;
+      };
+    };
+    readonly requestBody?: never;
+    readonly responses: {
+      /** @description Successful Response */
+      readonly 200: {
+        headers: {
+          readonly [name: string]: unknown;
+        };
+        content: {
+          readonly "application/json": unknown;
+        };
+      };
+      /** @description Validation Error */
+      readonly 422: {
+        headers: {
+          readonly [name: string]: unknown;
+        };
+        content: {
+          readonly "application/json": components["schemas"]["HTTPValidationError"];
+        };
+      };
+    };
+  };
+  readonly read_pdf_page_with_vision_api_courses__course_id__materials__material_id__pages__page_number__vision_read_post: {
+    readonly parameters: {
+      readonly query?: never;
+      readonly header?: {
+        readonly Authorization?: string | null;
+      };
+      readonly path: {
+        readonly course_id: string;
+        readonly material_id: string;
+        readonly page_number: number;
+      };
+      readonly cookie?: {
+        readonly dt_token?: string | null;
+      };
+    };
+    readonly requestBody: {
+      readonly content: {
+        readonly "application/json": components["schemas"]["PageVisionRequest"];
+      };
+    };
+    readonly responses: {
+      /** @description Successful Response */
+      readonly 200: {
+        headers: {
+          readonly [name: string]: unknown;
+        };
+        content: {
+          readonly "application/json": {
+            readonly [key: string]: unknown;
+          };
+        };
+      };
+      /** @description Validation Error */
+      readonly 422: {
+        headers: {
+          readonly [name: string]: unknown;
+        };
+        content: {
+          readonly "application/json": components["schemas"]["HTTPValidationError"];
+        };
+      };
+    };
+  };
   readonly confirm_knowledge_point_api_courses__course_id__materials__material_id__points__point_id__confirm_post: {
     readonly parameters: {
       readonly query?: never;
@@ -20599,6 +21046,7 @@ export interface operations {
       readonly query?: {
         readonly use_vision?: boolean;
         readonly version?: string | null;
+        readonly vision_recipient?: string | null;
       };
       readonly header?: {
         readonly Authorization?: string | null;
@@ -20891,7 +21339,7 @@ export interface operations {
     };
     readonly requestBody: {
       readonly content: {
-        readonly "application/json": components["schemas"]["RevealRequest"];
+        readonly "application/json": components["schemas"]["deeptutor__api__routers__course_practice__RevealRequest"];
       };
     };
     readonly responses: {
@@ -25286,6 +25734,374 @@ export interface operations {
       };
     };
   };
+  readonly post_advance_api_learner_courses__course_id__probability_pilot_advance_post: {
+    readonly parameters: {
+      readonly query?: never;
+      readonly header?: {
+        readonly Authorization?: string | null;
+      };
+      readonly path: {
+        readonly course_id: string;
+      };
+      readonly cookie?: {
+        readonly dt_token?: string | null;
+      };
+    };
+    readonly requestBody: {
+      readonly content: {
+        readonly "application/json": components["schemas"]["AdvanceRequest"];
+      };
+    };
+    readonly responses: {
+      /** @description Successful Response */
+      readonly 200: {
+        headers: {
+          readonly [name: string]: unknown;
+        };
+        content: {
+          readonly "application/json": {
+            readonly [key: string]: unknown;
+          };
+        };
+      };
+      /** @description Validation Error */
+      readonly 422: {
+        headers: {
+          readonly [name: string]: unknown;
+        };
+        content: {
+          readonly "application/json": components["schemas"]["HTTPValidationError"];
+        };
+      };
+    };
+  };
+  readonly post_answer_api_learner_courses__course_id__probability_pilot_answer_post: {
+    readonly parameters: {
+      readonly query?: never;
+      readonly header?: {
+        readonly Authorization?: string | null;
+      };
+      readonly path: {
+        readonly course_id: string;
+      };
+      readonly cookie?: {
+        readonly dt_token?: string | null;
+      };
+    };
+    readonly requestBody: {
+      readonly content: {
+        readonly "application/json": components["schemas"]["deeptutor__api__routers__probability_pilot__AnswerRequest"];
+      };
+    };
+    readonly responses: {
+      /** @description Successful Response */
+      readonly 200: {
+        headers: {
+          readonly [name: string]: unknown;
+        };
+        content: {
+          readonly "application/json": {
+            readonly [key: string]: unknown;
+          };
+        };
+      };
+      /** @description Validation Error */
+      readonly 422: {
+        headers: {
+          readonly [name: string]: unknown;
+        };
+        content: {
+          readonly "application/json": components["schemas"]["HTTPValidationError"];
+        };
+      };
+    };
+  };
+  readonly post_clear_api_learner_courses__course_id__probability_pilot_clear_post: {
+    readonly parameters: {
+      readonly query?: never;
+      readonly header?: {
+        readonly Authorization?: string | null;
+      };
+      readonly path: {
+        readonly course_id: string;
+      };
+      readonly cookie?: {
+        readonly dt_token?: string | null;
+      };
+    };
+    readonly requestBody: {
+      readonly content: {
+        readonly "application/json": components["schemas"]["ClearRequest"];
+      };
+    };
+    readonly responses: {
+      /** @description Successful Response */
+      readonly 200: {
+        headers: {
+          readonly [name: string]: unknown;
+        };
+        content: {
+          readonly "application/json": {
+            readonly [key: string]: unknown;
+          };
+        };
+      };
+      /** @description Validation Error */
+      readonly 422: {
+        headers: {
+          readonly [name: string]: unknown;
+        };
+        content: {
+          readonly "application/json": components["schemas"]["HTTPValidationError"];
+        };
+      };
+    };
+  };
+  readonly post_dispute_api_learner_courses__course_id__probability_pilot_dispute_post: {
+    readonly parameters: {
+      readonly query?: never;
+      readonly header?: {
+        readonly Authorization?: string | null;
+      };
+      readonly path: {
+        readonly course_id: string;
+      };
+      readonly cookie?: {
+        readonly dt_token?: string | null;
+      };
+    };
+    readonly requestBody: {
+      readonly content: {
+        readonly "application/json": components["schemas"]["DisputeRequest"];
+      };
+    };
+    readonly responses: {
+      /** @description Successful Response */
+      readonly 200: {
+        headers: {
+          readonly [name: string]: unknown;
+        };
+        content: {
+          readonly "application/json": {
+            readonly [key: string]: unknown;
+          };
+        };
+      };
+      /** @description Validation Error */
+      readonly 422: {
+        headers: {
+          readonly [name: string]: unknown;
+        };
+        content: {
+          readonly "application/json": components["schemas"]["HTTPValidationError"];
+        };
+      };
+    };
+  };
+  readonly post_resolve_dispute_api_learner_courses__course_id__probability_pilot_dispute_resolve_post: {
+    readonly parameters: {
+      readonly query?: never;
+      readonly header?: {
+        readonly Authorization?: string | null;
+      };
+      readonly path: {
+        readonly course_id: string;
+      };
+      readonly cookie?: {
+        readonly dt_token?: string | null;
+      };
+    };
+    readonly requestBody: {
+      readonly content: {
+        readonly "application/json": components["schemas"]["ResolveDisputeRequest"];
+      };
+    };
+    readonly responses: {
+      /** @description Successful Response */
+      readonly 200: {
+        headers: {
+          readonly [name: string]: unknown;
+        };
+        content: {
+          readonly "application/json": {
+            readonly [key: string]: unknown;
+          };
+        };
+      };
+      /** @description Validation Error */
+      readonly 422: {
+        headers: {
+          readonly [name: string]: unknown;
+        };
+        content: {
+          readonly "application/json": components["schemas"]["HTTPValidationError"];
+        };
+      };
+    };
+  };
+  readonly post_draft_api_learner_courses__course_id__probability_pilot_draft_post: {
+    readonly parameters: {
+      readonly query?: never;
+      readonly header?: {
+        readonly Authorization?: string | null;
+      };
+      readonly path: {
+        readonly course_id: string;
+      };
+      readonly cookie?: {
+        readonly dt_token?: string | null;
+      };
+    };
+    readonly requestBody: {
+      readonly content: {
+        readonly "application/json": components["schemas"]["DraftRequest"];
+      };
+    };
+    readonly responses: {
+      /** @description Successful Response */
+      readonly 200: {
+        headers: {
+          readonly [name: string]: unknown;
+        };
+        content: {
+          readonly "application/json": {
+            readonly [key: string]: unknown;
+          };
+        };
+      };
+      /** @description Validation Error */
+      readonly 422: {
+        headers: {
+          readonly [name: string]: unknown;
+        };
+        content: {
+          readonly "application/json": components["schemas"]["HTTPValidationError"];
+        };
+      };
+    };
+  };
+  readonly post_reveal_api_learner_courses__course_id__probability_pilot_reveal_post: {
+    readonly parameters: {
+      readonly query?: never;
+      readonly header?: {
+        readonly Authorization?: string | null;
+      };
+      readonly path: {
+        readonly course_id: string;
+      };
+      readonly cookie?: {
+        readonly dt_token?: string | null;
+      };
+    };
+    readonly requestBody: {
+      readonly content: {
+        readonly "application/json": components["schemas"]["deeptutor__api__routers__probability_pilot__RevealRequest"];
+      };
+    };
+    readonly responses: {
+      /** @description Successful Response */
+      readonly 200: {
+        headers: {
+          readonly [name: string]: unknown;
+        };
+        content: {
+          readonly "application/json": {
+            readonly [key: string]: unknown;
+          };
+        };
+      };
+      /** @description Validation Error */
+      readonly 422: {
+        headers: {
+          readonly [name: string]: unknown;
+        };
+        content: {
+          readonly "application/json": components["schemas"]["HTTPValidationError"];
+        };
+      };
+    };
+  };
+  readonly post_start_api_learner_courses__course_id__probability_pilot_start_post: {
+    readonly parameters: {
+      readonly query?: never;
+      readonly header?: {
+        readonly Authorization?: string | null;
+      };
+      readonly path: {
+        readonly course_id: string;
+      };
+      readonly cookie?: {
+        readonly dt_token?: string | null;
+      };
+    };
+    readonly requestBody: {
+      readonly content: {
+        readonly "application/json": components["schemas"]["StartRequest"];
+      };
+    };
+    readonly responses: {
+      /** @description Successful Response */
+      readonly 200: {
+        headers: {
+          readonly [name: string]: unknown;
+        };
+        content: {
+          readonly "application/json": {
+            readonly [key: string]: unknown;
+          };
+        };
+      };
+      /** @description Validation Error */
+      readonly 422: {
+        headers: {
+          readonly [name: string]: unknown;
+        };
+        content: {
+          readonly "application/json": components["schemas"]["HTTPValidationError"];
+        };
+      };
+    };
+  };
+  readonly get_status_api_learner_courses__course_id__probability_pilot_status_get: {
+    readonly parameters: {
+      readonly query?: {
+        readonly concept_id?: string | null;
+        readonly material_id?: string | null;
+      };
+      readonly header?: {
+        readonly Authorization?: string | null;
+      };
+      readonly path: {
+        readonly course_id: string;
+      };
+      readonly cookie?: {
+        readonly dt_token?: string | null;
+      };
+    };
+    readonly requestBody?: never;
+    readonly responses: {
+      /** @description Successful Response */
+      readonly 200: {
+        headers: {
+          readonly [name: string]: unknown;
+        };
+        content: {
+          readonly "application/json": {
+            readonly [key: string]: unknown;
+          };
+        };
+      };
+      /** @description Validation Error */
+      readonly 422: {
+        headers: {
+          readonly [name: string]: unknown;
+        };
+        content: {
+          readonly "application/json": components["schemas"]["HTTPValidationError"];
+        };
+      };
+    };
+  };
   readonly list_doubts_api_learner_doubts_get: {
     readonly parameters: {
       readonly query?: {
@@ -29441,7 +30257,7 @@ export interface operations {
     };
     readonly requestBody: {
       readonly content: {
-        readonly "application/json": components["schemas"]["AnswerRequest"];
+        readonly "application/json": components["schemas"]["deeptutor__api__routers__practice__AnswerRequest"];
       };
     };
     readonly responses: {
@@ -37205,6 +38021,7 @@ export interface operations {
         readonly source?: string | null;
         readonly use_vision?: boolean;
         readonly version?: string | null;
+        readonly vision_recipient?: string | null;
       };
       readonly header?: {
         readonly Authorization?: string | null;
@@ -40398,7 +41215,7 @@ export interface operations {
           readonly [name: string]: unknown;
         };
         content: {
-          readonly "application/json": null;
+          readonly "application/json": unknown;
         };
       };
       /** @description Validation Error */

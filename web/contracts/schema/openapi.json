@@ -325,6 +325,72 @@
         "title": "AdoptSuggestion",
         "type": "object"
       },
+      "AdvanceRequest": {
+        "properties": {
+          "action": {
+            "maxLength": 32,
+            "minLength": 1,
+            "title": "Action",
+            "type": "string"
+          },
+          "concept_id": {
+            "maxLength": 64,
+            "minLength": 1,
+            "title": "Concept Id",
+            "type": "string"
+          },
+          "material_id": {
+            "anyOf": [
+              {
+                "maxLength": 64,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Material Id"
+          },
+          "presentation_id": {
+            "anyOf": [
+              {
+                "maxLength": 96,
+                "minLength": 1,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Presentation Id"
+          },
+          "round_id": {
+            "maxLength": 96,
+            "minLength": 1,
+            "title": "Round Id",
+            "type": "string"
+          },
+          "version": {
+            "anyOf": [
+              {
+                "maxLength": 128,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Version"
+          }
+        },
+        "required": [
+          "concept_id",
+          "round_id",
+          "action"
+        ],
+        "title": "AdvanceRequest",
+        "type": "object"
+      },
       "AnnotationInfo": {
         "properties": {
           "annotation_id": {
@@ -542,18 +608,6 @@
           }
         },
         "title": "AnswerImageUpload",
-        "type": "object"
-      },
-      "AnswerRequest": {
-        "properties": {
-          "answer": {
-            "default": "",
-            "maxLength": 20000,
-            "title": "Answer",
-            "type": "string"
-          }
-        },
-        "title": "AnswerRequest",
         "type": "object"
       },
       "ApplyOpsRequest": {
@@ -1169,6 +1223,7 @@
       "Body_admin_import_users_api_auth_users_import_post": {
         "properties": {
           "file": {
+            "contentMediaType": "application/octet-stream",
             "format": "binary",
             "title": "File",
             "type": "string"
@@ -1190,6 +1245,7 @@
           "files": {
             "default": [],
             "items": {
+              "contentMediaType": "application/octet-stream",
               "format": "binary",
               "type": "string"
             },
@@ -1247,12 +1303,13 @@
       },
       "Body_import_course_material_api_courses__course_id__materials_post": {
         "properties": {
-          "confirm_replace_form": {
+          "confirm_replace": {
             "default": false,
-            "title": "Confirm Replace Form",
+            "title": "Confirm Replace",
             "type": "boolean"
           },
           "file": {
+            "contentMediaType": "application/octet-stream",
             "format": "binary",
             "title": "File",
             "type": "string"
@@ -1273,6 +1330,7 @@
             "type": "string"
           },
           "file": {
+            "contentMediaType": "application/octet-stream",
             "format": "binary",
             "title": "File",
             "type": "string"
@@ -1306,6 +1364,7 @@
             "type": "string"
           },
           "file": {
+            "contentMediaType": "application/octet-stream",
             "format": "binary",
             "title": "File",
             "type": "string"
@@ -1329,6 +1388,7 @@
       "Body_library_add": {
         "properties": {
           "file": {
+            "contentMediaType": "application/octet-stream",
             "description": "Raw file bytes",
             "format": "binary",
             "title": "File",
@@ -1355,6 +1415,7 @@
       "Body_post_library_import_api_study_libraries__library_id__imports_post": {
         "properties": {
           "file": {
+            "contentMediaType": "application/octet-stream",
             "format": "binary",
             "title": "File",
             "type": "string"
@@ -1378,6 +1439,7 @@
             "type": "string"
           },
           "file": {
+            "contentMediaType": "application/octet-stream",
             "format": "binary",
             "title": "File",
             "type": "string"
@@ -1394,6 +1456,7 @@
       "Body_preview_office_upload_api_file_preview_pdf_post": {
         "properties": {
           "file": {
+            "contentMediaType": "application/octet-stream",
             "format": "binary",
             "title": "File",
             "type": "string"
@@ -1429,6 +1492,7 @@
       "Body_replace_course_material_api_courses__course_id__materials__material_id__original_put": {
         "properties": {
           "file": {
+            "contentMediaType": "application/octet-stream",
             "format": "binary",
             "title": "File",
             "type": "string"
@@ -1443,6 +1507,7 @@
       "Body_speech_to_text_api_voice_stt_post": {
         "properties": {
           "file": {
+            "contentMediaType": "application/octet-stream",
             "format": "binary",
             "title": "File",
             "type": "string"
@@ -1468,6 +1533,7 @@
       "Body_upload_avatar_api_auth_profile_avatar_put": {
         "properties": {
           "file": {
+            "contentMediaType": "application/octet-stream",
             "format": "binary",
             "title": "File",
             "type": "string"
@@ -1487,6 +1553,7 @@
           },
           "files": {
             "items": {
+              "contentMediaType": "application/octet-stream",
               "format": "binary",
               "type": "string"
             },
@@ -1526,6 +1593,7 @@
       "Body_upload_material_api_reading_materials_post": {
         "properties": {
           "file": {
+            "contentMediaType": "application/octet-stream",
             "format": "binary",
             "title": "File",
             "type": "string"
@@ -2452,6 +2520,29 @@
         ],
         "title": "CitationKind",
         "type": "string"
+      },
+      "ClearRequest": {
+        "properties": {
+          "concept_id": {
+            "anyOf": [
+              {
+                "maxLength": 64,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Concept Id"
+          },
+          "confirm": {
+            "default": false,
+            "title": "Confirm",
+            "type": "boolean"
+          }
+        },
+        "title": "ClearRequest",
+        "type": "object"
       },
       "ClearSampleSpacesRequest": {
         "properties": {
@@ -3787,6 +3878,48 @@
         "title": "DisciplinePresetId",
         "type": "string"
       },
+      "DisputeRequest": {
+        "properties": {
+          "attempt_id": {
+            "maxLength": 96,
+            "minLength": 1,
+            "title": "Attempt Id",
+            "type": "string"
+          },
+          "concept_id": {
+            "maxLength": 64,
+            "minLength": 1,
+            "title": "Concept Id",
+            "type": "string"
+          },
+          "item_id": {
+            "maxLength": 96,
+            "minLength": 1,
+            "title": "Item Id",
+            "type": "string"
+          },
+          "note": {
+            "default": "",
+            "maxLength": 500,
+            "title": "Note",
+            "type": "string"
+          },
+          "round_id": {
+            "maxLength": 96,
+            "minLength": 1,
+            "title": "Round Id",
+            "type": "string"
+          }
+        },
+        "required": [
+          "concept_id",
+          "round_id",
+          "item_id",
+          "attempt_id"
+        ],
+        "title": "DisputeRequest",
+        "type": "object"
+      },
       "DocWriteRequest": {
         "properties": {
           "content": {
@@ -4149,6 +4282,115 @@
           }
         },
         "title": "DraftRebase",
+        "type": "object"
+      },
+      "DraftRequest": {
+        "properties": {
+          "base_revision": {
+            "default": 0,
+            "minimum": 0.0,
+            "title": "Base Revision",
+            "type": "integer"
+          },
+          "concept_id": {
+            "maxLength": 64,
+            "minLength": 1,
+            "title": "Concept Id",
+            "type": "string"
+          },
+          "draft": {
+            "default": "",
+            "maxLength": 2000,
+            "title": "Draft",
+            "type": "string"
+          },
+          "item_id": {
+            "maxLength": 96,
+            "minLength": 1,
+            "title": "Item Id",
+            "type": "string"
+          },
+          "material_id": {
+            "anyOf": [
+              {
+                "maxLength": 64,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Material Id"
+          },
+          "presentation_id": {
+            "anyOf": [
+              {
+                "maxLength": 96,
+                "minLength": 1,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Presentation Id"
+          },
+          "round_id": {
+            "maxLength": 96,
+            "minLength": 1,
+            "title": "Round Id",
+            "type": "string"
+          },
+          "selected_choice": {
+            "anyOf": [
+              {
+                "maxLength": 32,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Selected Choice"
+          },
+          "sequence": {
+            "default": 0,
+            "minimum": 0.0,
+            "title": "Sequence",
+            "type": "integer"
+          },
+          "version": {
+            "anyOf": [
+              {
+                "maxLength": 128,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Version"
+          },
+          "writer_id": {
+            "anyOf": [
+              {
+                "maxLength": 96,
+                "minLength": 1,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Writer Id"
+          }
+        },
+        "required": [
+          "concept_id",
+          "round_id",
+          "item_id"
+        ],
+        "title": "DraftRequest",
         "type": "object"
       },
       "DraftSave": {
@@ -8771,6 +9013,31 @@
         "title": "PageMargins",
         "type": "object"
       },
+      "PageVisionRequest": {
+        "properties": {
+          "confirmed_by_user": {
+            "title": "Confirmed By User",
+            "type": "boolean"
+          },
+          "version": {
+            "pattern": "^[0-9a-f]{64}$",
+            "title": "Version",
+            "type": "string"
+          },
+          "vision_recipient": {
+            "pattern": "^[0-9a-f]{64}$",
+            "title": "Vision Recipient",
+            "type": "string"
+          }
+        },
+        "required": [
+          "vision_recipient",
+          "version",
+          "confirmed_by_user"
+        ],
+        "title": "PageVisionRequest",
+        "type": "object"
+      },
       "PatchWritingProjectConfigPayload": {
         "additionalProperties": false,
         "properties": {
@@ -10729,6 +10996,49 @@
         "title": "RenameTagRequest",
         "type": "object"
       },
+      "ResolveDisputeRequest": {
+        "properties": {
+          "action": {
+            "maxLength": 16,
+            "minLength": 1,
+            "title": "Action",
+            "type": "string"
+          },
+          "attempt_id": {
+            "maxLength": 96,
+            "minLength": 1,
+            "title": "Attempt Id",
+            "type": "string"
+          },
+          "concept_id": {
+            "maxLength": 64,
+            "minLength": 1,
+            "title": "Concept Id",
+            "type": "string"
+          },
+          "item_id": {
+            "maxLength": 96,
+            "minLength": 1,
+            "title": "Item Id",
+            "type": "string"
+          },
+          "round_id": {
+            "maxLength": 96,
+            "minLength": 1,
+            "title": "Round Id",
+            "type": "string"
+          }
+        },
+        "required": [
+          "concept_id",
+          "round_id",
+          "item_id",
+          "attempt_id",
+          "action"
+        ],
+        "title": "ResolveDisputeRequest",
+        "type": "object"
+      },
       "RestoreRequest": {
         "additionalProperties": false,
         "properties": {
@@ -10917,39 +11227,6 @@
           "untagged_mistakes"
         ],
         "title": "Retrospective",
-        "type": "object"
-      },
-      "RevealRequest": {
-        "properties": {
-          "item_id": {
-            "maxLength": 128,
-            "minLength": 1,
-            "title": "Item Id",
-            "type": "string"
-          },
-          "material_id": {
-            "default": "",
-            "maxLength": 64,
-            "title": "Material Id",
-            "type": "string"
-          },
-          "mode": {
-            "default": "answer",
-            "maxLength": 16,
-            "title": "Mode",
-            "type": "string"
-          },
-          "version": {
-            "default": "",
-            "maxLength": 128,
-            "title": "Version",
-            "type": "string"
-          }
-        },
-        "required": [
-          "item_id"
-        ],
-        "title": "RevealRequest",
         "type": "object"
       },
       "ReviewAttemptRequest": {
@@ -12429,6 +12706,65 @@
           "working_version"
         ],
         "title": "StagedDraft",
+        "type": "object"
+      },
+      "StartRequest": {
+        "properties": {
+          "concept_id": {
+            "anyOf": [
+              {
+                "maxLength": 64,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Concept Id"
+          },
+          "material_id": {
+            "anyOf": [
+              {
+                "maxLength": 64,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Material Id"
+          },
+          "new_round": {
+            "default": false,
+            "title": "New Round",
+            "type": "boolean"
+          },
+          "previous_round_id": {
+            "anyOf": [
+              {
+                "maxLength": 96,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Previous Round Id"
+          },
+          "version": {
+            "anyOf": [
+              {
+                "maxLength": 128,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Version"
+          }
+        },
+        "title": "StartRequest",
         "type": "object"
       },
       "StatusColors": {
@@ -16906,6 +17242,13 @@
       },
       "ValidationError": {
         "properties": {
+          "ctx": {
+            "title": "Context",
+            "type": "object"
+          },
+          "input": {
+            "title": "Input"
+          },
           "loc": {
             "items": {
               "anyOf": [
@@ -18294,6 +18637,39 @@
         "title": "AttemptRequest",
         "type": "object"
       },
+      "deeptutor__api__routers__course_practice__RevealRequest": {
+        "properties": {
+          "item_id": {
+            "maxLength": 128,
+            "minLength": 1,
+            "title": "Item Id",
+            "type": "string"
+          },
+          "material_id": {
+            "default": "",
+            "maxLength": 64,
+            "title": "Material Id",
+            "type": "string"
+          },
+          "mode": {
+            "default": "answer",
+            "maxLength": 16,
+            "title": "Mode",
+            "type": "string"
+          },
+          "version": {
+            "default": "",
+            "maxLength": 128,
+            "title": "Version",
+            "type": "string"
+          }
+        },
+        "required": [
+          "item_id"
+        ],
+        "title": "RevealRequest",
+        "type": "object"
+      },
       "deeptutor__api__routers__course_practice__ReviewRequest": {
         "properties": {
           "review_id": {
@@ -18313,6 +18689,18 @@
           "verdict"
         ],
         "title": "ReviewRequest",
+        "type": "object"
+      },
+      "deeptutor__api__routers__practice__AnswerRequest": {
+        "properties": {
+          "answer": {
+            "default": "",
+            "maxLength": 20000,
+            "title": "Answer",
+            "type": "string"
+          }
+        },
+        "title": "AnswerRequest",
         "type": "object"
       },
       "deeptutor__api__routers__practice__ReviewRequest": {
@@ -18357,6 +18745,181 @@
           "rating"
         ],
         "title": "ReviewRequest",
+        "type": "object"
+      },
+      "deeptutor__api__routers__probability_pilot__AnswerRequest": {
+        "properties": {
+          "answer": {
+            "maxLength": 32,
+            "minLength": 1,
+            "title": "Answer",
+            "type": "string"
+          },
+          "attempt_id": {
+            "default": "",
+            "maxLength": 96,
+            "title": "Attempt Id",
+            "type": "string"
+          },
+          "concept_id": {
+            "maxLength": 64,
+            "minLength": 1,
+            "title": "Concept Id",
+            "type": "string"
+          },
+          "draft_revision": {
+            "anyOf": [
+              {
+                "minimum": 0.0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Draft Revision"
+          },
+          "item_id": {
+            "maxLength": 96,
+            "minLength": 1,
+            "title": "Item Id",
+            "type": "string"
+          },
+          "material_id": {
+            "anyOf": [
+              {
+                "maxLength": 64,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Material Id"
+          },
+          "option_id": {
+            "anyOf": [
+              {
+                "maxLength": 64,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Option Id"
+          },
+          "presentation_id": {
+            "anyOf": [
+              {
+                "maxLength": 96,
+                "minLength": 1,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Presentation Id"
+          },
+          "round_id": {
+            "maxLength": 96,
+            "minLength": 1,
+            "title": "Round Id",
+            "type": "string"
+          },
+          "version": {
+            "anyOf": [
+              {
+                "maxLength": 128,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Version"
+          }
+        },
+        "required": [
+          "concept_id",
+          "round_id",
+          "item_id",
+          "answer"
+        ],
+        "title": "AnswerRequest",
+        "type": "object"
+      },
+      "deeptutor__api__routers__probability_pilot__RevealRequest": {
+        "properties": {
+          "concept_id": {
+            "maxLength": 64,
+            "minLength": 1,
+            "title": "Concept Id",
+            "type": "string"
+          },
+          "item_id": {
+            "maxLength": 96,
+            "minLength": 1,
+            "title": "Item Id",
+            "type": "string"
+          },
+          "material_id": {
+            "anyOf": [
+              {
+                "maxLength": 64,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Material Id"
+          },
+          "mode": {
+            "default": "hint",
+            "maxLength": 16,
+            "title": "Mode",
+            "type": "string"
+          },
+          "presentation_id": {
+            "anyOf": [
+              {
+                "maxLength": 96,
+                "minLength": 1,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Presentation Id"
+          },
+          "round_id": {
+            "maxLength": 96,
+            "minLength": 1,
+            "title": "Round Id",
+            "type": "string"
+          },
+          "version": {
+            "anyOf": [
+              {
+                "maxLength": 128,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Version"
+          }
+        },
+        "required": [
+          "concept_id",
+          "round_id",
+          "item_id"
+        ],
+        "title": "RevealRequest",
         "type": "object"
       },
       "deeptutor__services__manual_study__models__AttemptRequest": {
@@ -22509,6 +23072,210 @@
         ]
       }
     },
+    "/api/courses/{course_id}/materials/{material_id}/pages/{page_number}/image": {
+      "get": {
+        "operationId": "pdf_page_image_api_courses__course_id__materials__material_id__pages__page_number__image_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "course_id",
+            "required": true,
+            "schema": {
+              "title": "Course Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "material_id",
+            "required": true,
+            "schema": {
+              "title": "Material Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "page_number",
+            "required": true,
+            "schema": {
+              "title": "Page Number",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "version",
+            "required": true,
+            "schema": {
+              "pattern": "^[0-9a-f]{64}$",
+              "title": "Version",
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "Authorization",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
+          },
+          {
+            "in": "cookie",
+            "name": "dt_token",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Dt Token"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Pdf Page Image",
+        "tags": [
+          "course-materials"
+        ]
+      }
+    },
+    "/api/courses/{course_id}/materials/{material_id}/pages/{page_number}/vision-read": {
+      "post": {
+        "operationId": "read_pdf_page_with_vision_api_courses__course_id__materials__material_id__pages__page_number__vision_read_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "course_id",
+            "required": true,
+            "schema": {
+              "title": "Course Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "material_id",
+            "required": true,
+            "schema": {
+              "title": "Material Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "page_number",
+            "required": true,
+            "schema": {
+              "title": "Page Number",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "header",
+            "name": "Authorization",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
+          },
+          {
+            "in": "cookie",
+            "name": "dt_token",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Dt Token"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PageVisionRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": true,
+                  "title": "Response Read Pdf Page With Vision Api Courses  Course Id  Materials  Material Id  Pages  Page Number  Vision Read Post",
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Read Pdf Page With Vision",
+        "tags": [
+          "course-materials"
+        ]
+      }
+    },
     "/api/courses/{course_id}/materials/{material_id}/points/{point_id}/confirm": {
       "post": {
         "description": "Mark one point as checked by the student, or take that back.",
@@ -22849,6 +23616,23 @@
                 }
               ],
               "title": "Version"
+            }
+          },
+          {
+            "in": "query",
+            "name": "vision_recipient",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "pattern": "^[0-9a-f]{64}$",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Vision Recipient"
             }
           },
           {
@@ -23487,7 +24271,7 @@
           "content": {
             "application/json": {
               "schema": {
-                "$ref": "#/components/schemas/RevealRequest"
+                "$ref": "#/components/schemas/deeptutor__api__routers__course_practice__RevealRequest"
               }
             }
           },
@@ -32634,6 +33418,822 @@
         "summary": "Post Course Work Submit Check",
         "tags": [
           "course-work"
+        ]
+      }
+    },
+    "/api/learner/courses/{course_id}/probability-pilot/advance": {
+      "post": {
+        "operationId": "post_advance_api_learner_courses__course_id__probability_pilot_advance_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "course_id",
+            "required": true,
+            "schema": {
+              "maxLength": 64,
+              "minLength": 1,
+              "title": "Course Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "Authorization",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
+          },
+          {
+            "in": "cookie",
+            "name": "dt_token",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Dt Token"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AdvanceRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": true,
+                  "title": "Response Post Advance Api Learner Courses  Course Id  Probability Pilot Advance Post",
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Post Advance",
+        "tags": [
+          "probability-pilot"
+        ]
+      }
+    },
+    "/api/learner/courses/{course_id}/probability-pilot/answer": {
+      "post": {
+        "operationId": "post_answer_api_learner_courses__course_id__probability_pilot_answer_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "course_id",
+            "required": true,
+            "schema": {
+              "maxLength": 64,
+              "minLength": 1,
+              "title": "Course Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "Authorization",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
+          },
+          {
+            "in": "cookie",
+            "name": "dt_token",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Dt Token"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/deeptutor__api__routers__probability_pilot__AnswerRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": true,
+                  "title": "Response Post Answer Api Learner Courses  Course Id  Probability Pilot Answer Post",
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Post Answer",
+        "tags": [
+          "probability-pilot"
+        ]
+      }
+    },
+    "/api/learner/courses/{course_id}/probability-pilot/clear": {
+      "post": {
+        "operationId": "post_clear_api_learner_courses__course_id__probability_pilot_clear_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "course_id",
+            "required": true,
+            "schema": {
+              "maxLength": 64,
+              "minLength": 1,
+              "title": "Course Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "Authorization",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
+          },
+          {
+            "in": "cookie",
+            "name": "dt_token",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Dt Token"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ClearRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": true,
+                  "title": "Response Post Clear Api Learner Courses  Course Id  Probability Pilot Clear Post",
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Post Clear",
+        "tags": [
+          "probability-pilot"
+        ]
+      }
+    },
+    "/api/learner/courses/{course_id}/probability-pilot/dispute": {
+      "post": {
+        "operationId": "post_dispute_api_learner_courses__course_id__probability_pilot_dispute_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "course_id",
+            "required": true,
+            "schema": {
+              "maxLength": 64,
+              "minLength": 1,
+              "title": "Course Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "Authorization",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
+          },
+          {
+            "in": "cookie",
+            "name": "dt_token",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Dt Token"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/DisputeRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": true,
+                  "title": "Response Post Dispute Api Learner Courses  Course Id  Probability Pilot Dispute Post",
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Post Dispute",
+        "tags": [
+          "probability-pilot"
+        ]
+      }
+    },
+    "/api/learner/courses/{course_id}/probability-pilot/dispute/resolve": {
+      "post": {
+        "operationId": "post_resolve_dispute_api_learner_courses__course_id__probability_pilot_dispute_resolve_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "course_id",
+            "required": true,
+            "schema": {
+              "maxLength": 64,
+              "minLength": 1,
+              "title": "Course Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "Authorization",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
+          },
+          {
+            "in": "cookie",
+            "name": "dt_token",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Dt Token"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ResolveDisputeRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": true,
+                  "title": "Response Post Resolve Dispute Api Learner Courses  Course Id  Probability Pilot Dispute Resolve Post",
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Post Resolve Dispute",
+        "tags": [
+          "probability-pilot"
+        ]
+      }
+    },
+    "/api/learner/courses/{course_id}/probability-pilot/draft": {
+      "post": {
+        "operationId": "post_draft_api_learner_courses__course_id__probability_pilot_draft_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "course_id",
+            "required": true,
+            "schema": {
+              "maxLength": 64,
+              "minLength": 1,
+              "title": "Course Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "Authorization",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
+          },
+          {
+            "in": "cookie",
+            "name": "dt_token",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Dt Token"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/DraftRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": true,
+                  "title": "Response Post Draft Api Learner Courses  Course Id  Probability Pilot Draft Post",
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Post Draft",
+        "tags": [
+          "probability-pilot"
+        ]
+      }
+    },
+    "/api/learner/courses/{course_id}/probability-pilot/reveal": {
+      "post": {
+        "operationId": "post_reveal_api_learner_courses__course_id__probability_pilot_reveal_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "course_id",
+            "required": true,
+            "schema": {
+              "maxLength": 64,
+              "minLength": 1,
+              "title": "Course Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "Authorization",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
+          },
+          {
+            "in": "cookie",
+            "name": "dt_token",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Dt Token"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/deeptutor__api__routers__probability_pilot__RevealRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": true,
+                  "title": "Response Post Reveal Api Learner Courses  Course Id  Probability Pilot Reveal Post",
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Post Reveal",
+        "tags": [
+          "probability-pilot"
+        ]
+      }
+    },
+    "/api/learner/courses/{course_id}/probability-pilot/start": {
+      "post": {
+        "operationId": "post_start_api_learner_courses__course_id__probability_pilot_start_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "course_id",
+            "required": true,
+            "schema": {
+              "maxLength": 64,
+              "minLength": 1,
+              "title": "Course Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "Authorization",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
+          },
+          {
+            "in": "cookie",
+            "name": "dt_token",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Dt Token"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/StartRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": true,
+                  "title": "Response Post Start Api Learner Courses  Course Id  Probability Pilot Start Post",
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Post Start",
+        "tags": [
+          "probability-pilot"
+        ]
+      }
+    },
+    "/api/learner/courses/{course_id}/probability-pilot/status": {
+      "get": {
+        "operationId": "get_status_api_learner_courses__course_id__probability_pilot_status_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "course_id",
+            "required": true,
+            "schema": {
+              "maxLength": 64,
+              "minLength": 1,
+              "title": "Course Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "material_id",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "maxLength": 64,
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Material Id"
+            }
+          },
+          {
+            "in": "query",
+            "name": "concept_id",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "maxLength": 64,
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Concept Id"
+            }
+          },
+          {
+            "in": "header",
+            "name": "Authorization",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
+          },
+          {
+            "in": "cookie",
+            "name": "dt_token",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Dt Token"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": true,
+                  "title": "Response Get Status Api Learner Courses  Course Id  Probability Pilot Status Get",
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Get Status",
+        "tags": [
+          "probability-pilot"
         ]
       }
     },
@@ -42030,7 +43630,7 @@
           "content": {
             "application/json": {
               "schema": {
-                "$ref": "#/components/schemas/AnswerRequest"
+                "$ref": "#/components/schemas/deeptutor__api__routers__practice__AnswerRequest"
               }
             }
           },
@@ -58381,6 +59981,23 @@
           },
           {
             "in": "query",
+            "name": "vision_recipient",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "pattern": "^[0-9a-f]{64}$",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Vision Recipient"
+            }
+          },
+          {
+            "in": "query",
             "name": "version",
             "required": false,
             "schema": {
@@ -65490,10 +67107,7 @@
           "200": {
             "content": {
               "application/json": {
-                "schema": {
-                  "title": "Response Library Download Head",
-                  "type": "null"
-                }
+                "schema": {}
               }
             },
             "description": "Successful Response"

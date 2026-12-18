@@ -558,9 +558,10 @@ export async function listMaterialPages(
     apiUrl(`${base(courseId)}/${encodeURIComponent(materialId)}/pages`),
     { cache: "no-store" },
   );
-  const payload = await expectJson<{ version: string; pages: PageRow[] }>(
+  const payload = await expectJson<{ material_id: string; version: string; pages: PageRow[] }>(
     response,
   );
+  if (payload.material_id !== materialId) throw new Error("Invalid page list receipt");
   return { version: payload.version, pages: Array.isArray(payload.pages) ? payload.pages : [] };
 }
 
@@ -575,7 +576,10 @@ export async function getMaterialPage(
     ),
     { cache: "no-store" },
   );
-  return expectJson<{ version: string; page: CourseMaterialPage }>(response);
+  const payload = await expectJson<{ material_id: string; version: string; page: CourseMaterialPage }>(response);
+  // Identical uploads can share a content hash across different files.
+  if (payload.material_id !== materialId) throw new Error("Invalid material page receipt");
+  return payload;
 }
 
 export async function readMaterialPageWithVision(
