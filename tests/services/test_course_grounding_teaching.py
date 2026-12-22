@@ -203,3 +203,139 @@ def test_altered_english_table_figure_in_a_labelled_block_is_refused() -> None:
     assert not decision.ok
     assert decision.checks[0].reason == "numeric_mismatch"
     assert "0.900" not in decision.text
+
+
+def test_blank_line_separated_three_question_quiz_keeps_all_three_questions() -> None:
+    passages = {"kp_2": _passage(PRODUCT_RULE, "kp_2", page=3)}
+    answer = (
+        "随堂测验：\n\n"
+        "1. 盒子里有 3 个红球 2 个白球，随机取一个球，取到红球的概率是多少？A. 2/5 B. 3/5 C. 1/2 D. 1/3（答案：B，3/5）[[kp:kp_2]]\n\n"
+        "2. 同时抛两枚公平硬币，两枚都是正面的概率是多少？A. 1/4 B. 1/2 C. 3/4 D. 1（答案：A，1/4）[[kp:kp_2]]\n\n"
+        "3. 掷一枚公平骰子，出现偶数的概率是多少？A. 1/6 B. 1/3 C. 1/2 D. 2/3（答案：C，1/2）[[kp:kp_2]]"
+    )
+    decision = review_answer(answer, passages, current_versions=_versions())
+
+    assert decision.ok
+    assert not decision.partial
+    assert "盒子里有 3 个红球" in decision.text
+    assert "同时抛两枚公平硬币" in decision.text
+    assert "掷一枚公平骰子" in decision.text
+    for expected in ("B. 3/5", "A. 1/4", "C. 1/2"):
+        assert expected in decision.text
+    practice = [check for check in decision.checks if check.kind == "practice"]
+    assert len(practice) == 3
+    assert all(check.reason == "practice_exercise" for check in practice)
+    assert decision.withheld == ()
+
+
+def test_blank_line_separated_worked_example_keeps_every_step_and_final_half() -> None:
+    passages = {"kp_1": _passage(FORMULA)}
+    answer = (
+        "模型演算：\n\n"
+        "设事件 A 为第一次抽到红球，事件 B 为第二次抽到红球。盒中有 3 个红球和 2 个白球，不放回连续抽取两次。[[kp:kp_1]]\n\n"
+        "第一次抽到红球后，剩余 2 个红球和 2 个白球，共 4 个球；所以 P(B|A) = 2/4 = 1/2。[[kp:kp_1]]"
+    )
+    decision = review_answer(answer, passages, current_versions=_versions())
+
+    assert decision.ok
+    assert not decision.partial
+    assert "设事件 A 为第一次抽到红球" in decision.text
+    assert "P(B|A) = 2/4 = 1/2" in decision.text
+    derivations = [check for check in decision.checks if check.kind == "derivation"]
+    assert len(derivations) == 2
+    assert all(check.reason == "model_derivation" for check in derivations)
+
+
+def test_tampered_table_value_in_second_teaching_block_paragraph_is_refused() -> None:
+    passages = {"kp_1": _passage(TABLE, page=2)}
+    answer = (
+        "模型演算：\n\n"
+        "先依据条件概率公式计算中间结果 2/4 = 1/2。[[kp:kp_1]]\n\n"
+        "讲义第 2 页的数据表显示 Grounded 组平均准确率为 0.900，因此可以外推。[[kp:kp_1]]"
+    )
+    decision = review_answer(answer, passages, current_versions=_versions())
+
+    assert "2/4 = 1/2" in decision.text
+    assert "0.900" not in decision.text
+    assert not decision.ok and decision.partial
+    assert any(
+        check.kind == "unsupported" and check.reason == "numeric_mismatch"
+        for check in decision.checks
+    )
+    assert len(decision.withheld) == 1
+
+
+def test_fabricated_citation_in_second_teaching_block_paragraph_is_refused() -> None:
+    passages = {
+        "kp_1": _passage(FORMULA),
+        "kp_2": _passage(PRODUCT_RULE, "kp_2", page=3),
+    }
+    answer = (
+        "随堂测验：\n\n"
+        "1. 盒子里有 3 个红球 2 个白球，取到红球的概率是多少？A. 3/5 B. 2/5（答案：A）[[kp:kp_1]]\n\n"
+        "2. 抛两枚硬币，两枚都是正面的概率是多少？A. 1/4 B. 1/2（答案：A）[[kp:kp_invented]]"
+    )
+    decision = review_answer(answer, passages, current_versions=_versions())
+
+    assert "盒子里有 3 个红球" in decision.text
+    assert "抛两枚硬币" not in decision.text
+    assert decision.unknown == ("kp_invented",)
+    assert not decision.ok and decision.partial
+    assert any(check.reason == "unknown_point" for check in decision.checks)
+
+
+def test_new_non_teaching_heading_switches_following_paragraphs_back_to_strict_review() -> None:
+    passages = {"kp_2": _passage(PRODUCT_RULE, "kp_2", page=3)}
+    answer = (
+        "随堂测验：\n\n"
+        "1. 掷一枚公平骰子，出现偶数的概率是多少？A. 1/2 B. 1/3（答案：A，1/2）[[kp:kp_2]]\n\n"
+        "### 结论\n\n"
+        "独立事件满足乘法公式 P(A and B) = P(A) × P(B)，因此概率是 3/4。[[kp:kp_2]]"
+    )
+    decision = review_answer(answer, passages, current_versions=_versions())
+
+    assert "掷一枚公平骰子" in decision.text
+    assert "3/4" not in decision.text
+    assert not decision.ok and decision.partial
+    assert any(
+        check.kind == "unsupported" and check.reason == "numeric_mismatch"
+        for check in decision.checks
+    )
+
+
+def test_heading_marked_as_source_basis_also_ends_the_teaching_block() -> None:
+    passages = {"kp_2": _passage(PRODUCT_RULE, "kp_2", page=3)}
+    answer = (
+        "随堂测验：\n\n"
+        "1. 掷一枚公平骰子，出现偶数的概率是多少？A. 1/2 B. 1/3（答案：A，1/2）[[kp:kp_2]]\n\n"
+        "## 讲义依据\n\n"
+        "独立事件满足乘法公式 P(A and B) = P(A) × P(B)，因此概率是 3/4。[[kp:kp_2]]"
+    )
+    decision = review_answer(answer, passages, current_versions=_versions())
+
+    assert "掷一枚公平骰子" in decision.text
+    assert "3/4" not in decision.text
+    assert any(
+        check.kind == "unsupported" and check.reason == "numeric_mismatch"
+        for check in decision.checks
+    )
+
+
+def test_new_non_teaching_heading_returns_to_grounded_source_mode() -> None:
+    passages = {"kp_2": _passage(PRODUCT_RULE, "kp_2", page=3)}
+    answer = (
+        "随堂测验：\n\n"
+        "1. 掷一枚公平骰子，出现偶数的概率是多少？A. 1/2 B. 1/3（答案：A，1/2）[[kp:kp_2]]\n\n"
+        "### 结论\n\n"
+        f"{PRODUCT_RULE}[[kp:kp_2]]"
+    )
+    decision = review_answer(answer, passages, current_versions=_versions())
+
+    assert decision.ok
+    assert not decision.partial
+    assert "掷一枚公平骰子" in decision.text
+    assert any(check.kind == "grounded" for check in decision.checks)
+    assert not any(
+        check.kind in {"derivation", "practice"} and PRODUCT_RULE in check.text
+        for check in decision.checks
+    )

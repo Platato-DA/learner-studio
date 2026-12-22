@@ -1109,32 +1109,6 @@ _TEACHING_LABEL_LINE = re.compile(
 )
 
 
-def _fold_teaching_labels(answer: str) -> str:
-    """Attach a stand-alone ``模型演算：``/``随堂测验：`` heading line to the
-    paragraph under it so heading separation cannot split the labelled block."""
-    if not answer or not any(
-        _TEACHING_LABEL_LINE.match(line) for line in answer.splitlines()
-    ):
-        return answer
-    lines = answer.splitlines()
-    output: list[str] = []
-    pending: str | None = None
-    for line in lines:
-        if pending is None and _TEACHING_LABEL_LINE.match(line):
-            pending = re.sub(r"^\s*#{1,6}\s*", "", line.strip())
-            continue
-        if pending is not None:
-            if not line.strip():
-                continue
-            output.append(f"{pending} {line.lstrip()}")
-            pending = None
-            continue
-        output.append(line)
-    if pending is not None:
-        output.append(pending)
-    return "\n".join(output)
-
-
 #: A sentence that attributes a specific fact back to the source page. New
 #: example numbers are expected in a derivation; numbers inside an attributed
 #: source sentence are still held to the cited page's values.
@@ -1160,6 +1134,16 @@ def _declared_teaching(block: str) -> tuple[str, str] | None:
         return None
     kind = "practice" if _PRACTICE_LABEL_PATTERN.search(match.group("label")) else "derivation"
     return kind, body
+
+
+def _teaching_heading_kind(paragraph: str) -> str | None:
+    """Kind of a stand-alone teaching label line, else ``None``."""
+    stripped = paragraph.strip()
+    if not stripped or "\n" in stripped:
+        return None
+    if _TEACHING_LABEL_LINE.match(stripped) is None:
+        return None
+    return "practice" if _PRACTICE_LABEL_PATTERN.search(stripped) else "derivation"
 
 
 def _quoted_excerpts_match(block: str, quotes: Sequence[str]) -> bool:
@@ -1190,14 +1174,41 @@ def _teaching_source_numbers_match(block: str, quotes: Sequence[str], pages: set
 
 
 def _review_units(answer: str, *, detect_teaching: bool = True) -> Iterable[object]:
-    """Paragraph-level review units: labelled teaching paragraphs stay whole so
-    their citation markers and calculations can be checked as one block."""
+    """Paragraph-level review units: a labelled teaching block stays whole.
+
+    A stand-alone ``模型演算：`` / ``随堂测验：`` heading (or an inline labelled
+    paragraph) opens a teaching block. Its scope continues over the following
+    cited paragraphs until a new non-teaching heading line (for example
+    ``## 讲义依据`` / ``### 结论``) switches the rest of the answer back to the
+    ordinary strict review. Every paragraph in the block is still checked by
+    the caller for unknown/stale ids, fabricated quotations and altered
+    source facts; an uncited paragraph falls back to the ordinary rules.
+    """
+    active: str | None = None
     for paragraph in _merge_attachment_blocks(_paragraphs(answer)):
-        if detect_teaching:
-            declared = _declared_teaching(paragraph)
-            if declared is not None and CITATION_PATTERN.search(paragraph):
-                yield (declared[0], declared[1], paragraph)
-                continue
+        if not detect_teaching:
+            yield from _paragraph_units(paragraph)
+            continue
+        heading_kind = _teaching_heading_kind(paragraph)
+        if heading_kind is not None:
+            active = heading_kind
+            continue
+        if active is not None and heading_parts(paragraph.strip()) is not None:
+            active = None
+            yield from _paragraph_units(paragraph)
+            continue
+        declared = _declared_teaching(paragraph)
+        if declared is not None:
+            kind, body = declared
+            active = kind
+            if CITATION_PATTERN.search(paragraph):
+                yield (kind, body, paragraph)
+            else:
+                yield from _paragraph_units(paragraph)
+            continue
+        if active is not None and CITATION_PATTERN.search(paragraph):
+            yield (active, paragraph, paragraph)
+            continue
         yield from _paragraph_units(paragraph)
 
 
@@ -1781,7 +1792,7 @@ def review_answer(
         return checked[point_id]
 
     for unit in _review_units(
-        separate_heading_lines(_fold_teaching_labels(answer), CITATION_PATTERN),
+        separate_heading_lines(answer, CITATION_PATTERN),
         detect_teaching=not user_image,
     ):
         if isinstance(unit, tuple):
