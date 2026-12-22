@@ -72,7 +72,9 @@ def env(tmp_path):
 
 
 def _import(env, course, filename: str, data: bytes):
-    material = env.materials.import_material(course.id, filename=filename, data=data, background=False)
+    material = env.materials.import_material(
+        course.id, filename=filename, data=data, background=False
+    )
     assert material.status == "ready"
     return material
 
@@ -157,3 +159,35 @@ def test_probability_handout_filename_opts_a_course_in(env) -> None:
     )
     _import(env, course, "probability-handout.pdf", data)
     assert env.store.status(course.id)["available"] is True
+
+
+@pytest.mark.parametrize(
+    ("name", "filename", "eligible"),
+    [
+        ("概率论基础", "lecture.pdf", True),
+        ("Probability Theory", "lecture.pdf", True),
+        ("Introduction to Probability", "lecture.pdf", True),
+        ("Low Probability", "lecture.pdf", False),
+        ("课程", "概率论 第1讲.pdf", True),
+        ("课程", "probability-handout.pdf", True),
+        ("课程", "non-probability-handout.pdf", False),
+        ("课程", "不是概率论.pdf", False),
+        ("课程", "improbability.pdf", False),
+        ("课程", "中奖概率分析.pdf", False),
+        ("非概率论", "probability-handout.pdf", False),
+        ("不含概率论", "lecture.pdf", False),
+        ("不涉及概率论", "lecture.pdf", False),
+        ("无关概率论", "lecture.pdf", False),
+        ("Not a probability course", "lecture.pdf", False),
+        ("Nonprobability Theory", "lecture.pdf", False),
+    ],
+)
+def test_only_explicit_titles_opt_in(env, name, filename, eligible) -> None:
+    course = env.courses.create(
+        name=name,
+        description="Probability theory",
+        instructions="概率论基础",
+        subject_family="stem",
+    )
+    _import(env, course, filename, ENGLISH_PAPER)
+    assert env.store._pilot_eligible(course) is eligible

@@ -494,22 +494,27 @@ export function pilotDelayedLock(
   };
 }
 
-/**
- * Frontend half of the probability pilot qualification check. The server is
- * authoritative; a course page whose own title/description or selected
- * handout never names probability (and is not the built-in sample) must not
- * mount the pilot card at all. Callers that do not yet pass any course context
- * leave the decision to the server response.
- */
+// Keep the accepted titles and exclusions aligned with ProbabilityPilotStore.
+const negativeTitle = /(?:非|不是|并非|不含|不涉及|无关|不讲|不学|不属于)\s*概率|与\s*概率(?:论)?\s*无关|(?:^|[^a-z0-9])(?:not\s+(?:a\s+)?|non\s*|no\s+|without\s+)probability(?![a-z0-9])/i
+const probabilityTitle = /概率(?:论|课程|课件|讲义|基础|入门|教程|与统计)|^(?:intro(?:duction)? to |(?:applied|basic|elementary|advanced) )?probability$|(?:^|[^a-z0-9])probability\s+(?:theory|course|handout|lectures?|notes|basics|class|(?:and|&) statistics|\d+)(?![a-z0-9])/i
+
+function pilotTitle(value: string): string {
+  return value.replace(/\.[a-zA-Z]{2,5}$/, "").replace(/[\s_.-]+/g, " ").trim()
+}
+
 export function probabilityPilotEligible(input: {
   subjectFamily?: string
   courseName?: string
-  courseDescription?: string
+  registeredSample?: boolean
   materialFilename?: string
+  materialFilenames?: string[]
 }): boolean {
-  if (input.subjectFamily === "humanities") return false
-  const signals = [input.courseName, input.courseDescription, input.materialFilename]
-    .filter((value): value is string => typeof value === "string" && value.trim().length > 0)
-  if (!signals.length) return true
-  return signals.some(value => /概率|probability/i.test(value))
+  if (input.registeredSample) return true
+  const title = pilotTitle(input.courseName ?? "")
+  if (input.subjectFamily === "humanities" || negativeTitle.test(title)) return false
+  if (probabilityTitle.test(title)) return true
+  return (input.materialFilenames ?? [input.materialFilename ?? ""]).some(value => {
+    const filename = pilotTitle(value)
+    return !negativeTitle.test(filename) && probabilityTitle.test(filename)
+  })
 }

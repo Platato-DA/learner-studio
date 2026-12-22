@@ -20,7 +20,6 @@ from .provider_runtime import (
     supported_search_providers_hint,
 )
 
-
 _TEST_FAILURE_SUMMARIES = {
     "auth_failed": (
         "The model provider rejected the configured credentials. "
@@ -92,7 +91,9 @@ def classify_test_failure(exc: Exception) -> tuple[str, str]:
             code = "provider_unavailable"
         elif re.search(r"transport|connection (?:reset|refused|interrupted)|network|offline", text):
             code = "provider_transport"
-        elif re.search(r"llm_not_configured|no (?:usable )?(?:chat )?model (?:is )?configured", text):
+        elif re.search(
+            r"llm_not_configured|no (?:usable )?(?:chat )?model (?:is )?configured", text
+        ):
             code = "llm_not_configured"
     summary = _TEST_FAILURE_SUMMARIES.get(code) or user_error_summary(mapped)
     return summary, code or "llm_error"

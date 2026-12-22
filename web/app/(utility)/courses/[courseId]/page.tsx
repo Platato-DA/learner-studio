@@ -23,6 +23,8 @@ import { CourseChatRail } from "@/features/learner-studio/CourseChatRail";
 import { courseScope, studioConversationHref } from "@/lib/studio-conversation";
 import { activeWorkspaceId } from "@/lib/workspace-scope";
 import { CourseMaterials, type CourseMaterialAction, type CourseMaterialsReadiness } from "@/features/learner-studio/CourseMaterials";
+import { listCourseMaterials } from "@/lib/course-materials-api";
+import { listSampleSpaces } from "@/lib/sample-spaces-api";
 import { ProbabilityPilot } from "@/features/learner-studio/ProbabilityPilot";
 import { useStudioCopy } from "@/features/learner-studio/copy";
 import { StudioCard, StudioEvidenceBadge, StudioHero, StudioPill } from "@/features/learner-studio/StudioUI";
@@ -92,6 +94,8 @@ export default function CourseDetailPage() {
   const [sessionsError, setSessionsError] = useState(false);
   const [editOpen, setEditOpen] = useState(false);
   const [deleteOpen, setDeleteOpen] = useState(false);
+  const [materialsCount, setMaterialsCount] = useState<number | null>();
+  const [probabilitySampleId, setProbabilitySampleId] = useState<string | null>(null);
   const [deleteMaterials, setDeleteMaterials] = useState(false);
   const [deleteBusy, setDeleteBusy] = useState(false);
   const [deleteError, setDeleteError] = useState<string | null>(null);
@@ -218,6 +222,33 @@ export default function CourseDetailPage() {
     void load();
   }, [identityEpoch, load]);
 
+  useEffect(() => {
+    let current = true;
+    setProbabilitySampleId(null);
+    void listSampleSpaces(activeWorkspaceId() || undefined).then((samples) => {
+      if (current) setProbabilitySampleId(samples.find((item) => item.key === "probability")?.course_id ?? null);
+    }).catch(() => {
+      // Unavailable registration cannot opt a course in.
+    });
+    return () => { current = false; };
+  }, [courseId, identityEpoch]);
+
+  // Recheck on every open and after uploads/removals. Ignore responses from
+  // a closed dialog or a superseded list, including across account switches.
+  const liveCount = materialsReadiness?.courseId === courseId ? materialsReadiness.materialCount : undefined;
+  useEffect(() => {
+    if (!deleteOpen) return;
+    let current = true;
+    setMaterialsCount(undefined);
+    setDeleteMaterials(false);
+    void listCourseMaterials(courseId).then(({ materials }) => {
+      if (current) setMaterialsCount(materials.length);
+    }).catch(() => {
+      if (current) setMaterialsCount(null);
+    });
+    return () => { current = false; };
+  }, [courseId, identityEpoch, deleteOpen, liveCount]);
+
   const courseSessions = useMemo(
     () =>
       sessions.filter((session) => session.preferences?.course_id === courseId),
@@ -329,7 +360,6 @@ export default function CourseDetailPage() {
   }, [course, deleteMaterials, router, t]);
 
   const materialsPath = state?.materials?.path || (course ? `course-materials/${course.id}/` : "");
-  const materialsCount = state?.materials?.count;
 
   if (loading) {
     return (
@@ -524,6 +554,7 @@ export default function CourseDetailPage() {
                     setMenuOpen(false);
                     setDeleteError(null);
                     setDeleteMaterials(false);
+                    setMaterialsCount(undefined);
                     setDeleteOpen(true);
                   }}
                   className="flex w-full items-center gap-2 rounded-lg px-2 py-1.5 text-[var(--destructive)] hover:bg-[var(--muted)]"
@@ -568,7 +599,7 @@ export default function CourseDetailPage() {
               visible={selectedPanel === "materials" || selectedPanel === "points"}
               action={materialAction} active={selectedPanel === "materials"} humanities={course.subject_family === "humanities"}
               onReadinessChange={setMaterialsReadiness}
-              renderPractice={(material, removed, refreshMaterials) => (
+              renderPractice={(material, removed, refreshMaterials, filenames) => (
                 <ProbabilityPilot
                   key={JSON.stringify([material.id, material.version, material.status, removed])}
                   courseId={courseId}
@@ -577,8 +608,8 @@ export default function CourseDetailPage() {
                   onMaterialChanged={refreshMaterials}
                   subjectFamily={course.subject_family}
                   courseName={course.name}
-                  courseDescription={course.description}
-                  materialFilename={material.filename}
+                  registeredSample={courseId === probabilitySampleId}
+                  materialFilenames={filenames}
                   workspace={activeWorkspaceId() || undefined}
                   visible={selectedPanel === "materials" || selectedPanel === "points"}
                   className="mb-4"
@@ -712,7 +743,7 @@ export default function CourseDetailPage() {
               type="checkbox"
               checked={deleteMaterials}
               onChange={(event) => setDeleteMaterials(event.target.checked)}
-              disabled={deleteBusy}
+              disabled={deleteBusy || typeof materialsCount !== "number"}
               className="mt-0.5"
             />
             <span>
@@ -732,9 +763,11 @@ export default function CourseDetailPage() {
                 {typeof materialsCount === "number" ? (
                   <>
                     {" "}
-                    {ux(`当前共有 ${materialsCount} 份资料。`, `${materialsCount} uploaded file${materialsCount === 1 ? "" : "s"} are present.`)}
+                    {ux(`当前共有 ${materialsCount} 份资料。`, `${materialsCount} uploaded file${materialsCount === 1 ? " is" : "s are"} present.`)}
                   </>
-                ) : null}
+                ) : materialsCount === null
+                  ? ux(" 暂时无法核实资料数量，原件将保留。", " Unable to verify the file count. Originals will be kept.")
+                  : ux(" 正在核对资料数量…", " Checking the file count…")}
               </span>
             </span>
           </label>

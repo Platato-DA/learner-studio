@@ -696,9 +696,25 @@ def test_real_upload_then_pilot_flow_with_stale_delete_clear_and_replay(api):
     )
 
 
-def test_non_probability_course_status_returns_404_not_a_pilot_payload(api) -> None:
+@pytest.mark.parametrize(
+    ("name", "description"),
+    [
+        ("合同法基础", ""),
+        ("English Linguistics II", "This is a syntax seminar, not a probability course."),
+        ("合同法案例研读", "只读判例，不涉及概率论。"),
+        ("English Research Paper", ""),
+        ("非概率论课程", "概率论基础"),
+        ("Not a probability course", "Probability theory"),
+    ],
+)
+def test_non_probability_course_status_returns_404_not_a_pilot_payload(
+    api, name, description
+) -> None:
     client = api["client"]
-    other = api["courses"].create(name="合同法基础", subject_family="general")
+    other = api["courses"].create(
+        name=name, description=description, instructions="概率论基础", subject_family="general"
+    )
+    assert _upload(client, other.id, HANDOUT_V1, "lecture.pdf").status_code == 200
     response = client.get(f"/api/learner/courses/{other.id}/probability-pilot/status")
     assert response.status_code == 404
     assert response.json()["detail"] == "probability_pilot_not_eligible"

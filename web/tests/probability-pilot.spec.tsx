@@ -331,6 +331,7 @@ function renderPilot(props: Partial<Parameters<typeof ProbabilityPilot>[0]> = {}
     <ProbabilityPilot
       courseId="course-1"
       subjectFamily="stem"
+      courseName="概率论基础"
       workspace="ws-1"
       {...props}
     />,
@@ -1017,7 +1018,7 @@ it("centres offscreen feedback inside the course without scrolling the page or n
 
   const { container } = render(
     <main className="dt-page-surface">
-      <ProbabilityPilot courseId="course-1" subjectFamily="stem" />
+      <ProbabilityPilot courseId="course-1" subjectFamily="stem" courseName="概率论基础" />
     </main>,
   );
   const scroller = container.querySelector<HTMLElement>("main")!;
@@ -1485,7 +1486,6 @@ it("does not fetch or render for a non-probability course while the probability 
   fixture.getProbabilityPilotStatus.mockResolvedValue(payload());
   const contract = renderPilot({
     courseName: "Contract Law Foundations",
-    courseDescription: "Facts, issues and rules",
     materialFilename: "contract-law.pdf",
   });
   expect(screen.queryByText("Probability · local pilot")).toBeNull();
@@ -1494,7 +1494,6 @@ it("does not fetch or render for a non-probability course while the probability 
 
   renderPilot({
     courseName: "示例 · 概率论入门 / Introduction to Probability",
-    courseDescription: "条件概率与独立",
     materialFilename: "sample-introduction-to-probability.pdf",
   });
   expect(await screen.findByText("Probability · local pilot")).toBeVisible();
@@ -1515,4 +1514,37 @@ it("hides the pilot when the server marks the course as not eligible", async () 
   await waitFor(() => expect(fixture.getProbabilityPilotStatus).toHaveBeenCalledTimes(1));
   expect(screen.queryByText("Probability · local pilot")).toBeNull();
   expect(screen.queryByRole("alert")).toBeNull();
+});
+
+it.each([
+  ["Low Probability", "lecture.pdf"],
+  ["课程", "non-probability-handout.pdf"],
+  ["课程", "不是概率论.pdf"],
+  ["课程", "improbability.pdf"],
+  ["课程", "中奖概率分析.pdf"],
+  ["非概率论", "probability-handout.pdf"],
+  ["不含概率论", "lecture.pdf"],
+  ["不涉及概率论", "lecture.pdf"],
+  ["无关概率论", "lecture.pdf"],
+  ["Not a probability course", "lecture.pdf"],
+  ["Nonprobability Theory", "lecture.pdf"],
+  ["", ""],
+])("does not request a pilot for %s / %s", (courseName, materialFilename) => {
+  renderPilot({ courseName, materialFilename });
+  expect(fixture.getProbabilityPilotStatus).not.toHaveBeenCalled();
+  expect(screen.queryByText("Probability · local pilot")).toBeNull();
+});
+
+it.each([
+  ["概率论基础", "lecture.pdf", false],
+  ["Probability Theory", "lecture.pdf", false],
+  ["Introduction to Probability", "lecture.pdf", false],
+  ["课程", "概率论 第1讲.pdf", false],
+  ["课程", "probability-handout.pdf", false],
+  ["改名后的示例", "lecture.pdf", true],
+])("mounts an eligible pilot for %s / %s", async (courseName, materialFilename, registeredSample) => {
+  fixture.getProbabilityPilotStatus.mockResolvedValue(payload());
+  renderPilot({ courseName, materialFilename, registeredSample });
+  expect(await screen.findByText("Probability · local pilot")).toBeVisible();
+  expect(fixture.getProbabilityPilotStatus).toHaveBeenCalledTimes(1);
 });

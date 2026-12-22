@@ -3,6 +3,8 @@ kept, while source claims, citations and concatenated output stay honest."""
 
 from __future__ import annotations
 
+import pytest
+
 from deeptutor.services.course_materials.grounding import (
     Passage,
     answer_contract,
@@ -339,3 +341,58 @@ def test_new_non_teaching_heading_returns_to_grounded_source_mode() -> None:
         check.kind in {"derivation", "practice"} and PRODUCT_RULE in check.text
         for check in decision.checks
     )
+
+
+@pytest.mark.parametrize("label", ["模型演算：", "随堂测验："])
+@pytest.mark.parametrize(
+    "claim",
+    [
+        "讲义表1原值为97%",
+        "讲义表1：通过率97%",
+        "讲义原文：“必胜”",
+        "讲义中通过率97%",
+        "图 1 通过率97%",
+        "Source data: 97%",
+        "Table 1: 97%",
+        "Handout: 97%",
+        '原文："win"',
+        "按讲义第 2 页公式，表1原值97%",
+        "按讲义第 2 页公式，讲义中通过率97%",
+        "按讲义第 9 页公式，袋内 3 红 2 白算得 1/2",
+    ],
+)
+def test_teaching_requires_source_values_and_short_quotes(label: str, claim: str) -> None:
+    passages = {"kp_1": _passage(FORMULA + "讲义表1显示通过率为62%。")}
+    decision = review_answer(
+        f"{label}\n\n先取红球，余下 2 红 2 白。[[kp:kp_1]]\n\n{claim}[[kp:kp_1]]",
+        passages,
+        current_versions=_versions(),
+    )
+    assert decision.partial and not decision.ok
+    assert "先取红球" in decision.text and claim not in decision.text
+    assert len(decision.withheld) == 1
+    assert decision.content_metadata["grounding_notice"] == "withheld_content"
+
+
+@pytest.mark.parametrize("label", ["模型演算：", "随堂测验："])
+def test_teaching_can_apply_a_cited_formula_and_quote_a_real_short_word(label: str) -> None:
+    passages = {"kp_1": _passage(FORMULA + "讲义表1显示通过率为62%。")}
+    decision = review_answer(
+        f"{label}按讲义第 2 页公式，袋内 3 红 2 白算得 1/2。[[kp:kp_1]]\n\n"
+        "讲义原文：“概率”。讲义表1：通过率62%。[[kp:kp_1]]",
+        passages,
+        current_versions=_versions(),
+    )
+    assert decision.ok and not decision.partial
+    assert "1/2" in decision.text and "“概率”" in decision.text and "62%" in decision.text
+
+
+@pytest.mark.parametrize("prefix", ["模型演算：", "**模型演算：** ", "**模型演算**："])
+def test_teaching_preserves_emphasis_on_first_word(prefix: str) -> None:
+    decision = review_answer(
+        f"{prefix}**先取红球**。[[kp:kp_1]]",
+        {"kp_1": _passage(FORMULA)},
+        current_versions=_versions(),
+    )
+    assert decision.ok and decision.text.startswith("**先取红球**")
+    assert decision.checks[0].kind == "derivation"

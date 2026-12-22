@@ -59,6 +59,7 @@ export type CourseMaterialsReadiness = {
   busy: boolean
   reason: 'loading' | 'processing' | 'no-materials' | 'no-points' | 'error' | null
   knowledgePointCount: number
+  materialCount?: number
   readableMaterial?: { id: string; filename: string }
   requiresSelection?: boolean
 }
@@ -340,6 +341,7 @@ type CourseMaterialsProps = {
     material: { id: string; version?: string; status?: string; filename?: string },
     removed: boolean,
     refreshMaterials: () => void,
+    filenames: string[],
   ) => React.ReactNode
   onReadinessChange?: (readiness: CourseMaterialsReadiness) => void
 }
@@ -595,6 +597,7 @@ function CourseMaterialsView({
             : 'no-points'
     return {
       courseId, ready: reason === null, busy, reason, knowledgePointCount,
+      materialCount: loading || loadFailed ? undefined : materials.length,
       requiresSelection: needsSelection || missingSelection,
       readableMaterial: readingMaterial ? { id: readingMaterial.id, filename: readingMaterial.filename } : undefined,
     }
@@ -1041,7 +1044,7 @@ function CourseMaterialsView({
   const reading = batch.filter(inFlight).length
   const practiceSource = selected ?? (missingSelection ? { id: selectedId } : null)
   return <>
-  {!humanities && practiceSource && renderPractice?.(practiceSource, !selected, refreshMaterials)}
+  {!humanities && practiceSource && renderPractice?.(practiceSource, !selected, refreshMaterials, materials.map(file => file.filename))}
   <section hidden={!visible} {...(view !== 'points' && materialDropHandlers(files => { void onBatchUpload(files) }, fileBusy))} className="rounded-2xl border border-[var(--border)] bg-[var(--card)] p-4 sm:p-5">
     <div className="mb-3 flex flex-wrap items-center justify-between gap-3">
       <h2 ref={headingRef} tabIndex={-1} className="font-serif text-lg font-semibold outline-none">{view === 'points' ? copy.courseware.points : copy.courseware.title}</h2>

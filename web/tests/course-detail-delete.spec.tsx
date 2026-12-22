@@ -1,22 +1,42 @@
 // Modified for Learner Studio (upstream DeepTutor v1.6.15); see NOTICE and MODIFICATIONS.md.
-import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { beforeEach, expect, it, vi } from "vitest";
 
 import CourseDetailPage from "@/app/(utility)/courses/[courseId]/page";
+import type { CourseMaterial } from "@/lib/course-materials-api";
 import type { StudyCourse } from "@/lib/courses-api";
 
 vi.mock("@/features/learner-studio/CourseTasks", () => ({ CourseTasks: () => null }));
-// The courseware panel is not this spec's subject; keep it quiet so the page's
-// own alerts are the only ones on screen.
-vi.mock("@/features/learner-studio/CourseMaterials", () => ({ CourseMaterials: () => null }));
+vi.mock("@/features/learner-studio/CourseGlossary", () => ({ CourseGlossary: () => null }));
+vi.mock("@/features/learner-studio/RemovedCourseMaterials", () => ({ RemovedCourseMaterials: () => null }));
+vi.mock("@/features/learner-studio/SourceConversationAction", () => ({ SourceConversationAction: () => null }));
+vi.mock("@/lib/sample-spaces-api", () => ({ listSampleSpaces: async () => [] }));
 
 const fixture = vi.hoisted(() => ({
   course: null as StudyCourse | null,
   listCourses: vi.fn(),
   getCourseState: vi.fn(),
   deleteCourse: vi.fn(),
+  list: vi.fn(),
+  upload: vi.fn(),
+  remove: vi.fn(),
+  status: vi.fn(),
   listAllSessions: vi.fn(),
   push: vi.fn(),
+}));
+
+vi.mock("@/lib/course-materials-api", async (original) => ({
+  ...await original<typeof import("@/lib/course-materials-api")>(),
+  listCourseMaterials: fixture.list,
+  uploadCourseMaterial: fixture.upload,
+  deleteCourseMaterial: fixture.remove,
+  listMaterialPages: async () => ({ pages: [] }),
+  listMaterialJobs: async () => ({ jobs: [] }),
+  streamMaterialJobEvents: vi.fn(),
+}));
+vi.mock("@/lib/probability-pilot-api", async (original) => ({
+  ...await original<typeof import("@/lib/probability-pilot-api")>(),
+  getProbabilityPilotStatus: fixture.status,
 }));
 
 vi.mock("next/navigation", () => ({
@@ -68,6 +88,22 @@ async function openDeleteDialog() {
 beforeEach(() => {
   window.history.replaceState({}, "", "/courses/course-1");
   fixture.course = makeCourse();
+  fixture.status.mockReset();
+  const material: CourseMaterial = {
+    id: "cm-1", course_id: "course-1", filename: "英文 论文.pdf", version: "v1",
+    size_bytes: 10, page_count: 1, page_kind: "page", parser: "text", parser_signature: "sig",
+    status: "ready", reason: "", created_at: 0, updated_at: 0, task_id: "",
+    counts: { available: 1, partial: 0, unavailable: 0, ocr: 0 }, chapters: [],
+    knowledge_points: [], units: [], alignment_version: "", alignment_source: "",
+    alignment_updated_at: 0, resource_id: "",
+  };
+  let files: CourseMaterial[] = [];
+  fixture.list.mockReset().mockImplementation(async () => ({ materials: files, capability: null }));
+  fixture.upload.mockReset().mockImplementation(async () => {
+    files = [material];
+    return { material };
+  });
+  fixture.remove.mockReset().mockImplementation(async () => { files = []; });
   fixture.listCourses.mockImplementation(async () => [fixture.course!]);
   fixture.listAllSessions.mockImplementation(async () => []);
   fixture.getCourseState.mockImplementation(async () => null);
@@ -166,4 +202,61 @@ it("deletes only the course by default and resets the opt-in when the dialog reo
   await waitFor(() =>
     expect(fixture.deleteCourse).toHaveBeenCalledWith("course-1", { deleteMaterials: false }),
   );
+});
+
+async function uploadPaper() {
+  const input = document.querySelector<HTMLInputElement>("input[data-course-material-upload]")!;
+  fireEvent.change(input, { target: { files: [new File(["test"], "英文 论文.pdf", { type: "application/pdf" })] } });
+  await screen.findByRole("button", { name: "Remove material" });
+  expect(fixture.upload).toHaveBeenCalledTimes(1);
+}
+
+it("counts uploads and removals without a page refresh and resets permanent deletion", async () => {
+  render(<CourseDetailPage />);
+  await screen.findByRole("heading", { level: 1, name: "Linear Algebra" });
+  await uploadPaper();
+  for (let attempt = 0; attempt < 2; attempt++) {
+    const dialog = await openDeleteDialog();
+    await waitFor(() => expect(dialog).toHaveTextContent("1 uploaded file"));
+    const checkbox = within(dialog).getByRole("checkbox");
+    expect(checkbox).not.toBeChecked();
+    fireEvent.click(checkbox);
+    expect(checkbox).toBeChecked();
+    expect(dialog).toHaveTextContent("1 uploaded file");
+    fireEvent.click(within(dialog).getByRole("button", { name: "Cancel" }));
+    await waitFor(() => expect(screen.queryByRole("alertdialog")).toBeNull());
+  }
+  fireEvent.click(screen.getByRole("button", { name: "Remove material" }));
+  const remove = await screen.findByRole("alertdialog");
+  fireEvent.click(within(remove).getByRole("button", { name: "Remove" }));
+  await waitFor(() => expect(screen.queryByRole("alertdialog")).toBeNull());
+  expect(fixture.remove).toHaveBeenCalledWith("course-1", "cm-1");
+  const dialog = await openDeleteDialog();
+  await waitFor(() => expect(dialog).toHaveTextContent("0 uploaded files"));
+  expect(within(dialog).getByRole("checkbox")).not.toBeChecked();
+});
+
+it("never presents an unreadable material list as zero files", async () => {
+  render(<CourseDetailPage />);
+  await screen.findByRole("heading", { level: 1, name: "Linear Algebra" });
+  await uploadPaper();
+  fixture.list.mockRejectedValue(new Error("offline"));
+  const dialog = await openDeleteDialog();
+  await waitFor(() => expect(dialog).toHaveTextContent("Unable to verify the file count"));
+  expect(dialog).not.toHaveTextContent("0 uploaded files");
+  expect(within(dialog).getByRole("checkbox")).toBeDisabled();
+});
+
+it.each([
+  ["English Linguistics II", "This is a syntax seminar, not a probability course."],
+  ["合同法案例研读", "只读判例，不涉及概率论。"],
+  ["English Research Paper", ""],
+])("never requests or mounts a probability card for %s", async (name, description) => {
+  fixture.course = { ...makeCourse(), name, description, instructions: "概率论基础", subject_family: "stem" };
+  render(<CourseDetailPage />);
+  await screen.findByRole("heading", { level: 1, name });
+  await uploadPaper();
+  await act(async () => { fireEvent.focus(window); });
+  expect(fixture.status).not.toHaveBeenCalled();
+  expect(screen.queryByText("Probability · local pilot")).toBeNull();
 });

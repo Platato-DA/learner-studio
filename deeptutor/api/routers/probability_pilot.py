@@ -23,9 +23,7 @@ from deeptutor.services.probability_pilot import (
 
 router = APIRouter()
 
-_NOT_FOUND = frozenset(
-    {"unknown_course", "unknown_material", "probability_pilot_not_eligible"}
-)
+_NOT_FOUND = frozenset({"unknown_course", "unknown_material", "probability_pilot_not_eligible"})
 _CONFLICT = frozenset(
     {
         "stale_version",

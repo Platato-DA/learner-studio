@@ -405,8 +405,9 @@ export async function listCourseMaterials(
     materials: CourseMaterial[];
     capability: MaterialCapability;
   }>(response);
+  if (!Array.isArray(payload.materials)) throw new Error("Invalid material list");
   return {
-    materials: Array.isArray(payload.materials) ? payload.materials : [],
+    materials: payload.materials,
     capability: payload.capability,
   };
 }

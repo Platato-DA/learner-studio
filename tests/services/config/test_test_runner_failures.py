@@ -9,7 +9,6 @@ from deeptutor.services.config.test_runner import (
 )
 from deeptutor.services.llm.exceptions import LLMAuthenticationError, LLMTimeoutError
 
-
 RAW_AUTH_DICT = (
     "[custom] Error: {'message': 'Incorrect API key provided.', "
     "'type': 'invalid_request_error', 'code': 'invalid_api_key'}"
@@ -28,7 +27,10 @@ def test_typed_and_text_errors_map_to_the_chat_error_codes() -> None:
     assert classify_test_failure(LLMAuthenticationError("bad key"))[1] == "auth_failed"
     assert classify_test_failure(LLMTimeoutError("slow"))[1] == "timeout"
     assert classify_test_failure(RuntimeError("HTTP 404 model not found"))[1] == "model_not_found"
-    assert classify_test_failure(RuntimeError("Error code: 503 - unavailable"))[1] == "provider_unavailable"
+    assert (
+        classify_test_failure(RuntimeError("Error code: 503 - unavailable"))[1]
+        == "provider_unavailable"
+    )
     assert classify_test_failure(RuntimeError("HTTP 429 rate limit exceeded"))[1] == "rate_limited"
     assert classify_test_failure(RuntimeError("exceeded your current quota"))[1] == "quota_exceeded"
 

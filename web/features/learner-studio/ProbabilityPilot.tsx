@@ -567,19 +567,7 @@ function PageCitationDialog({
   )
 }
 
-export function ProbabilityPilot({
-  courseId,
-  materialId,
-  materialVersion,
-  onMaterialChanged,
-  visible = true,
-  subjectFamily,
-  courseName,
-  courseDescription,
-  materialFilename,
-  workspace,
-  className,
-}: {
+type ProbabilityPilotProps = {
   courseId: string
   materialId?: string
   materialVersion?: string
@@ -587,13 +575,27 @@ export function ProbabilityPilot({
   visible?: boolean
   subjectFamily?: string
   courseName?: string
-  courseDescription?: string
+  registeredSample?: boolean
+  materialFilenames?: string[]
   materialFilename?: string
   workspace?: string
   className?: string
-}) {
+}
+
+export function ProbabilityPilot(props: ProbabilityPilotProps) {
+  return probabilityPilotEligible(props) ? <EligiblePilot {...props} /> : null
+}
+
+function EligiblePilot({
+  courseId,
+  materialId,
+  materialVersion,
+  onMaterialChanged,
+  visible = true,
+  workspace,
+  className,
+}: ProbabilityPilotProps) {
   const { copy: ux, language } = useSpaceCopy()
-  const eligible = probabilityPilotEligible({ subjectFamily, courseName, courseDescription, materialFilename })
   const [payload, setPayload] = useState<PilotPayload | null>(null)
   const payloadRef = useRef<PilotPayload | null>(null)
   const [loading, setLoading] = useState(true)
@@ -697,18 +699,13 @@ export function ProbabilityPilot({
 
   useEffect(() => {
     mounted.current = true
-    if (!eligible) {
-      setHidden(true)
-      setLoading(false)
-      return
-    }
     const controller = new AbortController()
     void loadStatus({ autoOpen: true, signal: controller.signal })
     return () => {
       controller.abort()
       mounted.current = false
     }
-  }, [eligible, loadStatus])
+  }, [loadStatus])
 
   // The course keys this component by file, version and reading status.
   // Refresh after a tab switch as another window may have saved or submitted.
@@ -1042,7 +1039,7 @@ export function ProbabilityPilot({
     ? ux('已满 24 小时，可以开始隔天复测。', '24 hours have passed; the next-day re-check is ready.')
     : ''
 
-  if (hidden || !eligible || (payload?.relevant === false && !notice)) return null
+  if (hidden || (payload?.relevant === false && !notice)) return null
 
   if (!payload) {
     if (loadError) {

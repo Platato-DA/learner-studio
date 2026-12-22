@@ -1091,35 +1091,38 @@ def _supplement_body(block: str) -> str | None:
 #: rule but is not a quotation or factual claim about the handout itself:
 #: worked examples with new numbers, and self-written practice/quizzes.
 _TEACHING_LABEL_PATTERN = re.compile(
-    r"^(?:#{1,6}\s*)?[*_]{0,3}\s*(?P<label>"
+    r"^(?:#{1,6}\s*)?(?P<wrap>\*{1,3}|_{1,3})?\s*(?P<label>"
     r"模型演算|教学演算|演算示例|示例演算|示例练习|随堂测验|随堂练习|补充练习|自拟练习|"
     r"worked\s+example|model\s+(?:derivation|calculation)|derivation|"
     r"practice\s+(?:quiz|exercise|questions?)|practice"
-    r")\s*(?:[（(][^）)\n]{0,80}[）)])?\s*[*_]{0,3}\s*[:：]\s*[*_]{0,3}\s*(?P<body>(?![*_\s]+$).+)$",
+    r")\s*(?:[（(][^）)\n]{0,80}[）)])?\s*"
+    r"(?(wrap)(?:(?P=wrap)\s*[:：]|[:：](?P=wrap))|[:：])\s*(?P<body>.*)$",
     re.IGNORECASE | re.DOTALL,
 )
 _PRACTICE_LABEL_PATTERN = re.compile(r"随堂|练习|测验|practice|quiz", re.IGNORECASE)
-_TEACHING_LABEL_LINE = re.compile(
-    r"^\s*(?:#{1,6}\s*)?[*_]{0,3}\s*(?:"
-    r"模型演算|教学演算|演算示例|示例演算|示例练习|随堂测验|随堂练习|补充练习|自拟练习|"
-    r"worked\s+example|model\s+(?:derivation|calculation)|derivation|"
-    r"practice\s+(?:quiz|exercise|questions?)|practice"
-    r")\s*(?:[（(][^）)\n]{0,80}[）)])?\s*[*_]{0,3}\s*[:：]\s*[*_]{0,3}\s*$",
+
+# Source values and data containers always bind their numbers to the evidence,
+# even in a sentence that also applies a formula.
+_SOURCE_VALUE = re.compile(
+    r"表\s*\d+|表格|数据表|图\s*\d+|图表|table\s*\d+|figure\s*\d+|"
+    r"原文|原值|原数据|讲义原|source\s+(?:value|table|data|figure)",
     re.IGNORECASE,
 )
-
-
-#: A sentence that attributes a specific fact back to the source page. New
-#: example numbers are expected in a derivation; numbers inside an attributed
-#: source sentence are still held to the cited page's values.
-_ATTRIBUTED_SOURCE_PATTERN = re.compile(
-    r"(?:讲义|原文|课件|教材|课本|资料|材料|表格|表\s*\d+|handout|course\s?ware|course\s?material|"
-    r"textbook|source\s+(?:text|page|material)|the\s+original|"
-    r"table\s*\d+|figure\s*\d+|page\s*\d+|第\s*\d+\s*页)"
-    r"[^。！？\n]{0,40}?"
-    r"(?:给出|指出|写道|写到|说明|显示|写明|提到|记载|表明|注明|说|称|"
-    r"中(?:的|为|是|有)|says?|states?|shows?|lists?|reports?|gives?|reads?|contains?)",
+_SOURCE_REFERENCE = re.compile(
+    r"讲义|课件|教材|课本|资料|材料|第\s*\d+\s*页|handout|textbook|page\s*\d+|"
+    r"course\s?ware|course\s?material|source\s+(?:text|page|material)|the\s+original",
     re.IGNORECASE,
+)
+# Only a leading instruction to apply a rule may introduce fresh example
+# numbers. The page locator itself still has to match the cited page.
+_FORMULA_APPLICATION = re.compile(
+    r"^(?:按(?:照)?|依据|根据|套用|利用|应用)\s*(?:讲义|课件|教材|课本|资料|材料)"
+    r"\s*(?:第\s*\d+\s*页)?\s*(?:中的?|的)?(?:条件概率)?公式\s*[,，]"
+)
+# A trailing page in an answer key locates the rule behind the exercise.
+_ANSWER_KEY_PAGE = re.compile(r"(?<=[,，])\s*第\s*\d+\s*页(?=\s*[）)])")
+_CJK_CHAR = re.compile(
+    r"[\u3040-\u30ff\u3400-\u9fff\uac00-\ud7af\uf900-\ufaff\U00020000-\U000323af]"
 )
 _QUOTED_SPAN = re.compile(r"“([^”]+)”|「([^」]+)」|\"([^\"]+)\"")
 
@@ -1141,9 +1144,10 @@ def _teaching_heading_kind(paragraph: str) -> str | None:
     stripped = paragraph.strip()
     if not stripped or "\n" in stripped:
         return None
-    if _TEACHING_LABEL_LINE.match(stripped) is None:
+    match = _TEACHING_LABEL_PATTERN.match(stripped)
+    if not match or match.group("body"):
         return None
-    return "practice" if _PRACTICE_LABEL_PATTERN.search(stripped) else "derivation"
+    return "practice" if _PRACTICE_LABEL_PATTERN.search(match.group("label")) else "derivation"
 
 
 def _quoted_excerpts_match(block: str, quotes: Sequence[str]) -> bool:
@@ -1158,18 +1162,29 @@ def _quoted_excerpts_match(block: str, quotes: Sequence[str]) -> bool:
         if stripped.startswith(">"):
             excerpts.append(stripped.lstrip(">").strip())
     for excerpt in excerpts:
-        normalized = " ".join(excerpt.split()).strip("“”「」\"…。.!！?？ ").casefold()
-        if len(normalized) >= 4 and normalized not in haystack:
+        normalized = " ".join(excerpt.split()).strip('“”「」"…。.!！?？ ').casefold()
+        minimum = 2 if _CJK_CHAR.search(normalized) else 3
+        if len(normalized) >= minimum and normalized not in haystack:
             return False
     return True
 
 
 def _teaching_source_numbers_match(block: str, quotes: Sequence[str], pages: set[int]) -> bool:
     """Numbers in an explicitly source-attributed sentence must match the page."""
-    for sentence in _sentence_parts(block):
-        if _ATTRIBUTED_SOURCE_PATTERN.search(sentence) and _numeric_items(sentence):
-            if not numeric_claims_supported(sentence, quotes, pages=pages or None):
-                return False
+    for sentence in _sentence_parts(CITATION_PATTERN.sub("", block)):
+        if not _SOURCE_VALUE.search(sentence):
+            if re.search(r"[（(]答案\s*[:：]", sentence):
+                for locator in _ANSWER_KEY_PAGE.finditer(sentence):
+                    if not numeric_claims_supported(locator.group(), quotes, pages=pages or None):
+                        return False
+                sentence = _ANSWER_KEY_PAGE.sub("", sentence)
+            application = _FORMULA_APPLICATION.match(sentence)
+            if application and not _SOURCE_REFERENCE.search(sentence[application.end() :]):
+                sentence = application.group()
+            elif not _SOURCE_REFERENCE.search(sentence):
+                continue
+        if not numeric_claims_supported(sentence, quotes, pages=pages or None):
+            return False
     return True
 
 

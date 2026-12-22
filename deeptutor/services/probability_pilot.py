@@ -79,7 +79,25 @@ PILOT_DIR = "probability-pilot"
 #: probability example matches by both its name and its registered slot; a
 #: learner's probability course/handout names itself explicitly. An arbitrary
 #: paper that merely mentions a probability formula is not a pilot course.
-_PILOT_COURSE_SIGNAL = re.compile(r"概率|probability", re.IGNORECASE)
+_PILOT_NEGATION = re.compile(
+    r"(?:非|不是|并非|不含|不涉及|无关|不讲|不学|不属于)\s*概率|与\s*概率(?:论)?\s*无关|"
+    r"(?:^|[^a-z0-9])(?:not\s+(?:a\s+)?|non\s*|no\s+|without\s+)probability(?![a-z0-9])",
+    re.IGNORECASE,
+)
+_PILOT_COURSE_SIGNAL = re.compile(
+    r"概率(?:论|课程|课件|讲义|基础|入门|教程|与统计)|"
+    r"^(?:intro(?:duction)? to |(?:applied|basic|elementary|advanced) )?probability$|"
+    r"(?:^|[^a-z0-9])probability\s+(?:theory|course|handout|lectures?|notes|"
+    r"basics|class|(?:and|&) statistics|\d+)(?![a-z0-9])",
+    re.IGNORECASE,
+)
+
+
+def _pilot_title(title: str) -> str:
+    """Use the same word and filename boundaries as probabilityPilotEligible."""
+    return re.sub(r"[\s_.-]+", " ", re.sub(r"\.[a-zA-Z]{2,5}$", "", title)).strip()
+
+
 _PILOT_NOT_ELIGIBLE = "probability_pilot_not_eligible"
 #: The day boundary for a delayed re-check.  Measured in UTC seconds.
 DELAYED_SECONDS = 24 * 60 * 60
@@ -283,21 +301,20 @@ class ProbabilityPilotStore:
             if isinstance(row, dict)
         ):
             return True
-        texts = [
-            getattr(course, "name", ""),
-            getattr(course, "description", ""),
-            getattr(course, "instructions", ""),
-        ]
+        title = _pilot_title(course.name)
+        if course.subject_family == "humanities" or _PILOT_NEGATION.search(title):
+            return False
+        if _PILOT_COURSE_SIGNAL.search(title):
+            return True
         try:
-            texts.extend(
-                getattr(material, "filename", "")
-                for material in self.materials.list_materials(course.id)
-            )
+            materials = self.materials.list_materials(course.id)
         except Exception:
-            pass
-        return any(
-            _PILOT_COURSE_SIGNAL.search(str(text or "")) for text in texts
-        )
+            return False
+        for material in materials:
+            filename = _pilot_title(material.filename)
+            if not _PILOT_NEGATION.search(filename) and _PILOT_COURSE_SIGNAL.search(filename):
+                return True
+        return False
 
     def _resolve_material(self, course_id: str, material_id: str | None) -> Any | None:
         """Never silently substitute another source for an explicit selection."""
