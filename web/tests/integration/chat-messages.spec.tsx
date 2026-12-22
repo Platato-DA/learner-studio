@@ -338,7 +338,7 @@ describe('empty reply outcomes', () => {
     expect(alert).toHaveTextContent(expected);
     expect(alert).not.toHaveTextContent('secret backend traceback');
     if (expectsSettingsLink) {
-      expect(screen.getByRole('link', { name: 'Configure model' })).toHaveAttribute('href', '/settings/llm');
+      expect(screen.getByRole('link', { name: 'Configure model' })).toHaveAttribute('href', '/settings/general');
     } else {
       expect(screen.queryByRole('link', { name: 'Configure model' })).toBeNull();
     }

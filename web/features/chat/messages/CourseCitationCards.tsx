@@ -88,7 +88,7 @@ export function CourseCitationSources({ course, citations, chat, onOpenCitation 
     })
   }
 
-  if (citations.length === 0 && !grounding?.supplements.length) return null
+  if (citations.length === 0 && !grounding?.supplements.length && !grounding?.withheld && !grounding?.notice) return null
 
   const point = citations.find(row => row.materialId && row.pointId.startsWith('kp_'))
   const original = citations.find(row => row.materialId && row.page && row.version)
@@ -173,6 +173,12 @@ export function CourseCitationSources({ course, citations, chat, onOpenCitation 
             </p>
           ))}
         </div>
+      ) : null}
+
+      {grounding && (grounding.withheld > 0 || grounding.notice === 'withheld_content') ? (
+        <p data-grounding-notice="withheld" role="status" className='mt-2 rounded-lg border border-[var(--warning)]/40 bg-[var(--warning-surface)] px-3 py-2 text-xs leading-6 text-[var(--warning-foreground)]'>
+          {t('Some of this reply could not be checked against the current handout and was not shown; only verified content is displayed.')}
+        </p>
       ) : null}
 
       {!onOpenCitation && <CourseCitationDialog course={course} citation={citation} citations={citations} exactLocation={!chat}

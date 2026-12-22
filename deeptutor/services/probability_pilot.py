@@ -26,6 +26,7 @@ import json
 import math
 import os
 from pathlib import Path
+import re
 import threading
 from typing import Any, Callable
 
@@ -74,6 +75,12 @@ from deeptutor.services.probability_pilot_items import (
 from deeptutor.services.study_backup.locking import study_data_lock
 
 PILOT_DIR = "probability-pilot"
+#: A course opt-in signal for this local probability pilot. The built-in
+#: probability example matches by both its name and its registered slot; a
+#: learner's probability course/handout names itself explicitly. An arbitrary
+#: paper that merely mentions a probability formula is not a pilot course.
+_PILOT_COURSE_SIGNAL = re.compile(r"概率|probability", re.IGNORECASE)
+_PILOT_NOT_ELIGIBLE = "probability_pilot_not_eligible"
 #: The day boundary for a delayed re-check.  Measured in UTC seconds.
 DELAYED_SECONDS = 24 * 60 * 60
 MAX_DRAFT_CHARS = 2000
@@ -249,9 +256,48 @@ class ProbabilityPilotStore:
 
     def _load_course(self, course_id: str) -> Any:
         try:
-            return self.courses.get(course_id)
+            course = self.courses.get(course_id)
         except (CourseNotFoundError, ValueError) as exc:
             raise PilotError("unknown_course") from exc
+        if not self._pilot_eligible(course):
+            raise PilotError(_PILOT_NOT_ELIGIBLE)
+        return course
+
+    def _pilot_eligible(self, course: Any) -> bool:
+        """Only the built-in probability example or a course that names itself
+        as probability teaching may use this local pilot.
+
+        Material content alone is not eligibility: an English paper or another
+        subject can contain a conditional-probability formula and still be an
+        ordinary course page. The learner opts in through the course or
+        handout title, or through the built-in example registration.
+        """
+        try:
+            registered = self.sample_spaces.catalog()
+        except Exception:
+            registered = []
+        if any(
+            str(row.get("key") or "") == "probability"
+            and str(row.get("course_id") or "") == str(getattr(course, "id", ""))
+            for row in registered
+            if isinstance(row, dict)
+        ):
+            return True
+        texts = [
+            getattr(course, "name", ""),
+            getattr(course, "description", ""),
+            getattr(course, "instructions", ""),
+        ]
+        try:
+            texts.extend(
+                getattr(material, "filename", "")
+                for material in self.materials.list_materials(course.id)
+            )
+        except Exception:
+            pass
+        return any(
+            _PILOT_COURSE_SIGNAL.search(str(text or "")) for text in texts
+        )
 
     def _resolve_material(self, course_id: str, material_id: str | None) -> Any | None:
         """Never silently substitute another source for an explicit selection."""

@@ -7,6 +7,7 @@ export type ModelConnectionCopy = {
   provider: string
   model: string
   modelHint: string
+  customModelHint: string
   keyLabel: string
   optionalKeyLabel: string
   getKey: string
@@ -57,6 +58,7 @@ export function modelConnectionCopy(zh: boolean): ModelConnectionCopy {
       provider: '服务商',
       model: '模型',
       modelHint: '已预填一个推荐模型，可随时改成服务商支持的其它模型。',
+      customModelHint: '请填写该服务商支持的模型名称（必填）',
       keyLabel: 'API 密钥',
       optionalKeyLabel: 'API 密钥（本地服务要求时填写）',
       getKey: '获取密钥',
@@ -103,6 +105,7 @@ export function modelConnectionCopy(zh: boolean): ModelConnectionCopy {
     provider: 'Provider',
     model: 'Model',
     modelHint: 'A recommended model is filled in; you can change it to any model your provider supports.',
+    customModelHint: 'Enter the model name supported by this provider (required).',
     keyLabel: 'API key',
     optionalKeyLabel: 'API key (if your local server requires one)',
     getKey: 'Get API key',

@@ -3,7 +3,7 @@
 
 import { Fragment, memo, useMemo } from "react";
 import { useTranslation } from "react-i18next";
-import { courseAnswerSegments } from "@/lib/course-citations";
+import { courseAnswerSegments, courseEvidenceLabels } from "@/lib/course-citations";
 
 import AnswerEvidenceMarkdown from "@/components/common/AnswerEvidenceMarkdown";
 import ModelThinkingCard from "@/components/common/ModelThinkingCard";
@@ -55,10 +55,7 @@ function AssistantResponseImpl({
     () => (events?.length ? courseAnswerSegments(events) : []),
     [events],
   );
-  const evidenceLabels = {
-    source: t("Source excerpt"),
-    model: t("Model explanation"),
-  };
+  const evidenceLabels = courseEvidenceLabels(t);
   const displayContent = useSmoothStreamText(content, isStreaming);
   // A locator becomes interactive only when this turn's persisted reading-tool
   // events prove it belongs to the material that was open for the turn. The

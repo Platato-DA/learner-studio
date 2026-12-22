@@ -4,7 +4,10 @@ import Link from 'next/link'
 import { BookOpen, BookmarkPlus, CalendarDays, GraduationCap, Library, PenLine, Undo2 } from 'lucide-react'
 import { useId, useState } from 'react'
 import MarkdownRenderer from '@/components/common/MarkdownRenderer'
+import AnswerEvidenceMarkdown from '@/components/common/AnswerEvidenceMarkdown'
+import { useTranslation } from 'react-i18next'
 import { CourseCitationCards } from '@/features/chat/messages/CourseCitationCards'
+import { courseAnswerSegments, courseEvidenceLabels } from '@/lib/course-citations'
 import { CourseQuizCard } from '@/features/chat/messages/CourseQuizCard'
 import { scopedUrl } from '@/lib/workspace-scope'
 import type { StudyCourse } from '@/lib/courses-api'
@@ -113,6 +116,7 @@ function LearningAnswer({ card, course, workspaceId, onSaveNote, onAskAboutStep 
   onAskAboutStep?: (prompt: string) => void
 }) {
   const copy = useWorkbenchCopy()
+  const { t } = useTranslation()
   const planId = useId()
   const [draft, setDraft] = useState(card.answer.content)
   const [editing, setEditing] = useState(false)
@@ -121,7 +125,7 @@ function LearningAnswer({ card, course, workspaceId, onSaveNote, onAskAboutStep 
   const changed = draft !== card.answer.content
   const primarySource = card.primaryPoint
   const basis = card.evidence.basis
-  const basisLabel = basis === 'course' ? copy.grounded : basis === 'general' ? copy.general : copy.gap
+  const basisLabel = basis === 'course' ? copy.grounded : basis === 'derived' ? copy.derived : basis === 'general' ? copy.general : basis === 'partial' ? copy.partial : copy.gap
 
   return (
     <>
@@ -141,7 +145,14 @@ function LearningAnswer({ card, course, workspaceId, onSaveNote, onAskAboutStep 
         {editing ? (
           <textarea aria-label={copy.edit} rows={9} maxLength={80_000} value={draft} onChange={event => setDraft(event.target.value)} className="w-full resize-y rounded-xl border border-[var(--border)] bg-[var(--background)] p-3 text-sm leading-7 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--ring)]" />
         ) : (
-          <MarkdownRenderer content={draft} allowHtml={false} enableImages={false} enableMermaid={false} />
+          <AnswerEvidenceMarkdown
+            content={draft}
+            segments={courseAnswerSegments(card.events)}
+            labels={courseEvidenceLabels(t)}
+            allowHtml={false}
+            enableImages={false}
+            enableMermaid={false}
+          />
         )}
         {basis === 'general' ? <p className="mt-4 text-xs leading-6 text-[var(--muted-foreground)]">{copy.guide}</p> : null}
         <div className="mt-5 flex flex-wrap gap-2 border-t border-[var(--border)] pt-4">

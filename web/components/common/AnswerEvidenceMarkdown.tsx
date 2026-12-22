@@ -63,26 +63,12 @@ export default function AnswerEvidenceMarkdown({
     : "leading-[1.75]";
 
   if (layout.kind === "summary") {
-    return (
-      <>
-        {content.trim() ? (
-          <MarkdownRenderer content={markdown(layout.text)} {...rendererProps} />
-        ) : null}
-        {layout.evidence.length > 0 && (
-          <ul className={`mb-4 ml-6 list-disc list-outside ${evidenceTextClass}`}>
-            {layout.evidence.map(({ phrase, label }, index) => (
-              <li key={`${label}-${index}`} className="mb-1">
-                <strong className="font-semibold">{label}</strong>
-                {" · "}
-                <code className="rounded bg-[var(--muted)] px-1.5 py-0.5 font-mono text-sm text-[var(--foreground)]">
-                  {phrase.replace(/\s+/g, " ")}
-                </code>
-              </li>
-            ))}
-          </ul>
-        )}
-      </>
-    );
+    // A structured block (list, table, quote, code or reference document) is
+    // rendered once as Markdown. Repeating its segments below in <code> only
+    // duplicated already-rendered prose and exposed raw Markdown delimiters.
+    return content.trim() ? (
+      <MarkdownRenderer content={markdown(layout.text)} {...rendererProps} />
+    ) : null;
   }
 
   return (

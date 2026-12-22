@@ -126,7 +126,7 @@ import { CourseCitationCards, type StudyPassageNavigation } from "./CourseCitati
 import { answerMarkdown, downloadMarkdown } from "@/lib/chat-export";
 import { studyOutcome } from "@/lib/chat-outcome";
 import { StudyRecoveryActions } from "@/features/study-desk/StudyRecoveryActions";
-import { courseAnswerSegments, courseCitationInstanceKey, courseHasInterpretations, notebookCourseCitations } from "@/lib/course-citations";
+import { courseAnswerSegments, courseCitationInstanceKey, courseEvidenceLabels, courseHasInterpretations, notebookCourseCitations } from "@/lib/course-citations";
 import { AgendaTaskAction } from "./AgendaTaskAction";
 
 const SetupCredentialCard = dynamic(
@@ -2432,7 +2432,7 @@ export const ChatMessageList = memo(function ChatMessageList({
         const showActions = msgDone && hasVisibleMarkdownContent(msg.content);
         const events = msg.events ?? [];
         const outcome = msgDone ? studyOutcome(events) : null;
-        const exportText = showActions ? answerMarkdown(msg.content, events, { source: t("Source excerpt"), model: t("Model explanation") }) : "";
+        const exportText = showActions ? answerMarkdown(msg.content, events, courseEvidenceLabels(t)) : "";
         const terminalError = [...events].reverse().find(
           (event) => event.type === "error" && Boolean(event.metadata?.turn_terminal),
         ) ?? (!hasVisibleMarkdownContent(msg.content)
@@ -2584,7 +2584,7 @@ export const ChatMessageList = memo(function ChatMessageList({
                       {copy("去配置模型", "Set up a model")}
                     </button>
                   ) : ["llm_not_configured", "auth_failed", "model_not_found", "quota_exceeded"].includes(errorCode) ? (
-                    <Link href={onConnectModel === undefined ? "/settings/llm" : scopedUrl("/settings/llm")} className={setupClass}>
+                    <Link href={onConnectModel === undefined ? "/settings/general" : scopedUrl("/settings/general")} className={setupClass}>
                       {onConnectModel === undefined ? copy("去配置模型", "Configure model") : copy("检查设置", "Check settings")}
                     </Link>
                   ) : null}

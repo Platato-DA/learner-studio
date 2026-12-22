@@ -46,6 +46,21 @@
 .dt-study-composer {
   padding-bottom: env(safe-area-inset-bottom);
 }
+/* Short or zoomed viewports keep the practice save bar in normal flow so it
+   cannot pin over and cover the question field. Tall viewports may keep it
+   reachable at the bottom of the scrolling page. */
+.manual-practice-actions {
+  position: static;
+  margin-bottom: calc(env(safe-area-inset-bottom) + 0.25rem);
+  padding-bottom: max(0.75rem, env(safe-area-inset-bottom));
+}
+@media (min-height: 640px) {
+  .manual-practice-actions {
+    position: sticky;
+    bottom: 0;
+    z-index: 10;
+  }
+}
 @media (hover: none) {
   .dt-nav-row-actions {
     opacity: 1;
@@ -299,7 +314,7 @@
     --border: rgba(255, 255, 255, 0.12);
     --input: rgba(255, 255, 255, 0.06);
     --ring: #a855f7;
-    --overlay: rgba(0, 0, 0, 0.55);
+    --overlay: rgba(4, 4, 12, 0.72);
     --success: #68dfa0;
     --success-foreground: #bbf7d0;
     --success-surface: rgba(34, 197, 94, 0.14);
@@ -942,6 +957,18 @@
 .dt-surface[data-open="true"] > .dt-dialog-card {
   transform: none;
   transition-duration: var(--motion-panel);
+}
+
+/* Glass modal surfaces must not let the page behind read through their copy.
+   The generic --card token stays translucent for canvas cards; dialogs use a
+   near-opaque pane with a stronger frosted blur instead. */
+.theme-glass .dt-dialog-card {
+  background-color: rgba(22, 20, 36, 0.97);
+  background-image: linear-gradient(180deg, rgba(34, 31, 54, 0.97), rgba(19, 17, 31, 0.98));
+  border-color: rgba(255, 255, 255, 0.18);
+  backdrop-filter: blur(26px) saturate(1.2);
+  -webkit-backdrop-filter: blur(26px) saturate(1.2);
+  box-shadow: 0 24px 64px rgba(0, 0, 0, 0.58);
 }
 
 @starting-style {

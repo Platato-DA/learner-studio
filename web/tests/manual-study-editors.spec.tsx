@@ -227,3 +227,11 @@ it('disables saving in a second editor sharing the same pending draft, preventin
   expect(services.note).toHaveBeenCalledTimes(1)
   await act(async () => pending.resolve({ id: 'single-saved-note', revision: 1 }))
 })
+
+it('keeps the practice action bar in normal flow on short or zoomed viewports', () => {
+  render(<PracticeEditor identity={identity()} mistake onDone={vi.fn()} />)
+  const bar = screen.getByRole('button', { name: 'Save practice' }).closest('.manual-practice-actions')
+  expect(bar).not.toBeNull()
+  expect(bar?.className).not.toMatch(/\bsticky\b/)
+  expect(bar?.className).not.toMatch(/\bbottom-0\b/)
+})

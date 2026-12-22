@@ -64,6 +64,14 @@ export function validLocalDeadline(value: string): boolean {
   return Number.isFinite(date.getTime()) && localDeadlineValue(date.toISOString()) === local
 }
 
+/** Why a deadline entry is unusable, so the form can name the real problem. */
+export function localDeadlineIssue(value: string, badInput = false): 'invalid_day' | 'year_range' | '' {
+  if (badInput) return 'invalid_day'
+  if (value === '' || validLocalDeadline(value)) return ''
+  const year = /^(\d{4})-\d{2}-\d{2}/.exec(value)?.[1]
+  return year && (Number(year) < 2000 || Number(year) > 2100) ? 'year_range' : 'invalid_day'
+}
+
 export function deadlineToIso(value: string): string | null {
   if (!validLocalDeadline(value)) throw new Error('Invalid deadline')
   if (!value) return null

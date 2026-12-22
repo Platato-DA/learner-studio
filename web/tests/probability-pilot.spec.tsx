@@ -1428,3 +1428,91 @@ it("keeps a retired draft readable without inviting a submission against the rep
   expect(screen.queryByRole("button", { name: "Submit answer" })).toBeNull();
   expect(screen.getByRole("button", { name: "Start again on the current version" })).toBeVisible();
 });
+
+it("shows the next-day re-check unlock time only to the minute, without seconds or microseconds", async () => {
+  const lock = delayedInfo({
+    eligible: false,
+    first_independent_at: "2026-12-15T10:00:00.886320Z",
+    unlock_at: "2026-12-16T10:00:00.886320Z",
+    remaining_seconds: 86400,
+    passed: false,
+  });
+  fixture.getProbabilityPilotStatus.mockResolvedValue(
+    activePayload(
+      {
+        stage: "waiting_delayed",
+        role: "new",
+        item: null,
+        can_answer: false,
+        actions: ["next_round"],
+        feedback: attempt({
+          attempt_id: "pa_ind",
+          role: "new",
+          stage_before: "new",
+          verdict: "correct",
+          correct: true,
+          status: "independent_complete",
+          explanation: undefined,
+        }),
+      },
+      {
+        delayed: lock,
+        concepts: [
+          concept("conditional_denominator", {
+            has_active: true,
+            active_stage: "waiting_delayed",
+            first_independent_at: "2026-12-15T10:00:00.886320Z",
+            delayed: lock,
+          }),
+          concept("independence_mutually_exclusive"),
+        ],
+      },
+    ),
+  );
+  renderPilot();
+
+  const time = await waitFor(() => {
+    const element = document.querySelector("time[datetime='2026-12-16T10:00:00.886320Z']");
+    if (!element) throw new Error("delayed unlock time not rendered yet");
+    return element;
+  });
+  expect(time.textContent).toMatch(/\d{1,2}:\d{2}/);
+  expect(time.textContent).not.toMatch(/:\d{2}:\d{2}|\.\d{3,}/);
+  expect(document.body.textContent).not.toContain(".886320");
+});
+
+it("does not fetch or render for a non-probability course while the probability example still mounts", async () => {
+  fixture.getProbabilityPilotStatus.mockResolvedValue(payload());
+  const contract = renderPilot({
+    courseName: "Contract Law Foundations",
+    courseDescription: "Facts, issues and rules",
+    materialFilename: "contract-law.pdf",
+  });
+  expect(screen.queryByText("Probability · local pilot")).toBeNull();
+  expect(fixture.getProbabilityPilotStatus).not.toHaveBeenCalled();
+  contract.unmount();
+
+  renderPilot({
+    courseName: "示例 · 概率论入门 / Introduction to Probability",
+    courseDescription: "条件概率与独立",
+    materialFilename: "sample-introduction-to-probability.pdf",
+  });
+  expect(await screen.findByText("Probability · local pilot")).toBeVisible();
+  expect(fixture.getProbabilityPilotStatus).toHaveBeenCalledTimes(1);
+});
+
+it("hides the pilot when the server marks the course as not eligible", async () => {
+  fixture.getProbabilityPilotStatus.mockRejectedValueOnce(
+    new ApiError({
+      code: "probability_pilot_not_eligible",
+      status: 404,
+      message: "not eligible",
+      retryable: false,
+      scope: "network",
+    }),
+  );
+  renderPilot({ courseName: "示例 · 概率论入门 / Introduction to Probability" });
+  await waitFor(() => expect(fixture.getProbabilityPilotStatus).toHaveBeenCalledTimes(1));
+  expect(screen.queryByText("Probability · local pilot")).toBeNull();
+  expect(screen.queryByRole("alert")).toBeNull();
+});

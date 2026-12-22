@@ -177,7 +177,7 @@ export default function SettingsNav({ onNavigate }: { onNavigate?: (reselectedMo
       page.key === 'connections' ? 'API Key token base url 密钥 凭据 地址 供应商' : '',
       ...Object.values(settingsPageLabel(page.key, page.label)),
       ...Object.values(modelDetail ? {} : group?.label ?? {}),
-      page.key === 'data-migration' ? '隐私 上传 云端 本地 密钥 删除 导出 privacy upload cloud local keys delete export' : '',
+      page.key === 'data-migration' ? '隐私 上传 云端 本地 密钥 加密 删除 导出 photos 照片 图片 扫描 扫描件 视觉 读图 scan scanned image vision privacy upload cloud local keys delete export' : '',
     ]
       .join(' ')
       .toLocaleLowerCase()

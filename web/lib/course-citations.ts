@@ -115,19 +115,40 @@ function courseCitations(rows: unknown[]) {
 
 export type AnswerSegment = {
   text: string
-  basis: 'verbatim' | 'source_excerpt' | 'model_interpretation'
+  basis: 'verbatim' | 'source_excerpt' | 'model_interpretation' | 'model_derivation' | 'practice_exercise'
   citations: string[]
 }
 
-export type EvidenceLabels = { source: string; model: string }
-export const englishEvidenceLabels: EvidenceLabels = { source: 'Source excerpt', model: 'Model explanation' }
+export type EvidenceLabels = { source: string; model: string; derivation?: string; practice?: string }
+export const englishEvidenceLabels: EvidenceLabels = {
+  source: 'Source excerpt',
+  model: 'Model explanation',
+  derivation: 'Model derivation (not source text)',
+  practice: 'Practice exercise (model-written)',
+}
+
+/** Localized labels for the four evidence roles. */
+export function courseEvidenceLabels(t: (key: string) => string): EvidenceLabels {
+  return {
+    source: t('Source excerpt'),
+    model: t('Model explanation'),
+    derivation: t('Model derivation (not source text)'),
+    practice: t('Practice exercise (model-written)'),
+  }
+}
+
+export function evidenceLabelFor(basis: AnswerSegment['basis'], labels: EvidenceLabels): string {
+  if (basis === 'model_derivation') return labels.derivation ?? labels.model
+  if (basis === 'practice_exercise') return labels.practice ?? labels.model
+  return basis === 'model_interpretation' ? labels.model : labels.source
+}
 
 export function readAnswerSegments(rows: unknown): AnswerSegment[] {
   if (!Array.isArray(rows)) return []
   const segments: AnswerSegment[] = []
   for (const row of rows) {
     if (!row || typeof row.text !== 'string' || !row.text.trim()) continue
-    if (!['verbatim', 'source_excerpt', 'model_interpretation'].includes(row.basis)) continue
+    if (!['verbatim', 'source_excerpt', 'model_interpretation', 'model_derivation', 'practice_exercise'].includes(row.basis)) continue
     const citations = Array.isArray(row.citations) ? row.citations.filter((id: unknown) => typeof id === 'string' && id.length > 0) : []
     if (citations.length) segments.push({ text: row.text, basis: row.basis, citations })
   }
@@ -144,7 +165,7 @@ export function courseAnswerSegments(events: ChatEventLike[]): AnswerSegment[] {
         // Course results from before segment receipts retain their checked paragraphs.
         if (!Array.isArray(report.checks)) return []
         return readAnswerSegments(report.checks
-          .filter(check => check?.kind === 'grounded' || check?.kind === 'interpretation')
+          .filter(check => ['grounded', 'interpretation', 'derivation', 'practice'].includes(check?.kind))
           .map(check => ({ ...check, basis: check.reason || 'verbatim' })))
       }
       if (event.metadata?.completed === false) return []
@@ -178,7 +199,7 @@ function answerSegmentLabeling(text: string, segments: AnswerSegment[], labels: 
     const phrase = segment.text.trim()
     const start = text.indexOf(phrase, cursor)
     if (start < 0) continue
-    const label = segment.basis === 'model_interpretation' ? labels.model : labels.source
+    const label = evidenceLabelFor(segment.basis, labels)
     if (label !== matched.at(-1)?.label) changes.push({ start, label })
     matched.push({ phrase, label })
     cursor = start + phrase.length
@@ -241,7 +262,8 @@ export function labelAnswerSegments(text: string, segments: AnswerSegment[], lab
 export function courseHasInterpretations(events: ChatEventLike[]): boolean {
   return events.some(event => {
     const checks = event.type === 'result' && groundingOf(event)?.checks
-    return Array.isArray(checks) && checks.some(check => check?.reason === 'model_interpretation')
+    return Array.isArray(checks) && checks.some(check =>
+      ['model_interpretation', 'model_derivation', 'practice_exercise'].includes(check?.reason))
   })
 }
 
@@ -251,9 +273,21 @@ export function settledCourseEvidence(events: ChatEventLike[]) {
     const record = groundingOf(event)
     if (!record || !Array.isArray(record.citations)) continue
     const citations = courseCitations(record.citations)
+    const withheld = typeof record.withheld === 'number'
+      ? record.withheld
+      : Array.isArray(record.withheld_reasons) ? record.withheld_reasons.length : 0
+    const partial = record.partial === true || withheld > 0 || record.notice === 'withheld_content'
+    const segments = Array.isArray(record.answer_segments) ? readAnswerSegments(record.answer_segments) : []
+    const allTeaching = segments.length > 0 && segments.every(segment =>
+      segment.basis === 'model_derivation' || segment.basis === 'practice_exercise')
+    const basis = record.knowledge_basis === 'general'
+      ? 'general' as const
+      : citations.length
+        ? (partial ? 'partial' as const : allTeaching ? 'derived' as const : 'course' as const)
+        : 'gap' as const
     return {
       courseId: asText(record.course_id),
-      basis: record.knowledge_basis === 'general' ? 'general' as const : citations.length ? 'course' as const : 'gap' as const,
+      basis,
       citations,
     }
   }
@@ -290,10 +324,12 @@ export function collectCourseCitations(events: ChatEventLike[]): CourseCitation[
 export type CourseGrounding = {
   gap: string
   supplements: string[]
+  withheld: number
+  notice: string
 }
 
 export function collectCourseGrounding(events: ChatEventLike[]): CourseGrounding {
-  const empty: CourseGrounding = { gap: '', supplements: [] }
+  const empty: CourseGrounding = { gap: '', supplements: [], withheld: 0, notice: '' }
   for (const event of events) {
     if (event?.type !== 'result') continue
     const record = groundingOf(event)
@@ -302,7 +338,11 @@ export function collectCourseGrounding(events: ChatEventLike[]): CourseGrounding
     const supplements = Array.isArray(record.supplements)
       ? record.supplements.map(asText).filter(Boolean)
       : []
-    if (gap || supplements.length > 0) return { gap, supplements }
+    const withheld = typeof record.withheld === 'number'
+      ? record.withheld
+      : Array.isArray(record.withheld_reasons) ? record.withheld_reasons.length : 0
+    const notice = asText(record.notice) || (record.partial === true || withheld > 0 ? 'withheld_content' : '')
+    if (gap || supplements.length > 0 || notice) return { gap, supplements, withheld, notice }
   }
   return empty
 }

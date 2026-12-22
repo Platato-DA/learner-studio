@@ -260,7 +260,7 @@ def test_self_written_material_is_imported_and_citations_are_checked_on_its_page
 
 def test_material_without_any_matching_evidence_reports_unavailable_and_never_invents_a_quote(env):
     course, material = _course_with_material(
-        env, name="无关材料", filename="grocery.pdf", pages=NO_EVIDENCE_PAGES
+        env, name="概率论无关材料", filename="grocery.pdf", pages=NO_EVIDENCE_PAGES
     )
     status = env.store.status(course.id)
     assert status["mode"] == "material"
@@ -289,7 +289,7 @@ def test_material_without_any_matching_evidence_reports_unavailable_and_never_in
 
 
 def test_course_without_a_readable_material_is_unavailable_and_cannot_start(env):
-    course = env.courses.create(name="空课程", subject_family="stem")
+    course = env.courses.create(name="概率论空课程", subject_family="stem")
     status = env.store.status(course.id)
     assert status["available"] is False
     assert status["reason"] == "no_readable_material"

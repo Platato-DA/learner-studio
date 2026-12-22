@@ -31,6 +31,7 @@ import { apiFetch, apiUrl } from "@/lib/api";
 import { asJsonOrThrow } from "@/shared/api/client";
 import { invalidateLLMOptionsCache } from "@/lib/llm-options";
 import { setModelReasoningEffort } from "@/lib/reasoning-effort";
+import { formatModelTestError } from "@/lib/model-test-errors";
 import { applyExtensionPayload, isUnavailableDraftKey } from "@/lib/settings-extensions";
 import { applyUiPreferenceLocally, putUiPreferencePatch, updateUiPreference, type UiPreferencePatch } from "@/context/ui-preferences";
 import {
@@ -625,7 +626,7 @@ export function useSettings(): SettingsContextValue {
 // ─── Provider ──────────────────────────────────────────────────────────────
 
 export function SettingsProvider({ children }: { children: ReactNode }) {
-  const { t } = useTranslation();
+  const { t, i18n } = useTranslation();
   const router = useRouter();
   // The shell owns the current browser appearance. This provider keeps the
   // settings draft and only applies changes after its save succeeds.
@@ -2035,15 +2036,23 @@ export function SettingsProvider({ children }: { children: ReactNode }) {
         source.onmessage = (event) => {
           if (finished) return;
           try {
+            const zh = String(i18n?.language ?? "").toLowerCase().startsWith("zh");
             const entry = JSON.parse(event.data);
-            const line = `[${entry.type}] ${entry.message || ""}\n`;
+            const entryMessage =
+              entry.type === "failed"
+                ? formatModelTestError(entry.message, {
+                    code: entry.error_code,
+                    zh,
+                  })
+                : entry.message || "";
+            const line = `[${entry.type}] ${entryMessage}\n`;
             setLogs((current) => current + line);
             setModelTests((current) => ({
               ...current,
               [key]: {
                 ...current[key],
                 logs: current[key].logs + line,
-                message: entry.message || current[key].message,
+                message: entryMessage || current[key].message,
               },
             }));
             if (entry.type === "response" && entry.snippet)
@@ -2079,7 +2088,7 @@ export function SettingsProvider({ children }: { children: ReactNode }) {
             // A probe never replaces the catalog or the user's in-progress edits.
             // Metadata is offered to the addressed model for explicit adoption.
             if (entry.type === "completed") finish("success", entry.message);
-            if (entry.type === "failed") finish("failed", entry.message);
+            if (entry.type === "failed") finish("failed", entryMessage);
           } catch {
             finish("failed", t("Could not read the model test result."));
           }
@@ -2087,15 +2096,21 @@ export function SettingsProvider({ children }: { children: ReactNode }) {
         source.onerror = () =>
           finish("failed", t("Diagnostics stream disconnected."));
       } catch (error) {
+        const zh = String(i18n?.language ?? "").toLowerCase().startsWith("zh");
         finish(
           "failed",
-          error instanceof Error
-            ? error.message
-            : t("Could not start diagnostics."),
+          formatModelTestError(
+            error instanceof Error ? error.message : String(error),
+            {
+              code: (error as { code?: unknown } | null)?.code,
+              status: (error as { status?: unknown } | null)?.status,
+              zh,
+            },
+          ),
         );
       }
     },
-    [catalogEditable, draft, t],
+    [catalogEditable, draft, i18n, t],
   );
 
   // ── Tour ────────────────────────────────────────────────────────────────

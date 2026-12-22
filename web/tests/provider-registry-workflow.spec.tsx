@@ -659,3 +659,31 @@ it("P2-03 can explicitly clear one masked key on an older multi-key provider aft
     } finally { cleanup(); }
   }), { numRuns: 10 });
 }, 20_000);
+
+it("clears a masked key and asks for a new one when the provider destination host changes", () => {
+  live.connections = [{
+    id: "xai-1",
+    name: "xAI account",
+    provider: "xai",
+    source_service: "llm",
+    api_key: "***",
+    base_url: "https://api.x.ai/v1",
+    api_version: "",
+  }];
+  render(<Harness page="providers" providerOptions={{
+    llm: [{ value: "xai", label: "xAI", base_url: "https://api.x.ai/v1" }],
+  }} />);
+  fireEvent.click(screen.getByRole("button", { name: /xAI account/ }));
+  const url = screen.getByLabelText("Provider URL") as HTMLInputElement;
+  const key = () => screen.getByLabelText("API key") as HTMLInputElement;
+  expect(url.value).toBe("https://api.x.ai/v1");
+  expect(key().value).toBe("***");
+
+  fireEvent.change(url, { target: { value: "https://api.x.ai/v2" } });
+  expect(key().value).toBe("***");
+  expect(screen.queryByText("Changing the address requires re-entering the API key.")).toBeNull();
+
+  fireEvent.change(url, { target: { value: "https://other.example/v1" } });
+  expect(key().value).toBe("");
+  expect(screen.getByText("Changing the address requires re-entering the API key.")).toBeInTheDocument();
+});

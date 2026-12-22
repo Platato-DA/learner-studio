@@ -694,3 +694,14 @@ def test_real_upload_then_pilot_flow_with_stale_delete_clear_and_replay(api):
         ).status_code
         == 409
     )
+
+
+def test_non_probability_course_status_returns_404_not_a_pilot_payload(api) -> None:
+    client = api["client"]
+    other = api["courses"].create(name="合同法基础", subject_family="general")
+    response = client.get(f"/api/learner/courses/{other.id}/probability-pilot/status")
+    assert response.status_code == 404
+    assert response.json()["detail"] == "probability_pilot_not_eligible"
+    start = client.post(f"/api/learner/courses/{other.id}/probability-pilot/start", json={})
+    assert start.status_code == 404
+    assert start.json()["detail"] == "probability_pilot_not_eligible"

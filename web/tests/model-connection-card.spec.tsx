@@ -174,6 +174,20 @@ describe('ModelConnectionCard', () => {
     )
   })
 
+  it('asks for a required model name when Custom is chosen with an empty model field', async () => {
+    fixture.locale = 'zh'
+    render(<ModelConnectionDialog open onClose={() => {}} />)
+    await screen.findByRole('dialog')
+    fireEvent.change(await screen.findByLabelText('服务商'), { target: { value: 'custom' } })
+    const model = screen.getByRole('combobox', { name: '模型' })
+    expect(model).toHaveValue('')
+    expect(screen.getByText('请填写该服务商支持的模型名称（必填）')).toBeInTheDocument()
+    expect(screen.queryByText('已预填一个推荐模型，可随时改成服务商支持的其它模型。')).toBeNull()
+    fireEvent.change(model, { target: { value: 'my-custom-model' } })
+    expect(screen.queryByText('请填写该服务商支持的模型名称（必填）')).toBeNull()
+    expect(screen.getByText('已预填一个推荐模型，可随时改成服务商支持的其它模型。')).toBeInTheDocument()
+  })
+
   it('runs one test request per click, saves once, reads back and reports connected', async () => {
     const result = connectResult()
     fixture.getModelSetup

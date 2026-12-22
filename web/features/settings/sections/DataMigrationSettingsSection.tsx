@@ -203,6 +203,14 @@ export default function DataMigrationSettingsSection() {
           'Originals and study records are saved on this device. When you ask a question or generate study materials, your question and relevant excerpts go to your selected model. Reading a photo sends the image only after you confirm.',
           '原件和学习记录保存在本机。提问或生成学习成果时，你的问题与相关片段会发给所选模型。用模型读取照片前会单独征得同意。'
         )}</p>
+        <p className="mt-2 text-sm leading-relaxed text-[var(--muted-foreground)]">{text(
+          'API keys are encrypted and kept only on this device. They are never uploaded to third parties or sent to a changed address.',
+          'API 密钥仅加密保存在本机，不会上传到第三方，也不会发往变更后的其他地址。'
+        )}</p>
+        <p className="mt-2 text-sm leading-relaxed text-[var(--muted-foreground)]">{text(
+          'Scanned pages and image originals stay only on this device. A page image is sent to your selected model only after you explicitly confirm reading that single page with a vision model.',
+          '扫描件和图片原件仅保存在本机；只有在你主动点击确认单页视觉读图后，才会把该页图像发送给所选模型。'
+        )}</p>
       </div>
       <LocalDataDirectory chinese={zh} />
       <h2 className="text-lg font-semibold">{text('Data migration', '数据迁移')}</h2>

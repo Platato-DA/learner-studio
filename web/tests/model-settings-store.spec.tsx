@@ -14,6 +14,7 @@ import { modelTestFingerprint, modelTestKey } from "@/lib/model-settings";
 const mocks = vi.hoisted(() => ({
   fetch: vi.fn(),
   router: { push: vi.fn() },
+  language: "en",
 }));
 vi.mock("@/lib/api", () => ({
   apiUrl: (url: string) => url,
@@ -24,7 +25,7 @@ function translate(key: string) {
   return key;
 }
 vi.mock("react-i18next", () => ({
-  useTranslation: () => ({ t: translate }),
+  useTranslation: () => ({ t: translate, i18n: { language: mocks.language } }),
 }));
 const shell = {
   codeBlockTheme: "github",
@@ -253,4 +254,33 @@ it("saving credentials for a retained task provider does not switch away from ch
   )!;
   expect(JSON.parse(options.body).activate).toBe(false);
   expect(settings.draft.services.task.mode).toBe("inherit");
+});
+
+it("maps a failed model test to learner-facing Chinese copy instead of a raw provider dictionary", async () => {
+  mocks.language = "zh";
+  try {
+    await mount();
+    await act(async () =>
+      settings.runDetailedTest("llm", {
+        profileId: "llm-first",
+        modelId: "llm-first-model",
+      }),
+    );
+    act(() => {
+      Stream.latest.emit({
+        type: "failed",
+        message:
+          "[custom] Error: {'message': 'Incorrect API key provided.', 'type': 'invalid_request_error', 'code': 'invalid_api_key'}",
+        error_code: "auth_failed",
+      });
+    });
+    const key = modelTestKey("llm", "llm-first", "llm-first-model");
+    expect(settings.modelTests[key].state).toBe("failed");
+    expect(settings.modelTests[key].message).toContain("密钥");
+    expect(settings.modelTests[key].message).not.toContain("Incorrect API key");
+    expect(settings.modelTests[key].logs).not.toContain("invalid_request_error");
+    expect(settings.testRunning).toBeNull();
+  } finally {
+    mocks.language = "en";
+  }
 });

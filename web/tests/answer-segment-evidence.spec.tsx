@@ -4,14 +4,20 @@ import { afterEach, expect, it, vi } from 'vitest'
 import AssistantResponse from '@/components/common/AssistantResponse'
 import { libraryAnswer, LibraryConversation } from '@/features/study-desk/LibraryConversation'
 import type { StreamEvent } from '@/features/chat/model/protocol'
-import { answerEvidenceLayout, labelAnswerSegments, courseAnswerSegments, englishEvidenceLabels as labels, type AnswerSegment } from '@/lib/course-citations'
+import { answerEvidenceLayout, collectCourseGrounding, labelAnswerSegments, settledCourseEvidence, courseAnswerSegments, englishEvidenceLabels as labels, type AnswerSegment } from '@/lib/course-citations'
 import { answerMarkdown, studyExportMarkdown } from '@/lib/chat-export'
 import { noteMarkdown } from '@/features/study-desk/output-markdown'
 
 const state = vi.hoisted(() => ({
   messages: [] as object[], load: vi.fn(async () => []), cached: vi.fn(() => false), active: vi.fn(), query: new URLSearchParams(),
   locale: 'en',
-  zh: { 'Source excerpt': '原文摘录', 'Model explanation': '模型讲解' } as Record<string, string>,
+  zh: {
+    'Source excerpt': '原文摘录',
+    'Model explanation': '模型讲解',
+    'Model derivation (not source text)': '模型演算（基于讲义展开，非原文）',
+    'Practice exercise (model-written)': '补充练习（模型自拟）',
+    'Some of this reply could not be checked against the current handout and was not shown; only verified content is displayed.': '部分回答因无法与当前讲义核对而未展示，仅显示已核对的内容。',
+  } as Record<string, string>,
   material: null as Record<string, unknown> | null,
 }))
 vi.mock('react-i18next', () => ({
@@ -70,16 +76,64 @@ it('never paints generated evidence labels as raw Markdown, in English or Chines
       expect(root.textContent).not.toContain(`**${expected.model}**`)
     }
 
-    for (const root of [plainUI.container, structuredUI.container]) {
-      const ui = within(root)
-      expect((await ui.findByText(expected.source)).tagName).toBe('STRONG')
-      expect((await ui.findByText(expected.model)).tagName).toBe('STRONG')
-      expect(root.textContent).not.toContain(`**${expected.source}**`)
-      expect(root.textContent).not.toContain(`**${expected.model}**`)
-    }
+    const plain = within(plainUI.container)
+    expect((await plain.findByText(expected.source)).tagName).toBe('STRONG')
+    expect((await plain.findByText(expected.model)).tagName).toBe('STRONG')
+    expect(plainUI.container.textContent).not.toContain(`**${expected.source}**`)
+    expect(plainUI.container.textContent).not.toContain(`**${expected.model}**`)
+
+    // A structured answer renders once as Markdown; it never repeats its
+    // already-rendered prose in a raw <code> evidence list.
+    expect(structuredUI.container.querySelectorAll('code')).toHaveLength(0)
+    expect(structuredUI.container.textContent).not.toContain('**')
+    expect(structuredUI.container.textContent).not.toContain('>')
+    expect(await within(structuredUI.container).findAllByRole('listitem')).toHaveLength(2)
+    expect(structuredUI.container.textContent).toContain('Original friction wording')
+    expect(structuredUI.container.textContent).toContain('Inference about friction')
     plainUI.unmount()
     structuredUI.unmount()
   }
+})
+
+it('labels model derivations and model-written practice distinctly from source excerpts', async () => {
+  const teaching: AnswerSegment[] = [
+    { text: '3 个红球 2 个白球，第二次也抽到红球的概率为 2/4 = 1/2。', basis: 'model_derivation', citations: ['ev1'] },
+    { text: '随堂测验：1. 抛两枚硬币都为正面的概率是多少？答案：1/4。', basis: 'practice_exercise', citations: ['ev2'] },
+  ]
+  const content = teaching.map(row => row.text).join('\n\n')
+  const events = [event('result', { metadata: { course_citations: { answer_segments: teaching } } })]
+  state.locale = 'zh'
+  const ui = render(<AssistantResponse content={content} events={events} />)
+
+  expect((await within(ui.container).findByText('模型演算（基于讲义展开，非原文）')).tagName).toBe('STRONG')
+  expect((await within(ui.container).findByText('补充练习（模型自拟）')).tagName).toBe('STRONG')
+  expect(ui.container.textContent).toContain('2/4 = 1/2')
+  expect(ui.container.textContent).toContain('答案：1/4')
+  const exported = answerMarkdown(content, events, {
+    source: '原文摘录', model: '模型讲解',
+    derivation: '模型演算（基于讲义展开，非原文）', practice: '补充练习（模型自拟）',
+  })
+  expect(exported).toContain('**模型演算（基于讲义展开，非原文）**')
+  expect(exported).toContain('**补充练习（模型自拟）**')
+})
+
+it('marks a partially withheld answer as partial and announces the withheld content', () => {
+  const record = {
+    course_id: 'course:physics',
+    citations: [{ point_id: 'ev1', material_id: 'cm_1', version: 'v1', title: 'Friction', page: 1 }],
+    answer_segments: rows,
+    ok: false,
+    partial: true,
+    withheld: 1,
+    withheld_reasons: ['uncited_claim'],
+    notice: 'withheld_content',
+    gap: '',
+  }
+  const events = [event('result', { metadata: { course_citations: record } })]
+  expect(settledCourseEvidence(events)?.basis).toBe('partial')
+  expect(collectCourseGrounding(events)).toMatchObject({ withheld: 1, notice: 'withheld_content' })
+  const ui = render(<AssistantResponse content={body} events={events} />)
+  expect(ui.container.textContent).not.toContain('课内有据')
 })
 
 it('keeps evidence labels attached when media timestamps become links', async () => {
@@ -120,7 +174,10 @@ it('keeps document-scoped Markdown references in one rendered document', async (
 
   const ui = render(<AssistantResponse content={referenced} events={course} />)
   expect((await within(ui.container).findByRole('link', { name: 'ref' }))).toHaveAttribute('href', 'https://example.test/source')
-  expect((await within(ui.container).findByText(labels.source)).tagName).toBe('STRONG')
+  // The document renders once; its evidence list is not duplicated as raw code.
+  expect(within(ui.container).queryByText(labels.source)).toBeNull()
+  expect(ui.container.querySelectorAll('code')).toHaveLength(0)
+  expect(ui.container.textContent).not.toContain('**')
 
   // Export still uses the inline labels because one Markdown document keeps
   // its reference definitions intact there.

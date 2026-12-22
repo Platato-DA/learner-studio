@@ -1,6 +1,6 @@
 import fc from 'fast-check'
 import { expect, it } from 'vitest'
-import { deadlineToIso, localDeadlineValue, validLocalDeadline } from '@/lib/learner-studio'
+import { deadlineToIso, localDeadlineIssue, localDeadlineValue, validLocalDeadline } from '@/lib/learner-studio'
 
 it('P6 accepts exactly representable in-range local calendar fields', () => {
   const decimal = (n: number) => String(n).padStart(2, '0')
@@ -19,4 +19,14 @@ it('P6 accepts exactly representable in-range local calendar fields', () => {
     if (value === '') expect(deadlineToIso(value)).toBeNull()
     else if (!validLocalDeadline(value)) expect(() => deadlineToIso(value)).toThrow()
   }))
+})
+
+it('names a missing calendar day separately from an out-of-range year', () => {
+  expect(localDeadlineIssue('')).toBe('')
+  expect(localDeadlineIssue('', true)).toBe('invalid_day')
+  expect(localDeadlineIssue('2026-02-30')).toBe('invalid_day')
+  expect(localDeadlineIssue('2026-02-28')).toBe('')
+  expect(localDeadlineIssue('1999-12-31')).toBe('year_range')
+  expect(localDeadlineIssue('2101-01-01')).toBe('year_range')
+  expect(localDeadlineIssue('2100-12-31')).toBe('')
 })

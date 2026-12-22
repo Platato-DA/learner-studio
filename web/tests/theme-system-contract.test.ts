@@ -81,3 +81,20 @@ test("settings copy no longer tells people to apply personal interface preferenc
   assert.match(overview, /Preferences here are saved automatically/);
   assert.doesNotMatch(appearance + overview, /Apply changes using the bar below|Apply your preferences using the bar below/);
 });
+
+test("glass dialogs are opaque enough to block page text and the canvas disabled save is neutral", () => {
+  const globals = readWebFile("app", "globals.css");
+  const dialog = blockFor(globals, ".theme-glass .dt-dialog-card");
+  assert.ok(dialog, "missing glass dialog surface rule");
+  assert.match(dialog, /background-color:\s*rgba\(22,\s*20,\s*36,\s*0\.97\)/);
+  assert.match(dialog, /backdrop-filter:\s*blur\(26px\)/);
+  const canvas = readWebFile("features", "learner-studio", "canvas", "canvas.module.css");
+  const send = canvas.match(/\.send:disabled\s*\{([^}]+)\}/)?.[1] ?? "";
+  assert.ok(send, "missing disabled save rule");
+  assert.match(send, /opacity:\s*1/);
+  assert.match(send, /color-mix\(in srgb, var\(--ink\) 72%, transparent\)/);
+  assert.doesNotMatch(send, /opacity:\s*\.48/);
+  const actions = blockFor(globals, ".manual-practice-actions");
+  assert.match(actions, /position:\s*static/);
+  assert.match(globals, /@media \(min-height: 640px\)\s*\{\s*\.manual-practice-actions\s*\{\s*position:\s*sticky/);
+});

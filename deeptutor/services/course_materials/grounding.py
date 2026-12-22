@@ -338,10 +338,29 @@ def answer_contract() -> str:
         "the materials must be labelled as supplementary and must not carry a course "
         "citation. If the materials do not cover the question, say which topic or "
         "page is missing and ask for the file instead of guessing. "
+        "Keep two kinds of paragraphs distinct. For source claims, quote or paraphrase "
+        "only what the cited page says and keep every page number, table value and "
+        "quoted formula exact. When you use a cited handout definition or formula to "
+        "work a new example whose numbers are not on the page, or to write your own "
+        "practice questions or a quiz, start that paragraph with the label "
+        "`Worked example:` or `Practice quiz:` (Chinese: `模型演算：` or `随堂测验：`), "
+        "state that it is a model derivation or model-written practice rather than the "
+        "handout's wording, and keep the [[kp:ID]] marker(s) for the page(s) whose rule "
+        "you apply. New computed numbers and self-written stems/options/answers inside "
+        "a labelled work- or practice-block are your own teaching and do not need to "
+        "appear in the quote, but never use a teaching label to alter or invent handout "
+        "facts, page numbers or table values. "
         "中文作答时，用自己的话讲清道理。学生需要小标题时，可直接截取本轮原问中的中性问题，"
         "也可用“概览”等栏目名。自拟标题若作出判断，在标题末尾标明原页。"
         "每段讲解、摘引的原话、引文后的解释各自在完整句末标注其原页的 [[kp:ID]]。"
         "同一段用到两页时，在各自对应的意思说完后分别标注。"
+        "严格区分两类内容：①讲义依据——引述或概括讲义中的事实、定义、数据、表格数值时，"
+        "必须与所标原页一致，照常标注 [[kp:ID]]，不得改动原页数值或出处；"
+        "②基于讲义展开的教学演算、示例练习或随堂测验——用讲义引用的定义或公式演算"
+        "新数值例题，或据此自拟练习题、随堂测验时，在该段开头写“模型演算：”或"
+        "“随堂测验：”，写明这是模型演算或补充练习而非讲义原文，并在段内保留所用讲义页的"
+        " [[kp:ID]]；新算出的数值和自拟题干、选项、答案属于模型演算，不必出现在原页引文中。"
+        "不得借“模型演算/随堂测验”标签冒充或篡改讲义原文、页码与表格数据。"
     )
 
 
@@ -488,6 +507,7 @@ class GroundedAnswer:
     gaps: tuple[str, ...] = ()
     unknown: tuple[str, ...] = ()
     stale: tuple[str, ...] = ()
+    withheld: tuple[ParagraphCheck, ...] = ()
 
     @property
     def cited(self) -> list[str]:
@@ -509,6 +529,19 @@ class GroundedAnswer:
         return not any(check.kind == "unsupported" for check in self.checks)
 
     @property
+    def partial(self) -> bool:
+        """Whether substantive prose was withheld instead of shown."""
+        return bool(self.withheld)
+
+    @property
+    def withheld_reasons(self) -> list[str]:
+        reasons: list[str] = []
+        for check in self.withheld:
+            if check.reason and check.reason not in reasons:
+                reasons.append(check.reason)
+        return reasons
+
+    @property
     def uses_user_image(self) -> bool:
         return any(check.reason == "user_image" for check in self.checks)
 
@@ -516,11 +549,17 @@ class GroundedAnswer:
     def content_metadata(self) -> dict[str, object]:
         if self.uses_user_image:
             return {"course_grounding": "user_image", "answer_segments": self.answer_segments}
-        interpreted = any(check.kind == "interpretation" for check in self.checks)
-        return {
+        interpreted = any(
+            check.kind in {"interpretation", "derivation", "practice"} for check in self.checks
+        )
+        metadata: dict[str, object] = {
             "course_grounding": "source_anchored" if interpreted else "verified",
             "answer_segments": self.answer_segments,
         }
+        if self.partial:
+            metadata["grounding_notice"] = "withheld_content"
+            metadata["withheld"] = len(self.withheld)
+        return metadata
 
     @property
     def answer_segments(self) -> list[dict[str, object]]:
@@ -533,12 +572,16 @@ class GroundedAnswer:
                 "citations": list(check.citations),
             }
             for check in self.checks
-            if check.kind in {"grounded", "interpretation"} and check.text
+            if check.kind in {"grounded", "interpretation", "derivation", "practice"} and check.text
         ]
 
     def to_dict(self) -> dict[str, object]:
         return {
             "ok": self.ok,
+            "partial": self.partial,
+            "withheld": len(self.withheld),
+            "withheld_reasons": self.withheld_reasons,
+            "notice": "withheld_content" if self.partial else "",
             "answer_segments": self.answer_segments,
             "cited": self.cited,
             "unknown": list(self.unknown),
@@ -885,6 +928,24 @@ def _merge_attachment_blocks(blocks: list[str]) -> list[str]:
             return merged
 
 
+def _paragraph_units(paragraph: str) -> Iterable[str]:
+    """A marker closes the preceding claim. Adjacent markers may cite it jointly."""
+    start = 0
+    markers = list(CITATION_PATTERN.finditer(paragraph))
+    for index, marker in enumerate(markers):
+        next_start = markers[index + 1].start() if index + 1 < len(markers) else len(paragraph)
+        between = paragraph[marker.end() : next_start]
+        if not _strip_attachments_and_punct(between):
+            continue
+        yield paragraph[start : marker.end()].strip()
+        start = marker.end()
+    remaining = paragraph[start:].strip()
+    if start:
+        remaining = remaining.lstrip(" \t\r\n.,!?;:，。！？；：、")
+    if remaining:
+        yield remaining
+
+
 def _citation_units(answer: str) -> Iterable[str]:
     """A marker closes the preceding claim. Adjacent markers may cite it jointly.
 
@@ -893,20 +954,7 @@ def _citation_units(answer: str) -> Iterable[str]:
     inside, and their numbers are checked with the rest of that unit.
     """
     for paragraph in _merge_attachment_blocks(_paragraphs(answer)):
-        start = 0
-        markers = list(CITATION_PATTERN.finditer(paragraph))
-        for index, marker in enumerate(markers):
-            next_start = markers[index + 1].start() if index + 1 < len(markers) else len(paragraph)
-            between = paragraph[marker.end() : next_start]
-            if not _strip_attachments_and_punct(between):
-                continue
-            yield paragraph[start : marker.end()].strip()
-            start = marker.end()
-        remaining = paragraph[start:].strip()
-        if start:
-            remaining = remaining.lstrip(" \t\r\n.,!?;:，。！？；：、")
-        if remaining:
-            yield remaining
+        yield from _paragraph_units(paragraph)
 
 
 def _cn_int(token: str) -> float:
@@ -1037,6 +1085,120 @@ def _supplement_body(block: str) -> str | None:
         if lowered.startswith(prefix.lower()):
             return lead[len(prefix) :].strip()
     return None
+
+
+#: Declarations for model-computed teaching that is based on a cited handout
+#: rule but is not a quotation or factual claim about the handout itself:
+#: worked examples with new numbers, and self-written practice/quizzes.
+_TEACHING_LABEL_PATTERN = re.compile(
+    r"^(?:#{1,6}\s*)?[*_]{0,3}\s*(?P<label>"
+    r"模型演算|教学演算|演算示例|示例演算|示例练习|随堂测验|随堂练习|补充练习|自拟练习|"
+    r"worked\s+example|model\s+(?:derivation|calculation)|derivation|"
+    r"practice\s+(?:quiz|exercise|questions?)|practice"
+    r")\s*(?:[（(][^）)\n]{0,80}[）)])?\s*[*_]{0,3}\s*[:：]\s*[*_]{0,3}\s*(?P<body>(?![*_\s]+$).+)$",
+    re.IGNORECASE | re.DOTALL,
+)
+_PRACTICE_LABEL_PATTERN = re.compile(r"随堂|练习|测验|practice|quiz", re.IGNORECASE)
+_TEACHING_LABEL_LINE = re.compile(
+    r"^\s*(?:#{1,6}\s*)?[*_]{0,3}\s*(?:"
+    r"模型演算|教学演算|演算示例|示例演算|示例练习|随堂测验|随堂练习|补充练习|自拟练习|"
+    r"worked\s+example|model\s+(?:derivation|calculation)|derivation|"
+    r"practice\s+(?:quiz|exercise|questions?)|practice"
+    r")\s*(?:[（(][^）)\n]{0,80}[）)])?\s*[*_]{0,3}\s*[:：]\s*[*_]{0,3}\s*$",
+    re.IGNORECASE,
+)
+
+
+def _fold_teaching_labels(answer: str) -> str:
+    """Attach a stand-alone ``模型演算：``/``随堂测验：`` heading line to the
+    paragraph under it so heading separation cannot split the labelled block."""
+    if not answer or not any(
+        _TEACHING_LABEL_LINE.match(line) for line in answer.splitlines()
+    ):
+        return answer
+    lines = answer.splitlines()
+    output: list[str] = []
+    pending: str | None = None
+    for line in lines:
+        if pending is None and _TEACHING_LABEL_LINE.match(line):
+            pending = re.sub(r"^\s*#{1,6}\s*", "", line.strip())
+            continue
+        if pending is not None:
+            if not line.strip():
+                continue
+            output.append(f"{pending} {line.lstrip()}")
+            pending = None
+            continue
+        output.append(line)
+    if pending is not None:
+        output.append(pending)
+    return "\n".join(output)
+
+
+#: A sentence that attributes a specific fact back to the source page. New
+#: example numbers are expected in a derivation; numbers inside an attributed
+#: source sentence are still held to the cited page's values.
+_ATTRIBUTED_SOURCE_PATTERN = re.compile(
+    r"(?:讲义|原文|课件|教材|课本|资料|材料|表格|表\s*\d+|handout|course\s?ware|course\s?material|"
+    r"textbook|source\s+(?:text|page|material)|the\s+original|"
+    r"table\s*\d+|figure\s*\d+|page\s*\d+|第\s*\d+\s*页)"
+    r"[^。！？\n]{0,40}?"
+    r"(?:给出|指出|写道|写到|说明|显示|写明|提到|记载|表明|注明|说|称|"
+    r"中(?:的|为|是|有)|says?|states?|shows?|lists?|reports?|gives?|reads?|contains?)",
+    re.IGNORECASE,
+)
+_QUOTED_SPAN = re.compile(r"“([^”]+)”|「([^」]+)」|\"([^\"]+)\"")
+
+
+def _declared_teaching(block: str) -> tuple[str, str] | None:
+    """Return ``(kind, body)`` for a labelled model-derivation/practice block."""
+    match = _TEACHING_LABEL_PATTERN.match(block.strip())
+    if match is None:
+        return None
+    body = match.group("body").strip()
+    if not body:
+        return None
+    kind = "practice" if _PRACTICE_LABEL_PATTERN.search(match.group("label")) else "derivation"
+    return kind, body
+
+
+def _quoted_excerpts_match(block: str, quotes: Sequence[str]) -> bool:
+    """A labelled teaching block may not smuggle in a fabricated source quote."""
+    haystack = " ".join(" ".join(quote.split()) for quote in quotes).casefold()
+    excerpts: list[str] = [
+        next((value for value in match.groups() if value), "")
+        for match in _QUOTED_SPAN.finditer(block)
+    ]
+    for line in block.splitlines():
+        stripped = line.lstrip()
+        if stripped.startswith(">"):
+            excerpts.append(stripped.lstrip(">").strip())
+    for excerpt in excerpts:
+        normalized = " ".join(excerpt.split()).strip("“”「」\"…。.!！?？ ").casefold()
+        if len(normalized) >= 4 and normalized not in haystack:
+            return False
+    return True
+
+
+def _teaching_source_numbers_match(block: str, quotes: Sequence[str], pages: set[int]) -> bool:
+    """Numbers in an explicitly source-attributed sentence must match the page."""
+    for sentence in _sentence_parts(block):
+        if _ATTRIBUTED_SOURCE_PATTERN.search(sentence) and _numeric_items(sentence):
+            if not numeric_claims_supported(sentence, quotes, pages=pages or None):
+                return False
+    return True
+
+
+def _review_units(answer: str, *, detect_teaching: bool = True) -> Iterable[object]:
+    """Paragraph-level review units: labelled teaching paragraphs stay whole so
+    their citation markers and calculations can be checked as one block."""
+    for paragraph in _merge_attachment_blocks(_paragraphs(answer)):
+        if detect_teaching:
+            declared = _declared_teaching(paragraph)
+            if declared is not None and CITATION_PATTERN.search(paragraph):
+                yield (declared[0], declared[1], paragraph)
+                continue
+        yield from _paragraph_units(paragraph)
 
 
 def _page_start_matches(point_id: str, page: int, start: int) -> bool:
@@ -1618,7 +1780,73 @@ def review_answer(
             checked[point_id] = verify_passage(passage)
         return checked[point_id]
 
-    for block in _citation_units(separate_heading_lines(answer, CITATION_PATTERN)):
+    for unit in _review_units(
+        separate_heading_lines(_fold_teaching_labels(answer), CITATION_PATTERN),
+        detect_teaching=not user_image,
+    ):
+        if isinstance(unit, tuple):
+            kind_name, body, paragraph = unit
+            ids: list[str] = []
+            for written in CITATION_PATTERN.findall(paragraph):
+                point_id = _resolve_citation_id(written, passages)
+                if point_id not in ids:
+                    ids.append(point_id)
+            missing = [point_id for point_id in ids if point_id not in passages]
+            changed = [
+                point_id for point_id in ids if point_id in passages and not current(point_id)
+            ]
+            for point_id in missing:
+                if point_id not in unknown:
+                    unknown.append(point_id)
+            for point_id in changed:
+                if point_id not in stale:
+                    stale.append(point_id)
+            if missing or changed:
+                reason = "unknown_point" if missing else "stale_point"
+                checks.append(
+                    ParagraphCheck(
+                        "unsupported",
+                        _paragraph_body(CITATION_PATTERN.sub("", body)),
+                        tuple(ids),
+                        reason,
+                    )
+                )
+                if "unreadable_citation" not in gaps:
+                    gaps.append("unreadable_citation")
+                continue
+            text = _paragraph_body(body)
+            quotes = [passages[point_id].quote for point_id in ids]
+            cited_pages = {passages[point_id].page for point_id in ids}
+            quoted_ok = _quoted_excerpts_match(body, quotes)
+            numbers_ok = _teaching_source_numbers_match(body, quotes, cited_pages)
+            if not quoted_ok or not numbers_ok:
+                bad_reason = "quotation_mismatch" if not quoted_ok else "numeric_mismatch"
+                checks.append(ParagraphCheck("unsupported", text, tuple(ids), bad_reason))
+                if bad_reason not in gaps:
+                    gaps.append(bad_reason)
+                continue
+            reason = "model_derivation" if kind_name == "derivation" else "practice_exercise"
+            checks.append(ParagraphCheck(kind_name, text, tuple(ids), reason))
+            for point_id in ids:
+                if point_id in seen:
+                    continue
+                seen.add(point_id)
+                passage = passages[point_id]
+                rows.append(
+                    CitationRow(
+                        point_id=passage.point_id,
+                        material_id=passage.material_id,
+                        version=passage.version,
+                        filename=passage.filename,
+                        title=passage.title,
+                        page=passage.page,
+                        page_kind=passage.page_kind,
+                        quote=passage.quote,
+                        label=unit_label(passage.page_kind, passage.page),
+                    )
+                )
+            continue
+        block = unit
         ids: list[str] = []
         for written in CITATION_PATTERN.findall(block):
             point_id = _resolve_citation_id(written, passages)
@@ -1747,7 +1975,7 @@ def review_answer(
                 pending.pop()
             if check.kind == "connector":
                 pending.append(index)
-        elif check.kind in {"grounded", "interpretation"}:
+        elif check.kind in {"grounded", "interpretation", "derivation", "practice"}:
             sources = [passages[key].quote for key in check.citations]
             visible.update(
                 i
@@ -1767,6 +1995,13 @@ def review_answer(
         gaps.append("no_cited_paragraph")
     elif not body:
         gaps.append("no_visible_paragraph")
+    withheld = tuple(
+        check
+        for check in checks
+        if check.kind == "unsupported"
+        and check.reason not in {"", "user_image"}
+        and bool(_display_text(check.text))
+    )
 
     return GroundedAnswer(
         text="\n\n".join(body),
@@ -1776,6 +2011,7 @@ def review_answer(
         gaps=tuple(gaps),
         unknown=tuple(unknown),
         stale=tuple(stale),
+        withheld=withheld,
     )
 
 

@@ -92,7 +92,7 @@ export default function CourseDetailPage() {
   const [sessionsError, setSessionsError] = useState(false);
   const [editOpen, setEditOpen] = useState(false);
   const [deleteOpen, setDeleteOpen] = useState(false);
-  const [deleteMaterials, setDeleteMaterials] = useState(true);
+  const [deleteMaterials, setDeleteMaterials] = useState(false);
   const [deleteBusy, setDeleteBusy] = useState(false);
   const [deleteError, setDeleteError] = useState<string | null>(null);
   const [menuOpen, setMenuOpen] = useState(false);
@@ -523,7 +523,7 @@ export default function CourseDetailPage() {
                   onClick={() => {
                     setMenuOpen(false);
                     setDeleteError(null);
-                    setDeleteMaterials(true);
+                    setDeleteMaterials(false);
                     setDeleteOpen(true);
                   }}
                   className="flex w-full items-center gap-2 rounded-lg px-2 py-1.5 text-[var(--destructive)] hover:bg-[var(--muted)]"
@@ -576,6 +576,9 @@ export default function CourseDetailPage() {
                   materialVersion={material.version}
                   onMaterialChanged={refreshMaterials}
                   subjectFamily={course.subject_family}
+                  courseName={course.name}
+                  courseDescription={course.description}
+                  materialFilename={material.filename}
                   workspace={activeWorkspaceId() || undefined}
                   visible={selectedPanel === "materials" || selectedPanel === "points"}
                   className="mb-4"

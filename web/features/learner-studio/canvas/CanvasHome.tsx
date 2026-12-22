@@ -30,7 +30,7 @@ import { ConfirmDialog } from '@/components/ui/ConfirmDialog'
 import { useStudioCopy } from '../copy'
 import { useSpaceCopy } from '../space-copy'
 import { useAccountEpoch, useStudioCourses, useTodayAgenda } from '../shared'
-import { useCanvasItems, type CanvasItem } from './canvas-store'
+import { sampleShelfState, useCanvasItems, type CanvasItem } from './canvas-store'
 import { IdeaCanvas, type IdeaCanvasApi } from './IdeaCanvas'
 import { StudioHero, useIdeaCapture } from './StudioHero'
 import { CanvasCard } from './CanvasCard'
@@ -121,6 +121,9 @@ export function CanvasHome({ scope, wide = true, defaultScatter = wide, onAsk }:
   const canvasKey = recoveryPrincipal()
     ? `learner-studio.canvas:${JSON.stringify([recoveryPrincipal(), scope])}`
     : ''
+  const samplesCollapseKey = recoveryPrincipal()
+    ? `learner-studio.samples-collapsed:${JSON.stringify([recoveryPrincipal(), scope])}`
+    : ''
   const heroInput = useRef<HTMLInputElement | null>(null)
   const [chosenMode, setMode] = useState<CanvasMode | null>(null)
   const mode = wide ? chosenMode ?? (defaultScatter ? 'scatter' : 'feed') : 'feed'
@@ -182,6 +185,11 @@ export function CanvasHome({ scope, wide = true, defaultScatter = wide, onAsk }:
   const [doubtId, setDoubtId] = useState<string | null>(null)
   const [importOpen, setImportOpen] = useState(false)
   const [examplesOpen, setExamplesOpen] = useState(false)
+  const [samplesCollapsed, setSamplesCollapsed] = useState(false)
+  useEffect(() => {
+    if (!samplesCollapseKey) return
+    setSamplesCollapsed(browserStorage.readRaw('local', samplesCollapseKey) === '1')
+  }, [samplesCollapseKey])
   const [related, setRelated] = useState<string[]>([])
   const [agenda, setAgenda] = useState<StudyAgendaSnapshot | null>(null)
   const [agendaFailed, setAgendaFailed] = useState(false)
@@ -263,7 +271,6 @@ export function CanvasHome({ scope, wide = true, defaultScatter = wide, onAsk }:
   const openTasks = useMemo(() => items.filter(item => item.entity === 'task' && openOnBoard(item)), [items])
   const fresh = board !== null && !courseState.loading && !courseState.error
     && courses.length === 0 && openTasks.length === 0 && !todayState.agenda?.courses.length
-  const showSamples = fresh
   const headline = fresh
     ? ux('一份课件，一个目标。从你卡住的地方开始。', 'Bring a handout or a goal. Start where you got stuck.')
     : ux('今天的学习', 'Today’s study')
@@ -271,13 +278,33 @@ export function CanvasHome({ scope, wide = true, defaultScatter = wide, onAsk }:
   const nextTask = agenda?.tasks?.filter(task => task.status === 'doing')
     .sort((a, b) => b.updated_at.localeCompare(a.updated_at))[0]
 
+  const sampleSpaces = useMemo(
+    () => items
+      .filter(item => item.entity === 'sample')
+      .map(item => item.payload as SampleSpace),
+    [items],
+  )
+  const shelf = useMemo(
+    () => sampleShelfState(
+      sampleSpaces,
+      [
+        ...courses.map(course => course.id),
+        ...(todayState.agenda?.courses ?? []).map(course => course.course_id),
+      ],
+      samplesCollapsed,
+    ),
+    [sampleSpaces, courses, todayState.agenda, samplesCollapsed],
+  )
+  const samplesReady = board !== null && !courseState.loading && !courseState.error
+  const showSamples = samplesReady && shelf.show
+
   const shown = useMemo(
     () => items.filter(item =>
       openOnBoard(item) &&
       (item.entity === 'sample'
-        ? showSamples && filter === 'all'
+        ? showSamples && filter === 'all' && !shelf.openedKeys.has((item.payload as SampleSpace).key)
         : filter === 'all' || item.entity === filter)),
-    [items, filter, showSamples],
+    [items, filter, showSamples, shelf.openedKeys],
   )
   const feed = useMemo(
     () => [...shown].sort((a, b) => {
@@ -285,12 +312,6 @@ export function CanvasHome({ scope, wide = true, defaultScatter = wide, onAsk }:
       return rank(a.ref) - rank(b.ref) || Date.parse(b.createdAt) - Date.parse(a.createdAt)
     }),
     [related, shown],
-  )
-  const sampleSpaces = useMemo(
-    () => items
-      .filter(item => item.entity === 'sample')
-      .map(item => item.payload as SampleSpace),
-    [items],
   )
 
   // Sample opens/clears resolve asynchronously: bail if the workspace or the
@@ -308,6 +329,7 @@ export function CanvasHome({ scope, wide = true, defaultScatter = wide, onAsk }:
     try {
       const id = await openSampleSpace(sample.key, scope)
       if (currentHere()) {
+        if (samplesCollapseKey) browserStorage.removeRaw('local', samplesCollapseKey)
         const course = `/courses/${encodeURIComponent(id)}`
         router.push(scopedUrl(showCitation ? `${course}#materials` : course, scope))
       }
@@ -344,6 +366,8 @@ export function CanvasHome({ scope, wide = true, defaultScatter = wide, onAsk }:
         error: false,
       })
       setClearOpen(false)
+      setSamplesCollapsed(true)
+      if (samplesCollapseKey) browserStorage.writeRaw('local', samplesCollapseKey, '1')
       onSamplesChanged()
     } catch {
       if (currentHere()) {

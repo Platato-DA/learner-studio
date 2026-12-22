@@ -603,13 +603,32 @@ describe('student workspace', () => {
     const dateInput = screen.getByLabelText('截止日期（可选）')
     Object.defineProperty(dateInput, 'validity', { configurable: true, value: { badInput: true } })
     fireEvent.change(dateInput, { target: { value: '' } })
-    expect(await screen.findByRole('alert')).toHaveTextContent('请选择 2000 至 2100 年之间的有效日期。')
+    expect(await screen.findByRole('alert')).toHaveTextContent('请输入真实存在的有效日期（如 2 月没有 30 日）。')
     fireEvent.change(screen.getByLabelText('今天想推进什么？'), { target: { value: '整理期中复习范围' } })
     fireEvent.click(screen.getByRole('button', { name: '创建学习任务' }))
     expect(fixture.create).not.toHaveBeenCalled()
     expect(fixture.push).not.toHaveBeenCalled()
     expect(screen.getByLabelText('今天想推进什么？')).toHaveValue('整理期中复习范围')
     expect(dateInput).toHaveAttribute('aria-invalid', 'true')
+    await waitFor(() => expect(dateInput).toHaveFocus())
+  })
+
+  it('distinguishes an out-of-range year from an impossible day and focuses the date field', async () => {
+    fixture.locale = 'zh-CN'
+    render(<TaskComposer board={board()} courses={[]} />)
+    const dateInput = screen.getByLabelText('截止日期（可选）')
+    fireEvent.change(dateInput, { target: { value: '1999-12-31' } })
+    expect(await screen.findByRole('alert')).toHaveTextContent('年份需在 2000 至 2100 年之间，请选择有效日期。')
+    fireEvent.change(screen.getByLabelText('今天想推进什么？'), { target: { value: '准备期末考试' } })
+    fireEvent.click(screen.getByRole('button', { name: '创建学习任务' }))
+    expect(fixture.create).not.toHaveBeenCalled()
+    expect(dateInput).toHaveFocus()
+  })
+
+  it('explains the six-stage writing workbench near the new-task kinds without adding navigation entries', () => {
+    fixture.locale = 'zh-CN'
+    render(<TaskComposer board={board()} courses={[]} />)
+    expect(screen.getByText('选择「推进课业」（课程作业／论文）类型创建任务后，可在任务详情页打开 6 阶段写作工作台。')).toBeVisible()
   })
 
   it('creates a task with a valid deadline', async () => {

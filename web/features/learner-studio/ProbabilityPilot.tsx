@@ -16,6 +16,7 @@ import {
   disputeProbabilityPilot,
   getProbabilityPilotStatus,
   pilotDelayedLock,
+  probabilityPilotEligible,
   resolveProbabilityPilotDispute,
   revealProbabilityPilot,
   startProbabilityPilot,
@@ -239,19 +240,19 @@ function displayStatus(attempt: PilotAttempt): PilotStatus {
   return attempt.status
 }
 
-function formatTime(value: string | null | undefined, language: Language, exact = false): string {
+function formatTime(value: string | null | undefined, language: Language): string {
   if (!value) return ''
   const date = new Date(value)
   if (Number.isNaN(date.getTime())) return value
-  const display = date.toLocaleString(language === 'zh' ? 'zh-CN' : 'en-US', {
+  // Student-facing times stop at the minute: seconds/fractional digits read
+  // like raw server timestamps and add no scheduling value.
+  return date.toLocaleString(language === 'zh' ? 'zh-CN' : 'en-US', {
     month: 'short',
     day: 'numeric',
     hour: '2-digit',
     minute: '2-digit',
-    ...(exact ? { second: '2-digit' as const, hour12: false } : {}),
+    hour12: false,
   })
-  const fraction = exact && value.match(/\d\d:\d\d:\d\d(\.\d+)/)?.[1]
-  return fraction ? display + fraction : display
 }
 
 function pageLabel(citation: PilotCitation, ux: Copy): string {
@@ -300,8 +301,8 @@ function errorText(info: PilotErrorInfo, language: Language, ux: Copy): string {
     case 'delayed_locked':
       return info.unlockAt
         ? ux(
-            `隔天复测尚未解锁，最早在 ${formatTime(info.unlockAt, language, true)} 开放（需满 24 小时）。`,
-            `The next-day re-check unlocks at ${formatTime(info.unlockAt, language, true)} (24 hours after the independent answer).`,
+            `隔天复测尚未解锁，最早在 ${formatTime(info.unlockAt, language)} 开放（需满 24 小时）。`,
+            `The next-day re-check unlocks at ${formatTime(info.unlockAt, language)} (24 hours after the independent answer).`,
           )
         : ux(
             '隔天复测尚未满 24 小时，暂不能计入「隔天仍能完成」。',
@@ -573,6 +574,9 @@ export function ProbabilityPilot({
   onMaterialChanged,
   visible = true,
   subjectFamily,
+  courseName,
+  courseDescription,
+  materialFilename,
   workspace,
   className,
 }: {
@@ -582,10 +586,14 @@ export function ProbabilityPilot({
   onMaterialChanged?: () => void
   visible?: boolean
   subjectFamily?: string
+  courseName?: string
+  courseDescription?: string
+  materialFilename?: string
   workspace?: string
   className?: string
 }) {
   const { copy: ux, language } = useSpaceCopy()
+  const eligible = probabilityPilotEligible({ subjectFamily, courseName, courseDescription, materialFilename })
   const [payload, setPayload] = useState<PilotPayload | null>(null)
   const payloadRef = useRef<PilotPayload | null>(null)
   const [loading, setLoading] = useState(true)
@@ -669,6 +677,7 @@ export function ProbabilityPilot({
         if (
           caught instanceof ApiError &&
           (caught.status === 404 || caught.code === 'probability_pilot_disabled' ||
+            caught.code === 'probability_pilot_not_eligible' ||
             (caught.code === 'source_deleted' && !payloadRef.current?.active))
         ) {
           setHidden(true)
@@ -688,14 +697,18 @@ export function ProbabilityPilot({
 
   useEffect(() => {
     mounted.current = true
-    if (subjectFamily === 'humanities') return
+    if (!eligible) {
+      setHidden(true)
+      setLoading(false)
+      return
+    }
     const controller = new AbortController()
     void loadStatus({ autoOpen: true, signal: controller.signal })
     return () => {
       controller.abort()
       mounted.current = false
     }
-  }, [loadStatus, subjectFamily])
+  }, [eligible, loadStatus])
 
   // The course keys this component by file, version and reading status.
   // Refresh after a tab switch as another window may have saved or submitted.
@@ -1021,15 +1034,15 @@ export function ProbabilityPilot({
   const delayedLockedText = !active?.stale && !feedback?.disputed && delayedInfo?.first_independent_at &&
     !delayedInfo.seen && delayedInfo.remaining_seconds > 0 && !delayedInfo.passed && !delayedInfo.eligible
     ? ux(
-        `隔天复测最早在 ${formatTime(delayedInfo.unlock_at, language, true)} 开放（距本次独立完成满 24 小时）。`,
-        `Next-day re-check unlocks at ${formatTime(delayedInfo.unlock_at, language, true)} (24 hours after the independent answer).`,
+        `隔天复测最早在 ${formatTime(delayedInfo.unlock_at, language)} 开放（距本次独立完成满 24 小时）。`,
+        `Next-day re-check unlocks at ${formatTime(delayedInfo.unlock_at, language)} (24 hours after the independent answer).`,
       )
     : ''
   const delayedReadyText = active?.actions.includes('delayed') && delayedInfo?.first_independent_at && !delayedInfo.passed && delayedInfo.eligible
     ? ux('已满 24 小时，可以开始隔天复测。', '24 hours have passed; the next-day re-check is ready.')
     : ''
 
-  if (hidden || subjectFamily === 'humanities' || (payload?.relevant === false && !notice)) return null
+  if (hidden || !eligible || (payload?.relevant === false && !notice)) return null
 
   if (!payload) {
     if (loadError) {
@@ -1647,7 +1660,7 @@ export function ProbabilityPilot({
                         <>
                           {ux('隔天复测最早在 ', 'Next-day re-check unlocks at ')}
                           <time dateTime={delayedInfo.unlock_at ?? undefined}>
-                            {formatTime(delayedInfo.unlock_at, language, true)}
+                            {formatTime(delayedInfo.unlock_at, language)}
                           </time>
                           {ux(' 开放（距本次独立完成满 24 小时）。', ' (24 hours after the independent answer).')}
                         </>
@@ -1769,7 +1782,7 @@ export function ProbabilityPilot({
                 <>
                   {ux('隔天复测最早在 ', 'Next-day re-check unlocks at ')}
                   <time dateTime={delayedInfo.unlock_at ?? undefined}>
-                    {formatTime(delayedInfo.unlock_at, language, true)}
+                    {formatTime(delayedInfo.unlock_at, language)}
                   </time>
                   {ux(' 开放（距本次独立完成满 24 小时）。', ' (24 hours after the independent answer).')}
                 </>

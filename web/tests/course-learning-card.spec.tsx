@@ -150,3 +150,62 @@ it('does not use assistant prose or another tool for a verified badge', () => {
   expect(screen.getByText('The local calculator did not verify a result for this answer.')).toBeInTheDocument()
   expect(screen.queryByText('Verified', { exact: true })).not.toBeInTheDocument()
 })
+
+it('marks a partially withheld answer honestly instead of claiming it is fully grounded', () => {
+  const base = event('course')
+  const partialEvent = {
+    ...base,
+    metadata: {
+      metadata: {
+        course_citations: {
+          course_id: course.id,
+          knowledge_basis: 'course',
+          citations: [{ point_id: 'kp_1', material_id: 'cm_1', version: 'v1', title: 'Bayes rule', page: 3 }],
+          ok: false,
+          partial: true,
+          withheld: 1,
+          withheld_reasons: ['numeric_mismatch'],
+          notice: 'withheld_content',
+        },
+      },
+    },
+  } as StreamEvent
+  const card = selectLearningCard(pair([partialEvent]), {}, course.id)!
+  expect(card.evidence.basis).toBe('partial')
+  render(<CourseLearningPanel course={course} card={card} workspaceId='ws_1' streaming={false} hasMessages onSaveNote={vi.fn()} />)
+
+  expect(screen.getByText('Some content withheld')).toBeInTheDocument()
+  expect(screen.queryByText('Based on course material')).toBeNull()
+  expect(screen.getByText('Some of this reply could not be checked against the current handout and was not shown; only verified content is displayed.')).toBeInTheDocument()
+})
+
+it('labels an all-model-teaching answer as derivation rather than course-grounded', () => {
+  const teachingEvent = {
+    ...event('course'),
+    metadata: {
+      metadata: {
+        course_citations: {
+          course_id: course.id,
+          knowledge_basis: 'course',
+          citations: [{ point_id: 'kp_1', material_id: 'cm_1', version: 'v1', title: 'Bayes rule', page: 3 }],
+          answer_segments: [{
+            text: '3 个红球 2 个白球，第二次抽到红球的概率为 2/4 = 1/2。',
+            basis: 'model_derivation',
+            citations: ['kp_1'],
+          }],
+          ok: true,
+          partial: false,
+          withheld: 0,
+        },
+      },
+    },
+  } as StreamEvent
+  const messages = pair([teachingEvent])
+  messages[1].content = '3 个红球 2 个白球，第二次抽到红球的概率为 2/4 = 1/2。'
+  const card = selectLearningCard(messages, {}, course.id)!
+  expect(card.evidence.basis).toBe('derived')
+  render(<CourseLearningPanel course={course} card={card} workspaceId="ws_1" streaming={false} hasMessages onSaveNote={vi.fn()} />)
+  expect(screen.getByText('Model derivation / practice')).toBeInTheDocument()
+  expect(screen.queryByText('Based on course material')).toBeNull()
+  expect(screen.getByText('Model derivation (not source text)')).toBeInTheDocument()
+})

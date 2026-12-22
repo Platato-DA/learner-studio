@@ -106,6 +106,35 @@ export function mergeItems(
   return items
 }
 
+/**
+ * Which example cards stay on the home canvas.
+ *
+ * Opening one example creates that course. Only that opened card leaves the
+ * shelf: a sibling example that was never opened remains useful. The whole
+ * shelf retires once the learner has their own non-example course, after every
+ * example was opened, or after they explicitly cleared the example spaces.
+ */
+export function sampleShelfState(
+  samples: SampleSpace[],
+  ownedCourseIds: Iterable<string>,
+  collapsed = false,
+): { show: boolean; openedKeys: Set<SampleSpace['key']>; unopenedKeys: SampleSpace['key'][] } {
+  const sampleCourseIds = new Set(
+    samples.map(sample => sample.course_id).filter((id): id is string => Boolean(id)),
+  )
+  const hasOwnCourse = [...ownedCourseIds].some(id => Boolean(id) && !sampleCourseIds.has(id))
+  const openedKeys = new Set(samples.filter(sample => sample.course_id).map(sample => sample.key))
+  const unopenedKeys = samples.filter(sample => !sample.course_id).map(sample => sample.key)
+  return {
+    // Before the sample list arrives there may still be an unopened example;
+    // keep the sample read active so the canvas waits for it instead of
+    // scattering tasks into the slots those cards are about to take.
+    show: !collapsed && !hasOwnCourse && (samples.length === 0 || unopenedKeys.length > 0),
+    openedKeys,
+    unopenedKeys,
+  }
+}
+
 export function moveItem(item: CanvasItem, pos: CanvasPos | null, scope = ''): Promise<TaskBoard> {
   const expected = item.savedCanvasPos === undefined ? item.pos ?? null : item.savedCanvasPos
   return setCanvasPosition(item.ref, pos, scope, expected)

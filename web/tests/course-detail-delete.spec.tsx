@@ -106,7 +106,7 @@ it("navigates back to the course list only after a successful deletion", async (
   await waitFor(() =>
     expect(fixture.push).toHaveBeenCalledWith("/courses?dt_workspace="),
   );
-  expect(fixture.deleteCourse).toHaveBeenCalledWith("course-1", { deleteMaterials: true });
+  expect(fixture.deleteCourse).toHaveBeenCalledWith("course-1", { deleteMaterials: false });
   expect(screen.queryByRole("alert")).toBeNull();
 });
 
@@ -120,7 +120,7 @@ it("keeps the course workspace when starting a conversation or returning to its 
 });
 
 
-it("defaults to deleting materials and can explicitly preserve their directory", async () => {
+it("defaults to keeping uploaded material files and deletes them only after explicit opt-in", async () => {
   render(<CourseDetailPage />);
   await screen.findByRole("heading", { level: 1, name: "Linear Algebra" });
 
@@ -128,13 +128,40 @@ it("defaults to deleting materials and can explicitly preserve their directory",
   const checkbox = within(dialog).getByRole("checkbox", {
     name: /Also delete this course's uploaded material files/,
   });
-  expect(checkbox).toBeChecked();
+  expect(checkbox).not.toBeChecked();
+  expect(dialog).toHaveTextContent("course-materials/course-1/");
 
   fireEvent.click(checkbox);
-  expect(dialog).toHaveTextContent("course-materials/course-1/");
+  expect(checkbox).toBeChecked();
   fireEvent.click(
     within(dialog).getByRole("button", { name: "Delete course" }),
   );
+
+  await waitFor(() =>
+    expect(fixture.deleteCourse).toHaveBeenCalledWith("course-1", { deleteMaterials: true }),
+  );
+});
+
+it("deletes only the course by default and resets the opt-in when the dialog reopens", async () => {
+  render(<CourseDetailPage />);
+  await screen.findByRole("heading", { level: 1, name: "Linear Algebra" });
+
+  let dialog = await openDeleteDialog();
+  let checkbox = within(dialog).getByRole("checkbox", {
+    name: /Also delete this course's uploaded material files/,
+  });
+  expect(checkbox).not.toBeChecked();
+  fireEvent.click(checkbox);
+  expect(checkbox).toBeChecked();
+  fireEvent.click(within(dialog).getByRole("button", { name: "Cancel" }));
+  await waitFor(() => expect(screen.queryByRole("alertdialog")).toBeNull());
+
+  dialog = await openDeleteDialog();
+  checkbox = within(dialog).getByRole("checkbox", {
+    name: /Also delete this course's uploaded material files/,
+  });
+  expect(checkbox).not.toBeChecked();
+  fireEvent.click(within(dialog).getByRole("button", { name: "Delete course" }));
 
   await waitFor(() =>
     expect(fixture.deleteCourse).toHaveBeenCalledWith("course-1", { deleteMaterials: false }),

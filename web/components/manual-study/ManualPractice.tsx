@@ -142,7 +142,7 @@ export function PracticeEditor({ identity, exercise, relatedNote, question, mist
     <DraftStatus snapshot={snapshot} draftKey={key} onDiscard={onDone} />
     {saved && snapshot.entry && <p role="status" className="text-sm leading-6">{t('The submitted version is saved. The draft currently on screen has been kept.')}</p>}
     <StudyFailure error={error} revisionConflict />
-    <div className="sticky bottom-0 z-10 -mx-1 flex flex-wrap items-center gap-2 border-t border-[var(--border)] bg-[var(--background)]/95 px-1 py-3 backdrop-blur">
+    <div className="manual-practice-actions -mx-1 flex flex-wrap items-center gap-2 border-t border-[var(--border)] bg-[var(--background)]/95 px-1 py-3 backdrop-blur">
       <button type="submit" className={primaryClass} disabled={busy || snapshot.issue === 'conflict' || !data.question?.trim() || !data.answer?.trim() || (['again', 'hard'].includes(data.rating || '') && !data.reflection?.trim())}>{busy ? t('Saving…') : t('Save practice')}</button>
       <button type="button" className={buttonClass} onClick={onDone}>{t('Back to today')}</button>
     </div>

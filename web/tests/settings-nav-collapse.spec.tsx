@@ -88,3 +88,13 @@ it('uses one summary link for a deep link and clears a targeted search after sel
   expect(search).toHaveValue('')
   expect(screen.getAllByRole('link')).toEqual([overview()])
 })
+
+it('finds Data & privacy from credential, photo and scan search terms', () => {
+  mocks.pathname = '/settings/general'
+  render(<SettingsNav />)
+  const search = screen.getByRole('textbox', { name: 'Search settings' })
+  for (const term of ['密钥', '照片', '扫描']) {
+    fireEvent.change(search, { target: { value: term } })
+    expect(screen.getByRole('link', { name: 'Data & privacy' })).toHaveAttribute('href', '/settings/data-migration')
+  }
+})

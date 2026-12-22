@@ -3,6 +3,7 @@ from __future__ import annotations
 import asyncio
 from dataclasses import dataclass, field
 import json
+import re
 import threading
 from threading import Lock
 import time
@@ -18,6 +19,83 @@ from .provider_runtime import (
     resolve_search_runtime_config,
     supported_search_providers_hint,
 )
+
+
+_TEST_FAILURE_SUMMARIES = {
+    "auth_failed": (
+        "The model provider rejected the configured credentials. "
+        "Check the API key in Settings, then test again."
+    ),
+    "permission_denied": (
+        "This account is not allowed to use this model. Ask an administrator for permission."
+    ),
+    "model_not_found": (
+        "The configured model was not found by the provider. "
+        "Check the model name in Settings, then test again."
+    ),
+    "timeout": "The model provider timed out. Check the network or endpoint, then retry.",
+    "quota_exceeded": (
+        "The model provider quota was reached. Check the model settings or the provider plan."
+    ),
+    "rate_limited": "The model provider is rate limiting requests. Retry in a moment.",
+    "provider_unavailable": (
+        "The model provider is temporarily unavailable. Please try again in a moment."
+    ),
+    "provider_transport": (
+        "The connection to the model provider was interrupted. Please try again."
+    ),
+    "llm_not_configured": (
+        "No usable chat model is configured. Open Settings → Model to connect one."
+    ),
+}
+
+
+def classify_test_failure(exc: Exception) -> tuple[str, str]:
+    """A stable learner-facing summary and error code for one failed test.
+
+    Provider SDK errors can stringify to raw dictionaries such as
+    ``[custom] Error: {'message': 'Incorrect API key provided.', ...}``. Those
+    never reach the settings UI; the same public codes the chat composer uses
+    are emitted beside a credential-free sentence.
+    """
+    from deeptutor.services.llm.error_mapping import map_error, user_error_summary
+
+    mapped = map_error(exc)
+    code = str(getattr(mapped, "error_code", "") or "")
+    text = str(exc).lower()
+    if code in {"", "llm_error", "llm_api_error", "llm_provider_error"}:
+        if re.search(r"permission_denied|permission denied", text):
+            code = "permission_denied"
+        elif re.search(
+            r"auth_failed|invalid_api_key|incorrect api key|invalid api key|"
+            r"authentication|unauthorized|invalid x-api-key|\b401\b|\b403\b|forbidden",
+            text,
+        ):
+            code = "auth_failed"
+        elif re.search(
+            r"model_not_found|model.{0,24}not found|no such model|does not exist|"
+            r"unknown model|\b404\b",
+            text,
+        ):
+            code = "model_not_found"
+        elif re.search(r"timeout|timed out|time out|\b408\b", text):
+            code = "timeout"
+        elif re.search(
+            r"quota|insufficient_quota|billing hard limit|exceeded your current quota", text
+        ):
+            code = "quota_exceeded"
+        elif re.search(r"rate.?limit|too many requests|\b429\b", text):
+            code = "rate_limited"
+        elif re.search(
+            r"\b5\d\d\b|service unavailable|bad gateway|internal server error|overloaded", text
+        ):
+            code = "provider_unavailable"
+        elif re.search(r"transport|connection (?:reset|refused|interrupted)|network|offline", text):
+            code = "provider_transport"
+        elif re.search(r"llm_not_configured|no (?:usable )?(?:chat )?model (?:is )?configured", text):
+            code = "llm_not_configured"
+    summary = _TEST_FAILURE_SUMMARIES.get(code) or user_error_summary(mapped)
+    return summary, code or "llm_error"
 
 
 def _redact(value: str) -> str:
@@ -149,7 +227,8 @@ class ConfigTestRunner:
                 run.emit("completed", message)
         except Exception as exc:
             run.status = "failed"
-            run.emit("failed", str(exc))
+            message, error_code = classify_test_failure(exc)
+            run.emit("failed", message, error_code=error_code)
 
     def _persist_embedding_dimension(
         self,
@@ -625,4 +704,4 @@ def get_config_test_runner() -> ConfigTestRunner:
     return ConfigTestRunner.get_instance()
 
 
-__all__ = ["ConfigTestRunner", "TestRun", "get_config_test_runner"]
+__all__ = ["ConfigTestRunner", "TestRun", "classify_test_failure", "get_config_test_runner"]

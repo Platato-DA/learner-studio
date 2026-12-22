@@ -337,7 +337,7 @@ type CourseMaterialsProps = {
   view?: 'all' | 'materials' | 'points'
   action?: CourseMaterialAction | null
   renderPractice?: (
-    material: { id: string; version?: string; status?: string },
+    material: { id: string; version?: string; status?: string; filename?: string },
     removed: boolean,
     refreshMaterials: () => void,
   ) => React.ReactNode

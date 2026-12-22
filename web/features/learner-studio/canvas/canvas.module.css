@@ -172,8 +172,16 @@
 .heroInput input::placeholder { color: var(--ink2); }
 .heroError { pointer-events: auto; margin-top: 8px; color: var(--danger); font-size: 12.5px; line-height: 18px; }
 
-.send { display: inline-flex; align-items: center; justify-content: center; min-width: 48px; min-height: 44px; padding: 0 12px; border-radius: 12px; flex: none; font-size: 13px; font-weight: 600; background: var(--primary); color: var(--on-primary); transition: opacity var(--motion-fast) var(--motion-ease-out); }
-.send:disabled { opacity: .48; }
+.send { display: inline-flex; align-items: center; justify-content: center; min-width: 48px; min-height: 44px; padding: 0 12px; border-radius: 12px; flex: none; font-size: 13px; font-weight: 600; background: var(--primary); color: var(--on-primary); transition: background-color var(--motion-fast) var(--motion-ease-out), color var(--motion-fast) var(--motion-ease-out), border-color var(--motion-fast) var(--motion-ease-out); }
+/* A disabled save must read as a neutral, clearly legible disabled control in
+   every theme — not a dimmed primary fill that still looks pressable. */
+.send:disabled {
+  opacity: 1;
+  background: color-mix(in srgb, var(--ink) 10%, transparent);
+  color: color-mix(in srgb, var(--ink) 72%, transparent);
+  border: 1px solid var(--line);
+  cursor: not-allowed;
+}
 
 .heroFacts, .heroActions { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
 .heroFacts { margin-top: 9px; }

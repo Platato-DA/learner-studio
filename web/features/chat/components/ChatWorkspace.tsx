@@ -154,6 +154,7 @@ import {
 import { useCapabilityCatalog } from "@/features/capabilities/useCapabilityCatalog";
 import { browserStorage } from "@/shared/storage";
 import { downloadChatMarkdown } from "@/lib/chat-export";
+import { courseEvidenceLabels } from "@/lib/course-citations";
 import { buildChatOutline, scrollToChatTurn } from "@/lib/chat-outline";
 import { buildConversationNotebookSave } from "@/lib/conversation-notebook-save";
 import { isPlaceholderSessionTitle } from "@/lib/session-title";
@@ -2671,7 +2672,7 @@ export default function ChatWorkspace({ embedded = false, onClose }: { embedded?
         .find((msg) => msg.role === "user")
         ?.content.trim()
         .slice(0, 80) || "Chat Session";
-    downloadChatMarkdown(state.messages, { title, evidenceLabels: { source: t("Source excerpt"), model: t("Model explanation") } });
+    downloadChatMarkdown(state.messages, { title, evidenceLabels: courseEvidenceLabels(t) });
   }, [state.messages, t]);
 
   const chineseStudio = appLanguage.startsWith("zh");

@@ -48,6 +48,17 @@ import {
 } from "./WorkspaceShell";
 
 const CLEAR_SECRET_VALUE = "__clear_secret__";
+const SECRET_MASK = "***";
+
+function urlHost(value: string): string {
+  const trimmed = value.trim();
+  if (!trimmed) return "";
+  try {
+    return new URL(trimmed.includes("://") ? trimmed : `https://${trimmed}`).host.toLowerCase();
+  } catch {
+    return "";
+  }
+}
 
 export function ProvidersWorkspace() {
   const { t, i18n } = useTranslation();
@@ -112,12 +123,31 @@ export function ProvidersWorkspace() {
   const apiFormat = connection?.api_format ||
     (option?.default_api_format as CatalogConnection["api_format"]) || "auto";
   const defaultBaseUrl = option?.base_urls?.[apiFormat] || option?.base_url || "";
+  const savedProviders = new Map(providerRegistry(catalog).map((provider) => [provider.id, provider]));
+  const saved = source ? savedProviders.get(source.id) : undefined;
+  const savedKey = saved?.source.api_key;
+  const savedBaseUrl = saved?.source.base_url || defaultBaseUrl;
+  const currentBaseUrl = connection?.base_url || defaultBaseUrl;
+  const destinationChanged = Boolean(saved) && urlHost(savedBaseUrl) !== urlHost(currentBaseUrl);
+  const hadSavedKey = Array.isArray(savedKey) ? savedKey.some(Boolean) : Boolean(savedKey);
   const change = (field: string, value: unknown) => {
     if (source)
       mutateCatalog((next) => {
         updateProvider(next, source.ref, field, value);
         if (field === "name" && managed)
           updateProvider(next, source.ref, "user_name", value);
+        if (field === "base_url" && saved) {
+          const nextUrl = String(value || "") || defaultBaseUrl;
+          if (urlHost(nextUrl) !== urlHost(savedBaseUrl)) {
+            // An edited destination never inherits a masked saved key; clear the
+            // mask immediately so the learner re-enters it for the new host.
+            const key = connection?.api_key;
+            if (key === SECRET_MASK)
+              updateProvider(next, source.ref, "api_key", "");
+            else if (Array.isArray(key) && key.some(item => item === SECRET_MASK))
+              updateProvider(next, source.ref, "api_key", key.map(item => item === SECRET_MASK ? "" : item));
+          }
+        }
       });
   };
   const create = (custom?: CustomProviderInput) => {
@@ -156,9 +186,6 @@ export function ProvidersWorkspace() {
         {t("Only administrators can manage providers.")}
       </p>
     );
-  const savedProviders = new Map(providerRegistry(catalog).map((provider) => [provider.id, provider]));
-  const saved = source ? savedProviders.get(source.id) : undefined;
-  const savedKey = saved?.source.api_key;
   const filtered = sources.filter((p) =>
     `${formatConfiguredProviderName(p.provider, p.name, uiLanguage)} ${optionLabel(p.provider)} ${p.provider}`.toLowerCase().includes(query.toLowerCase()),
   );
@@ -293,6 +320,11 @@ export function ProvidersWorkspace() {
                               "Leave blank to use the provider default. Enter a custom URL for a gateway or private deployment.",
                             )}
                           </p>
+                          {destinationChanged && option?.requires_api_key !== false && hadSavedKey && (
+                            <p data-destination-key-hint className="text-[13px] leading-relaxed text-[var(--warning-foreground)]">
+                              {t("Changing the address requires re-entering the API key.")}
+                            </p>
+                          )}
                         </div>
                         {option?.requires_api_key !== false && (
                           <div className="space-y-4">

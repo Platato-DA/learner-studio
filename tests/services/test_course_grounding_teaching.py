@@ -1,0 +1,205 @@
+"""G3-BUG-01: model teaching derived from a cited handout rule is labelled and
+kept, while source claims, citations and concatenated output stay honest."""
+
+from __future__ import annotations
+
+from deeptutor.services.course_materials.grounding import (
+    Passage,
+    answer_contract,
+    review_answer,
+)
+
+
+def _passage(
+    quote: str,
+    point_id: str = "kp_1",
+    *,
+    page: int = 2,
+    material_id: str = "cm_1",
+    version: str = "v1",
+) -> Passage:
+    return Passage(point_id, material_id, "probability.pdf", version, page, "page", "T", quote, 0.0)
+
+
+def _versions(material_id: str = "cm_1", version: str = "v1") -> dict[str, str]:
+    return {material_id: version}
+
+
+FORMULA = "条件概率公式为 P(B|A) = P(AB) / P(A)，其中 P(A) > 0。"
+PRODUCT_RULE = "独立事件满足乘法公式 P(A and B) = P(A) × P(B)。"
+TABLE = "数据表显示 Grounded 组平均准确率为 0.782。"
+
+
+def test_answer_contract_separates_source_claims_from_model_teaching() -> None:
+    contract = answer_contract()
+    assert "[[kp:ID]]" in contract
+    assert "supplementary" in contract
+    assert "模型演算" in contract and "随堂测验" in contract
+    assert "Worked example" in contract and "Practice quiz" in contract
+    assert "非讲义原文" in contract.replace("而非", "非")
+
+
+def test_new_number_worked_example_is_kept_with_steps_and_answer() -> None:
+    passages = {"kp_1": _passage(FORMULA)}
+    answer = (
+        f"{FORMULA}[[kp:kp_1]]\n\n"
+        "模型演算：3 个红球 2 个白球，不放回连续抽两次。已知第一次抽到红球后，"
+        "剩下 2 个红球和 2 个白球，共 4 个球；第二次也抽到红球的概率为 "
+        "2/4 = 1/2，即 0.5。[[kp:kp_1]]"
+    )
+    decision = review_answer(answer, passages, current_versions=_versions())
+
+    assert decision.ok
+    assert "2/4 = 1/2" in decision.text and "0.5" in decision.text
+    teaching = [check for check in decision.checks if check.kind == "derivation"]
+    assert teaching and teaching[0].reason == "model_derivation"
+    assert any(
+        row["basis"] == "model_derivation" and "1/2" in row["text"]
+        for row in decision.answer_segments
+    )
+    assert decision.content_metadata["course_grounding"] == "source_anchored"
+    assert [row.point_id for row in decision.citations] == ["kp_1"]
+
+
+def test_self_written_three_question_quiz_keeps_stems_options_and_answers() -> None:
+    passages = {"kp_2": _passage(PRODUCT_RULE, "kp_2", page=3)}
+    answer = (
+        "随堂测验：\n"
+        "1. 同时抛两枚公平硬币，两次都是正面的概率是多少？A. 1/4 B. 1/2 C. 3/4 D. 1（答案：A，1/4，第 3 页）\n"
+        "2. 已知第一次掷出偶数，第二次掷出偶数的概率是多少？A. 1/6 B. 1/3 C. 1/2 D. 2/3（答案：C，1/2，第 3 页）\n"
+        "3. 独立事件同时发生的概率如何计算？A. 相加 B. 相乘 C. 相减 D. 相除（答案：B，概率之积，第 3 页）"
+        "[[kp:kp_2]]"
+    )
+    decision = review_answer(answer, passages, current_versions=_versions())
+
+    assert decision.ok
+    for expected in ("同时抛两枚公平硬币", "A. 1/4", "已知第一次掷出偶数", "C. 1/2", "概率之积"):
+        assert expected in decision.text
+    practice = [check for check in decision.checks if check.kind == "practice"]
+    assert practice and practice[0].reason == "practice_exercise"
+    assert any(row["basis"] == "practice_exercise" for row in decision.answer_segments)
+    assert [row.point_id for row in decision.citations] == ["kp_2"]
+
+
+def test_fabricated_citation_inside_labelled_derivation_is_still_refused() -> None:
+    passages = {"kp_1": _passage(FORMULA)}
+    decision = review_answer(
+        "模型演算：3 个红球 2 个白球，第二次抽到红球的概率 2/4 = 1/2。[[kp:kp_invented]]",
+        passages,
+        current_versions=_versions(),
+    )
+    assert not decision.ok
+    assert decision.unknown == ("kp_invented",)
+    assert "1/2" not in decision.text
+    assert decision.checks[0].reason == "unknown_point"
+
+
+def test_stale_handout_version_refuses_a_labelled_derivation() -> None:
+    passages = {"kp_1": _passage(FORMULA)}
+    decision = review_answer(
+        "模型演算：第二次抽到红球的概率 2/4 = 1/2。[[kp:kp_1]]",
+        passages,
+        current_versions=_versions(version="v2"),
+    )
+    assert not decision.ok
+    assert decision.stale == ("kp_1",)
+    assert "1/2" not in decision.text
+    assert decision.checks[0].reason == "stale_point"
+
+
+def test_altered_handout_table_value_is_refused_even_under_a_teaching_label() -> None:
+    passages = {"kp_1": _passage(TABLE)}
+    decision = review_answer(
+        "模型演算：讲义第 2 页的数据表显示 Grounded 组平均准确率为 0.999，因此可以外推。[[kp:kp_1]]",
+        passages,
+        current_versions=_versions(),
+    )
+    assert not decision.ok
+    assert decision.checks[0].reason == "numeric_mismatch"
+    assert "0.900" not in decision.text
+    assert decision.partial
+
+
+def test_fabricated_source_quotation_under_a_teaching_label_is_refused() -> None:
+    passages = {"kp_1": _passage(FORMULA)}
+    decision = review_answer(
+        "模型演算：讲义原文“所有事件都相互独立”，据此计算 2/4 = 1/2。[[kp:kp_1]]",
+        passages,
+        current_versions=_versions(),
+    )
+    assert not decision.ok
+    assert decision.checks[0].reason == "quotation_mismatch"
+    assert "1/2" not in decision.text
+
+
+def test_withheld_substantive_paragraph_is_reported_honestly_not_silently_dropped() -> None:
+    passages = {"kp_1": _passage(FORMULA)}
+    answer = (
+        f"{FORMULA}[[kp:kp_1]]\n\n"
+        "这里另起一段没有任何引用标记，却给出了新的计算结果 2/4 = 1/2，"
+        "还假设 3 个红球 2 个白球不放回抽球也能直接套用公式。"
+    )
+    decision = review_answer(answer, passages, current_versions=_versions())
+
+    assert FORMULA in decision.text
+    assert "2/4" not in decision.text
+    assert decision.partial
+    assert len(decision.withheld) == 1
+    assert decision.withheld[0].reason == "uncited_claim"
+    payload = decision.to_dict()
+    assert payload["partial"] is True
+    assert payload["withheld"] == 1
+    assert payload["notice"] == "withheld_content"
+    assert decision.content_metadata["grounding_notice"] == "withheld_content"
+    assert decision.content_metadata["withheld"] == 1
+
+
+def test_teaching_label_without_any_citation_is_withheld_and_announced() -> None:
+    passages = {"kp_1": _passage(FORMULA)}
+    decision = review_answer(
+        "模型演算：3 个红球 2 个白球，不放回连续抽两次，第二次抽到红球的概率为 2/4 = 1/2。",
+        passages,
+        current_versions=_versions(),
+    )
+    assert decision.text == ""
+    assert decision.partial
+    assert decision.withheld[0].reason == "uncited_claim"
+    assert "uncited_claim" in decision.gaps
+
+
+def test_clean_answer_has_no_withheld_notice() -> None:
+    passages = {"kp_1": _passage(FORMULA)}
+    decision = review_answer(f"{FORMULA}[[kp:kp_1]]", passages, current_versions=_versions())
+    assert decision.ok
+    assert not decision.partial
+    assert decision.to_dict()["notice"] == ""
+    assert "grounding_notice" not in decision.content_metadata
+
+
+def test_standalone_bold_or_heading_quiz_label_keeps_the_whole_labelled_block() -> None:
+    passages = {"kp_2": _passage(PRODUCT_RULE, "kp_2", page=3)}
+    for heading in ("**随堂测验：**", "### 随堂测验："):
+        answer = (
+            f"{heading}\n\n"
+            "1. 掷一枚公平骰子，出现奇数的概率是多少？A. 1/2 B. 1/3 C. 1/6 D. 2/3（答案：A，1/2）\n"
+            "2. 同时抛两枚公平硬币，至少一枚正面的概率是多少？A. 1/4 B. 1/2 C. 3/4 D. 1（答案：C，3/4）\n"
+            "3. 独立事件同时发生的概率如何计算？A. 相加 B. 相乘 C. 相减 D. 相除（答案：B）"
+            "[[kp:kp_2]]"
+        )
+        decision = review_answer(answer, passages, current_versions=_versions())
+        assert decision.ok, heading
+        assert "出现奇数的概率" in decision.text and "至少一枚正面" in decision.text
+        assert any(check.kind == "practice" for check in decision.checks)
+
+
+def test_altered_english_table_figure_in_a_labelled_block_is_refused() -> None:
+    passages = {"kp_1": _passage("Table 1 reports mean accuracy Grounded 0.782, Ungrounded 0.668.")}
+    decision = review_answer(
+        "Worked example: Table 1 reports mean accuracy Grounded 0.900, so grounded always wins. "
+        "[[kp:kp_1]]",
+        passages,
+        current_versions=_versions(),
+    )
+    assert not decision.ok
+    assert decision.checks[0].reason == "numeric_mismatch"
+    assert "0.900" not in decision.text

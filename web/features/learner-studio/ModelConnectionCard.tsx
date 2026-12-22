@@ -675,7 +675,7 @@ export function ModelConnectionCard({
           disabled={disabled}
           onChange={edit(setModel)}
         />
-        <p className="text-xs leading-5 text-[var(--muted-foreground)]">{copy.modelHint}</p>
+        <p className="text-xs leading-5 text-[var(--muted-foreground)]">{provider.binding === 'custom' && !model.trim() ? copy.customModelHint : copy.modelHint}</p>
       </div>
 
       <div className="rounded-xl border border-[var(--border)] bg-[var(--muted)]/35 p-3 text-xs leading-5 text-[var(--muted-foreground)]">

@@ -7,7 +7,7 @@ import type { StudyCourse } from '@/lib/courses-api'
 import { createTaskCard, type LearnerTaskKind, type TaskBoard } from '@/lib/task-board-api'
 import { activeWorkspaceId, scopedUrl } from '@/lib/workspace-scope'
 import { recoveryPrincipalEpoch } from '@/lib/recovery-principal'
-import { deadlineToIso, validLocalDeadline, createdLearnerTask, LEARNER_TASK_KINDS } from '@/lib/learner-studio'
+import { deadlineToIso, localDeadlineIssue, createdLearnerTask, LEARNER_TASK_KINDS } from '@/lib/learner-studio'
 import { useSpaceCopy } from './space-copy'
 import { useStudioCopy } from './copy'
 import { fieldClass, KindIcon, primaryClass, useAccountEpoch } from './shared'
@@ -24,6 +24,8 @@ function TaskComposerForm({ board, courses, initialKind = 'understand', initialC
   const { copy: ux } = useSpaceCopy()
   const [date, setDate] = useState(initialDate)
   const [dateBadInput, setDateBadInput] = useState(false)
+  const [dateAttempts, setDateAttempts] = useState(0)
+  const dateInput = useRef<HTMLInputElement>(null)
   const [step, setStep] = useState('')
   const router = useRouter()
   const [kind, setKind] = useState<LearnerTaskKind>(initialKind)
@@ -37,11 +39,19 @@ function TaskComposerForm({ board, courses, initialKind = 'understand', initialC
   const requestedCourse = courseOverride ?? initialCourseId
   const course = activeCourses.some(item => item.id === requestedCourse) ? requestedCourse : ''
   const awaitingCourse = Boolean(initialCourseId && courseLoading)
+  const dateIssue = localDeadlineIssue(date, dateBadInput)
 
   const submit = async (event: React.FormEvent) => {
     event.preventDefault()
     if (!goal.trim() || submitting.current || !board || savedWithoutLink || awaitingCourse) return
-    if (dateBadInput || !validLocalDeadline(date)) return
+    if (dateIssue) {
+      // Re-announce the alert and return the learner to the field that blocks creation.
+      setDateAttempts(value => value + 1)
+      const focusDate = () => dateInput.current?.focus()
+      focusDate()
+      if (typeof requestAnimationFrame === 'function') requestAnimationFrame(focusDate)
+      return
+    }
     submitting.current = true
     setBusy(true)
     setError('')
@@ -73,18 +83,19 @@ function TaskComposerForm({ board, courses, initialKind = 'understand', initialC
     </div>
     <label className="block text-sm font-medium" htmlFor="studio-new-goal">{copy.goal}</label>
     <p className="mt-1 text-xs leading-6 text-[var(--muted-foreground)]">{copy.kindDescriptions[kind]}</p>
+    <p className="mt-1 text-xs leading-6 text-[var(--muted-foreground)]">{ux('选择「推进课业」（课程作业／论文）类型创建任务后，可在任务详情页打开 6 阶段写作工作台。', 'Create a task as Coursework (assignments and papers) to open the six-stage writing workbench from the task page.')}</p>
     <textarea id="studio-new-goal" rows={3} value={goal} maxLength={2000} disabled={busy || savedWithoutLink} onChange={event => setGoal(event.target.value)} placeholder={copy.placeholders[kind]} className={`${fieldClass} mt-3 resize-y text-base leading-7`} />
     <details className="mt-3" open={initialDate ? true : undefined}>
       <summary className="w-fit cursor-pointer text-sm">{ux('日期与下一步', 'Date and next step')}</summary>
       <div className="mt-2 grid gap-3 sm:grid-cols-2">
-        <label className="text-sm">{ux('截止日期（可选）', 'Due date (optional)')}<input type="date" min="2000-01-01" max="2100-12-31" className={fieldClass} defaultValue={initialDate} disabled={busy} aria-invalid={dateBadInput || !validLocalDeadline(date)} aria-describedby={dateBadInput || !validLocalDeadline(date) ? 'task-composer-date-error' : undefined} onChange={event => {
+        <label className="text-sm">{ux('截止日期（可选）', 'Due date (optional)')}<input ref={dateInput} type="date" min="2000-01-01" max="2100-12-31" className={fieldClass} defaultValue={initialDate} disabled={busy} aria-invalid={Boolean(dateIssue)} aria-describedby={dateIssue ? 'task-composer-date-error' : undefined} onChange={event => {
           const badInput = event.currentTarget.validity.badInput
           setDateBadInput(badInput)
           if (!badInput) setDate(event.target.value)
         }} /></label>
         <label className="text-sm">{copy.next}<input className={fieldClass} maxLength={1000} value={step} disabled={busy} onChange={event => setStep(event.target.value)} /></label>
       </div>
-      {(dateBadInput || !validLocalDeadline(date)) && <p id="task-composer-date-error" role="alert" className="text-sm text-[var(--destructive)]">{ux('请选择 2000 至 2100 年之间的有效日期。', 'Choose a valid date from 2000 to 2100.')}</p>}
+      {dateIssue && <p key={`${dateIssue}-${dateAttempts}`} id="task-composer-date-error" role="alert" className="text-sm text-[var(--destructive)]">{dateIssue === 'year_range' ? ux('年份需在 2000 至 2100 年之间，请选择有效日期。', 'Enter a date between 2000 and 2100.') : ux('请输入真实存在的有效日期（如 2 月没有 30 日）。', 'Enter a real calendar date (February has no 30th).')}</p>}
     </details>
     <div className="mt-4 flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
       {awaitingCourse ? <p role="status" className="text-sm text-[var(--muted-foreground)]">{copy.loading}</p> : activeCourses.length > 0 && (

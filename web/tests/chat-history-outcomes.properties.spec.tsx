@@ -97,7 +97,7 @@ it('P0-03/P1-15 renders a saved provider failure with its actionable reason and 
         const alert = screen.getByRole('alert')
         expect(alert).toHaveTextContent(reasons[code])
         expect(document.body).not.toHaveTextContent('private_marker')
-        if (code === 'llm_not_configured') expect(within(alert).getByRole('link', { name: 'Configure model' })).toHaveAttribute('href', '/settings/llm')
+        if (code === 'llm_not_configured') expect(within(alert).getByRole('link', { name: 'Configure model' })).toHaveAttribute('href', '/settings/general')
         else expect(within(alert).getByRole('button', { name: 'Retry' })).toBeEnabled()
       } finally { cleanup() }
     }), { numRuns: 28 })

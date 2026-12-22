@@ -493,3 +493,23 @@ export function pilotDelayedLock(
     remaining_seconds: typeof remaining === "number" ? remaining : null,
   };
 }
+
+/**
+ * Frontend half of the probability pilot qualification check. The server is
+ * authoritative; a course page whose own title/description or selected
+ * handout never names probability (and is not the built-in sample) must not
+ * mount the pilot card at all. Callers that do not yet pass any course context
+ * leave the decision to the server response.
+ */
+export function probabilityPilotEligible(input: {
+  subjectFamily?: string
+  courseName?: string
+  courseDescription?: string
+  materialFilename?: string
+}): boolean {
+  if (input.subjectFamily === "humanities") return false
+  const signals = [input.courseName, input.courseDescription, input.materialFilename]
+    .filter((value): value is string => typeof value === "string" && value.trim().length > 0)
+  if (!signals.length) return true
+  return signals.some(value => /概率|probability/i.test(value))
+}
