@@ -80,7 +80,7 @@ def test_the_generated_bytes_are_stable():
     assert build_sample_pdf()[:4] == b"%PDF"
     first = build_sample_pdf()
     second = build_sample_pdf()
-    assert len(first) == len(second)
+    assert first == second
 
 
 @pytest.mark.parametrize(

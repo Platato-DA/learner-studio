@@ -85,3 +85,24 @@ def cli_process(cmd: list[str], log_path: Path, env: dict[str, str]):
                     process.poll()
                 else:
                     process.wait(timeout=5)
+                    # Reap the leader first (above), then settle the whole
+                    # group like the Windows job accounting above: SIGTERM/
+                    # SIGKILL delivery is asynchronous, so descendants can
+                    # still be exiting (or awaiting reaping by init) when
+                    # wait() returns. Poll until no group member remains,
+                    # bounded so unrelated processes are never touched.
+                    deadline = time.monotonic() + 5
+                    while True:
+                        try:
+                            os.killpg(process.pid, 0)
+                        except ProcessLookupError:
+                            break
+                        except PermissionError:
+                            # The group still exists (kill() reports EPERM
+                            # for a member that is exiting or a zombie whose
+                            # credentials are gone); keep polling until the
+                            # deadline instead of treating it as settled.
+                            pass
+                        if time.monotonic() >= deadline:
+                            raise RuntimeError("MinerU process-tree cleanup did not settle")
+                        time.sleep(0.02)

@@ -1,4 +1,4 @@
-import { fireEvent, render, screen, waitFor, within } from '@testing-library/react'
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { CourseMaterials } from '@/features/learner-studio/CourseMaterials'
 import type { CourseMaterial, KnowledgePoint } from '@/lib/course-materials-api'
@@ -60,6 +60,17 @@ function uploadInput(): HTMLInputElement {
   return document.querySelector('input[data-course-material-upload]') as HTMLInputElement
 }
 
+// The selected material's page-rows effect resolves asynchronously after
+// mount. Wait for that request and flush its setState inside act() so the
+// update cannot land between wrapped interactions or during teardown,
+// which React reports as an act(...) warning.
+async function renderCourseMaterials() {
+  const view = render(<CourseMaterials courseId="course-1" />)
+  await waitFor(() => expect(fixture.pages).toHaveBeenCalled())
+  await act(async () => {})
+  return view
+}
+
 let fetchSpy: ReturnType<typeof vi.fn>
 
 beforeEach(() => {
@@ -81,7 +92,7 @@ describe('BUG-3 CourseMaterials first citation uses the shared picker', () => {
     const unread = material({ id: 'unread', filename: 'unread.pdf', page_count: 0, knowledge_points: [point('unread-point', 'Never shown')] })
     const ready = material({ knowledge_points: [point('english-point', 'Variance measures spread.'), point('chinese-point', '方差衡量离散程度。')] })
     fixture.list.mockResolvedValue({ materials: [unread, ready], capability: null })
-    render(<CourseMaterials courseId="course-1" />)
+    await renderCourseMaterials()
 
     const aside = await screen.findByRole('complementary', { name: '第一条引文' })
     expect(within(aside).getByRole('heading', { name: 'chinese-point' })).toBeVisible()
@@ -98,7 +109,7 @@ describe('BUG-3 CourseMaterials first citation uses the shared picker', () => {
       const choice = materials[0]?.knowledge_points[1]
       return choice ? { material: materials[0], point: choice, quote: choice.evidence[0].quote, evidence: choice.evidence[0] } : null
     })
-    render(<CourseMaterials courseId="course-1" />)
+    await renderCourseMaterials()
 
     const aside = await screen.findByRole('complementary', { name: '第一条引文' })
     expect(within(aside).getByRole('heading', { name: 'shared-choice' })).toBeVisible()
@@ -107,7 +118,7 @@ describe('BUG-3 CourseMaterials first citation uses the shared picker', () => {
 
 describe('UX-2 CourseMaterials single-file failures name the file', () => {
   it('prefixes a precheck refusal with the filename', async () => {
-    render(<CourseMaterials courseId="course-1" />)
+    await renderCourseMaterials()
     await screen.findByText('lecture.pdf')
     fireEvent.change(uploadInput(), { target: { files: [file('huge.pdf', 26_214_401)] } })
 
@@ -117,7 +128,7 @@ describe('UX-2 CourseMaterials single-file failures name the file', () => {
   })
 
   it('prefixes a generic upload failure with the filename and keeps retry', async () => {
-    render(<CourseMaterials courseId="course-1" />)
+    await renderCourseMaterials()
     await screen.findByText('lecture.pdf')
     fireEvent.change(uploadInput(), { target: { files: [file('notes.pdf', 10)] } })
 
@@ -130,7 +141,7 @@ describe('UX-2 CourseMaterials single-file failures name the file', () => {
     fetchSpy.mockResolvedValue(Response.json({
       detail: { code: 'empty_file', message: 'The file is empty.', suffix: '.pdf' },
     }, { status: 400 }))
-    render(<CourseMaterials courseId="course-1" />)
+    await renderCourseMaterials()
     await screen.findByText('lecture.pdf')
     fireEvent.change(uploadInput(), { target: { files: [file('blank.pdf', 10)] } })
 
@@ -140,7 +151,7 @@ describe('UX-2 CourseMaterials single-file failures name the file', () => {
   })
 
   it('prefixes a replacement precheck refusal with the replacement filename', async () => {
-    render(<CourseMaterials courseId="course-1" />)
+    await renderCourseMaterials()
     fireEvent.click(await screen.findByRole('button', { name: '替换此文件' }))
     fireEvent.change(screen.getByLabelText('选择替换文件'), { target: { files: [file('huge-replacement.pdf', 26_214_401)] } })
 
@@ -149,7 +160,7 @@ describe('UX-2 CourseMaterials single-file failures name the file', () => {
   })
 
   it('does not double the filename when a batch failure is retried as a single upload', async () => {
-    render(<CourseMaterials courseId="course-1" />)
+    await renderCourseMaterials()
     await screen.findByText('lecture.pdf')
     fireEvent.change(uploadInput(), { target: { files: [file('one.pdf', 10), file('two.pdf', 10)] } })
     await waitFor(() => expect(screen.getAllByRole('alert')).toHaveLength(2))

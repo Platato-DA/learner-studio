@@ -9,7 +9,6 @@ student can delete it like any other course.
 from __future__ import annotations
 
 import hashlib
-import io
 import json
 import re
 from typing import Any, Sequence
@@ -88,20 +87,33 @@ def _page(doc, title: str, lines: Sequence[str], *, font: str = "") -> None:
         y += 22.0
 
 
+def _deterministic_pdf_bytes(doc: Any) -> bytes:
+    """Serialize with a fixed trailer ID so equal documents are byte-identical.
+
+    MuPDF otherwise mints a random ``/ID`` on save, serializing it as hex or
+    as an escaped literal string depending on the random bytes, which changes
+    both the trailer and the total length between otherwise identical
+    documents. Presetting the trailer ID (xref -1) and saving with
+    ``no_new_id`` keeps the existing ID instead of minting a new one.
+    """
+
+    doc.xref_set_key(
+        -1,
+        "ID",
+        "[<00000000000000000000000000000000><00000000000000000000000000000000>]",
+    )
+    return doc.tobytes(no_new_id=True, deflate=True)
+
+
 def build_sample_pdf() -> bytes:
     """Two pages, one per language, generated deterministically."""
 
     import fitz  # imported lazily: only the sample needs it
 
-    doc = fitz.open()
-    try:
+    with fitz.open() as doc:
         _page(doc, *_EN_PAGE)
         _page(doc, *_ZH_PAGE, font="china-ss")
-        buffer = io.BytesIO()
-        doc.save(buffer)
-        return buffer.getvalue()
-    finally:
-        doc.close()
+        return _deterministic_pdf_bytes(doc)
 
 
 def sample_syllabus() -> list[dict[str, object]]:
@@ -181,7 +193,7 @@ def _sample_pdf(source: SampleSpaceSource) -> bytes:
             _page(doc, title, lines, font="china-ss" if language == "zh" else "")
         doc.set_toc([[1, title, number] for number, (_, title, _) in enumerate(source.pages, 1)])
         doc.set_metadata({"title": source.title["en"], "author": "learner studio"})
-        return doc.tobytes(no_new_id=True, deflate=True)
+        return _deterministic_pdf_bytes(doc)
 
 
 def _sha(value: bytes) -> str:
