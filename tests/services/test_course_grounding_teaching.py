@@ -372,6 +372,11 @@ def test_teaching_requires_source_values_and_short_quotes(label: str, claim: str
     assert "先取红球" in decision.text and claim not in decision.text
     assert len(decision.withheld) == 1
     assert decision.content_metadata["grounding_notice"] == "withheld_content"
+    receipt = decision.to_dict()
+    assert claim not in str(receipt)
+    assert receipt["withheld"] == 1 and receipt["notice"] == "withheld_content"
+    assert receipt["withheld_reasons"] == [decision.withheld[0].reason]
+    assert "先取红球" in str(receipt["answer_segments"])
 
 
 @pytest.mark.parametrize("label", ["模型演算：", "随堂测验："])

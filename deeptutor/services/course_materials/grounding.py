@@ -484,7 +484,9 @@ class ParagraphCheck:
     def to_dict(self) -> dict[str, object]:
         return {
             "kind": self.kind,
-            "text": self.text,
+            # The result event is persisted and sent to the client. Keep the
+            # reason and citation IDs, never the rejected model prose.
+            "text": "" if self.kind == "unsupported" else self.text,
             "citations": list(self.citations),
             "reason": self.reason,
         }
