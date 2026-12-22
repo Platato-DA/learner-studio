@@ -2,11 +2,14 @@
 
 from __future__ import annotations
 
+from contextlib import nullcontext
 from types import SimpleNamespace
+from unittest.mock import AsyncMock
 
 import pytest
 
 from deeptutor.agents.loop.agent_loop import AgentLoop
+from deeptutor.services.session.model_history import replay_group
 
 
 def _loop(*, enabled_tools: list[str], course_id: str = "course-1") -> AgentLoop:
@@ -339,3 +342,58 @@ async def test_current_image_does_not_authorize_fabricated_citations(service, ma
     assert "peaks at 100" in outcome.final_text
     assert "fabricated" not in outcome.final_text and marker not in outcome.final_text
     assert loop._course_decision.unknown == (marker,)
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("claim", ["讲义表1原值为97%", "讲义原文：“必胜”", ""])
+async def test_course_history_never_replays_rejected_model_prose(service, claim) -> None:
+    loop = _finalizing_loop(service)
+    loop.context.runtime = SimpleNamespace(provider_response_state=None)
+    loop.pipeline.binding = "local"
+    loop.pipeline.model = "fixture"
+    loop.pipeline.emit_result = False
+    loop.pipeline._model_turn_start = 1
+    loop.pipeline._capability_pre_loop_briefings = AsyncMock(return_value="")
+    loop.pipeline._retrieve_kb_seed_block = AsyncMock(return_value="")
+    loop.pipeline._capability_pre_loop_seed = lambda context: ""
+    loop.pipeline._build_loop_messages = lambda **kwargs: [
+        {"role": "system", "content": "Course"},
+        {"role": "user", "content": "question"},
+    ]
+    loop.tool_schemas = []
+    loop._pre_read_course = False
+    loop._last_request = loop._request_tools = loop._request_fingerprint = None
+    loop.stream.stage = lambda *args, **kwargs: nullcontext()
+    loop._course_gate_for_turn().record_sources([_source()])
+    draft = "模型演算：取 2/4 = 1/2。[[kp:kp_1]]"
+    if claim:
+        draft += f"\n\n{claim}[[kp:kp_1]]"
+    provider_state = {"reasoning_content": draft}
+
+    async def finish(*, messages, **kwargs):
+        messages.append({"role": "assistant", "content": draft, "reasoning_content": draft})
+        return await loop._finalize_finish(draft, provider_response_state=provider_state)
+
+    loop._run_loop = finish
+    payload = await loop.run()
+    record = loop.context.runtime.model_turn
+    replay = replay_group(
+        [
+            {"role": "user", "content": "question"},
+            {
+                "role": "assistant",
+                "content": payload["response"],
+                "metadata": {"model_turn": record},
+            },
+        ]
+    )
+    assert replay[0]["content"] == "question"
+    assert "1/2" in replay[-1]["content"]
+    if claim:
+        assert claim not in str(record) and claim not in str(replay) and claim not in str(payload)
+        assert replay[-1]["content"] == payload["response"]
+        assert loop.context.runtime.provider_response_state is None
+        assert payload["metadata"]["course_citations"]["notice"] == "withheld_content"
+    else:
+        assert replay[-1]["content"] == draft
+        assert loop.context.runtime.provider_response_state == provider_state

@@ -397,13 +397,21 @@ class AgentLoop:
                 self._user_image_hashes = set(image_content_hashes(messages[-1:]))
             if self.context.metadata.get("_course_is_goal") is True:
                 await self._apply_empty_goal_prompt(messages)
+            checkpoint_boundary = len(messages)
             try:
                 outcome = await self._run_loop(
                     messages=messages,
                     state=state,
-                    checkpoint_boundary=len(messages),
+                    checkpoint_boundary=checkpoint_boundary,
                 )
-                if outcome.final_text and (
+                if self._course_decision is not None and self._course_decision.partial:
+                    # A rejected draft may span several rounds and provider state.
+                    # Replay the prepared input and only the settled course answer.
+                    messages[checkpoint_boundary:] = [
+                        {"role": "assistant", "content": outcome.final_text}
+                    ]
+                    outcome.provider_response_state = None
+                elif outcome.final_text and (
                     messages[-1].get("role") != "assistant" or not messages[-1].get("content")
                 ):
                     # Terminator tools and capability overrides can produce the
