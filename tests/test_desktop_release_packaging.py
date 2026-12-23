@@ -470,7 +470,7 @@ def test_windows_packaged_edge_e2e_smoke_uploads_five_step_evidence():
         "dialog.innerText",
         "Learner Studio smoke PDF page one has readable text.",
         "MARKDOWN_SMOKE_MARKER",
-        "请选择 2000 至 2100 年之间的有效日期。",
+        "年份需在 2000 至 2100 年之间，请选择有效日期。",
         "/api/settings/language",
         "deeptutor-language",
         "连接学习助手",

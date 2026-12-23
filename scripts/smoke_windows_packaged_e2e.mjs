@@ -459,7 +459,7 @@ async function stepTaskDateValidationAndReadback() {
   page.on('request', countCreatePost);
   try {
     await dateInput.fill(INVALID_TASK_DATE);
-    await expectVisible(page.getByRole('alert').filter({ hasText: '请选择 2000 至 2100 年之间的有效日期。' }), 'invalid-date alert');
+    await expectVisible(page.getByRole('alert').filter({ hasText: '年份需在 2000 至 2100 年之间，请选择有效日期。' }), 'invalid-date alert');
     const beforeInvalidSubmit = createPosts;
     await page.getByRole('button', { name: '创建学习任务', exact: true }).click();
     await page.waitForTimeout(700);
