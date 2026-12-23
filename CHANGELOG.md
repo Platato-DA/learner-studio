@@ -1,5 +1,37 @@
 # Changelog / 更新日志
 
+## v0.9.0-beta.7 / 0.9.0b7 · 2026-12-23
+
+### Learn first, connect AI on demand, and consolidated settings
+
+- Enter the study canvas (`/studio`) directly without configuring an API key first. Asking an AI question opens an in-place connection dialog without losing your draft, and first-question setup or authentication failures recover in context.
+- Model configuration is consolidated into a single **Model & Connections** sidebar entry while keeping advanced pages directly reachable. Changing the provider destination or domain clears masked saved credentials, and model-test or authentication errors show localized Chinese guidance with a direct link to settings instead of raw provider payloads.
+
+### Keyless probability pilot and course grounding hardening
+
+- Added a keyless, local deterministic introductory Probability Theory tutorial pilot inside the course page. Strict server- and client-side eligibility checks prevent negated course titles or incidental description mentions from triggering the pilot.
+- Multi-paragraph **Model derivation** (`模型演算`) and **Quick quiz** (`随堂测验`) blocks now remain intact across blank lines until a new non-teaching heading switches the rest back to strict review. Course grounding rejects unknown or stale IDs, verb-free rewritten source values, and fabricated two-character Chinese quotations.
+- Rejected draft text is omitted from persisted course review events and never replayed in later turns; when draft content is withheld, chat displays an honest notice instead of silently truncating the answer.
+
+### Usability and experience polish
+
+- Deleting a course now leaves uploaded materials unchecked by default, refreshes unrefreshed material counts in real time, and fails closed on HTTP 503 responses instead of guessing counts.
+- Fixed 14 experience-audit issues: kept the mistake-editor action bar reachable on short viewports at 200% zoom, improved glass dialog opacity and disabled button contrast, distinguished impossible vs. invalid task-deadline prompts with focus guidance, added entry guidance for the 6-stage writing workbench, retired only the opened example card on the home canvas, and tightened the privacy commitment to two plain sentences.
+
+### Engineering and cross-platform CI stability
+
+- Decoupled chat response language options from the settings store subtree, trimming the `/chat` route budget footprint by 45 KB down to 977 KB.
+- Passed the Tauri test signing password via `--password=` to eliminate sporadic failures on hyphen-prefixed random passwords, made sample PDF, act-boundary, and MinerU test cleanup deterministic, and aligned the Windows packaged Edge 5-step E2E suite with the updated model-setup and task-date alert copy.
+
+### 中文摘要
+
+- **先学起来、按需连接模型与设置侧栏收口**　免密钥即可直入学习画布（`/studio`）；发问时按需弹出就地连接窗口且不丢失草稿，首次提问遇到配置或认证失败可在原位恢复。模型配置收口为侧栏单一「模型与连接」入口并与高级设置分离；更换服务域名或目标地址时自动清除掩码密钥，连接测试与鉴权报错以中文说明呈现并直达设置页，不再暴露原始服务商报错载荷。
+- **免密钥本地确定性概率论试点与讲义防编造加固**　在现有课程页内新增免密钥、本地确定性概率论入门教学试点，并通过前后端严格资格隔离排除否定课名与课程简介误命中。多段或含空行的「模型演算」与「随堂测验」教学块会完整保留，直到出现新的非教学标题才恢复严格审查；同时拦截未知或过期引用 ID、无动词原值改写及两字中文虚构引文。被拒草稿不再落入课程审查回执与下轮回放，并明确展示诚实的未展示提示。
+- **26 卡体验体检 14 项修复与可用性提升**　删除课程时默认不勾选同步删除上传资料，实时同步未刷新资料数并在 503 异常时采用 fail-closed 保护。修复 200% 缩放矮屏下错题编辑区操作栏被遮挡问题，提升琉璃弹层不透明度与禁用按钮对比度；区分两类任务截止日期错误提示并聚焦引导，补齐 6 阶段写作工作台入口指引；首页仅撤下已打开的示例卡，并将隐私承诺精简为两句清晰说明。
+- **工程与双平台 CI 稳定性加固**　将 `/chat` 回复语言选项与设置存储子树解耦，路由体积净降 45 KB 至 977 KB；桌面签名测试改用 `--password=` 传参以消除连字符随机口令偶发失败；加固示例 PDF、act 边界与 MinerU 清理确定性，并同步对齐 Windows 打包态 Edge 五步 E2E 校验。
+
+---
+
 ## v0.9.0-beta.6 / 0.9.0b6 · 2026-12-14
 
 ### Desktop startup and retry
