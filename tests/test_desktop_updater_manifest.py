@@ -71,10 +71,14 @@ def signing_key(tmp_path: Path, request: pytest.FixtureRequest):
     if status != "available":
         pytest.fail("cargo tauri signer --help failed in this environment", pytrace=False)
     private_key = tmp_path / "updater-test.key"
-    password = secrets.token_urlsafe(24) if getattr(request, "param", False) else None
+    param = getattr(request, "param", False)
+    if param == "leading-hyphen":
+        password = f"-{secrets.token_urlsafe(24)}"
+    else:
+        password = secrets.token_urlsafe(24) if param else None
     command = ["cargo", "tauri", "signer", "generate", "--ci", "--write-keys", str(private_key)]
     if password is not None:
-        command.extend(("--password", password))
+        command.append(f"--password={password}")
     try:
         result = subprocess.run(
             command,
@@ -199,7 +203,7 @@ def test_signs_both_platforms_and_writes_sidecars(tmp_path: Path, signing_key):
     }
 
 
-@pytest.mark.parametrize("signing_key", [True], indirect=True)
+@pytest.mark.parametrize("signing_key", [True, "leading-hyphen"], indirect=True)
 def test_signs_with_environment_key_and_password_without_sidecars(tmp_path: Path, signing_key):
     private_key, password = signing_key
     artifact = tmp_path / "Learner Studio-setup.exe"
