@@ -1,3 +1,4 @@
+# Modified for Learner Studio (upstream DeepTutor v1.6.15); see NOTICE and MODIFICATIONS.md.
 """Per-turn context-window accounting for the chat loop.
 
 The composer chip reports what the model's window actually held. These cover
@@ -414,6 +415,7 @@ def _tool_call_chunk(name: str, arguments: str = "{}") -> SimpleNamespace:
 async def _stream(chunks: list[SimpleNamespace]):
     for chunk in chunks:
         yield chunk
+    yield SimpleNamespace(choices=[SimpleNamespace(delta=None, finish_reason="stop")])
 
 
 @pytest.mark.asyncio

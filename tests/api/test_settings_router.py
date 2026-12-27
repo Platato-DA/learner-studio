@@ -353,6 +353,25 @@ def _patch_runtime(
     )
 
 
+def test_network_settings_reject_same_port_without_overwriting_settings(monkeypatch, tmp_path):
+    from fastapi import FastAPI
+    from fastapi.testclient import TestClient
+
+    service = RuntimeSettingsService(tmp_path / "settings", process_env={})
+    service.save_system({"backend_port": 8001, "frontend_port": 3782})
+    monkeypatch.setattr(settings_router, "get_runtime_settings_service", lambda: service)
+    app = FastAPI()
+    app.include_router(settings_router.router, prefix="/api/settings")
+    with TestClient(app) as client:
+        response = client.put(
+            "/api/settings/network", json={"backend_port": 4850, "frontend_port": 4850}
+        )
+        assert response.status_code == 400
+        assert "ports must be different" in response.json()["detail"]
+        stored = client.get("/api/settings/network").json()["settings"]
+    assert (stored["backend_port"], stored["frontend_port"]) == (8001, 3782)
+
+
 @pytest.mark.asyncio
 async def test_network_settings_roundtrip_normalizes_cors_origins(
     monkeypatch: pytest.MonkeyPatch, tmp_path

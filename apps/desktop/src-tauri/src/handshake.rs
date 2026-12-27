@@ -26,6 +26,7 @@ pub struct ReadyPayload {
 pub struct ValidatedReady {
     pub bootstrap_url: Url,
     pub backend_url: Url,
+    pub studio_url: Url,
     pub allowed_origins: BTreeSet<String>,
 }
 
@@ -67,8 +68,14 @@ pub fn validate_payload(payload: &ReadyPayload) -> Result<ValidatedReady, String
     if payload.frontend_port == 0 || payload.backend_port == 0 {
         return Err("ready payload ports must be non-zero".to_string());
     }
+    if payload.frontend_port == payload.backend_port {
+        return Err("Backend and frontend ports must be different.".to_string());
+    }
     if frontend_url.port_or_known_default() != Some(payload.frontend_port) {
         return Err("ready payload url does not match frontend_port".to_string());
+    }
+    if bootstrap_url.origin() != frontend_url.origin() {
+        return Err("ready payload bootstrap_url must use the frontend origin".to_string());
     }
     if backend_url.port_or_known_default() != Some(payload.backend_port) {
         return Err("ready payload backend_url does not match backend_port".to_string());
@@ -102,11 +109,14 @@ pub fn validate_payload(payload: &ReadyPayload) -> Result<ValidatedReady, String
     Ok(ValidatedReady {
         bootstrap_url,
         backend_url,
+        studio_url: frontend_url
+            .join("/studio")
+            .map_err(|error| error.to_string())?,
         allowed_origins,
     })
 }
 
-/// Perform a tiny HTTP/1.0 GET. The backend handshake is strictly loopback HTTP,
+/// Perform a bounded HTTP GET. The handshake is strictly loopback HTTP,
 /// so pulling in a TLS-capable asynchronous client would add cost without capability.
 pub fn http_get_success(url: &Url, timeout: Duration) -> Result<(), String> {
     if url.scheme() != "http" {
@@ -138,24 +148,43 @@ pub fn http_get_success(url: &Url, timeout: Duration) -> Result<(), String> {
         path.push_str(query);
     }
     let request = format!(
-        "GET {path} HTTP/1.0\r\nHost: {host}\r\nUser-Agent: learner-studio-desktop/0.1\r\nConnection: close\r\n\r\n"
+        "GET {path} HTTP/1.1\r\nHost: {host}:{port}\r\nUser-Agent: learner-studio-desktop/0.1\r\nConnection: close\r\n\r\n"
     );
     stream
         .write_all(request.as_bytes())
         .map_err(|error| format!("could not write health request: {error}"))?;
-    let mut response = [0_u8; 128];
-    let count = stream
-        .read(&mut response)
+    let studio = url.path() == "/studio";
+    let mut response = Vec::new();
+    stream
+        .take(if studio { 64 * 1024 } else { 128 })
+        .read_to_end(&mut response)
         .map_err(|error| format!("could not read health response: {error}"))?;
-    if count == 0 {
+    if response.is_empty() {
         return Err("health endpoint closed without a response".to_string());
     }
-    let head = String::from_utf8_lossy(&response[..count]);
+    let head = String::from_utf8_lossy(&response);
     let status = head
         .split_whitespace()
         .nth(1)
         .and_then(|value| value.parse::<u16>().ok())
         .ok_or_else(|| "health endpoint returned a malformed HTTP status".to_string())?;
+    if studio {
+        let (headers, body) = head.split_once("\r\n\r\n").unwrap_or_default();
+        let html = headers.lines().any(|line| {
+            line.split_once(':').is_some_and(|(name, value)| {
+                name.eq_ignore_ascii_case("content-type")
+                    && value
+                        .split(';')
+                        .next()
+                        .unwrap_or_default()
+                        .trim()
+                        .eq_ignore_ascii_case("text/html")
+            })
+        });
+        if status != 200 || !html || !body.contains("/_next/static/") {
+            return Err("frontend did not return the Studio page".to_string());
+        }
+    }
     if (200..400).contains(&status) {
         Ok(())
     } else {
@@ -205,6 +234,16 @@ mod tests {
     }
 
     #[test]
+    fn rejects_same_port_even_when_both_urls_match() {
+        let mut value = payload();
+        value["backend_url"] = value["url"].clone();
+        value["backend_port"] = value["frontend_port"].clone();
+        assert!(validate_ready_json(&serde_json::to_vec(&value).unwrap())
+            .unwrap_err()
+            .contains("ports must be different"));
+    }
+
+    #[test]
     fn rejects_port_mismatch_and_wrong_bootstrap_path() {
         let mut value = payload();
         value["frontend_port"] = serde_json::json!(4400);
@@ -212,6 +251,11 @@ mod tests {
 
         let mut value = payload();
         value["bootstrap_url"] = serde_json::json!("http://127.0.0.1:4390/login?token=x");
+        assert!(validate_ready_json(&serde_json::to_vec(&value).unwrap()).is_err());
+
+        let mut value = payload();
+        value["bootstrap_url"] =
+            serde_json::json!("http://127.0.0.1:4321/api/auth/local-bootstrap?token=x");
         assert!(validate_ready_json(&serde_json::to_vec(&value).unwrap()).is_err());
     }
 

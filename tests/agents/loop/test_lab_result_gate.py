@@ -1,6 +1,7 @@
 """Only the model transport is scripted; admission, dispatch, events and replay are real."""
 
 import json
+from pathlib import Path
 import subprocess
 import sys
 from types import SimpleNamespace
@@ -139,6 +140,7 @@ async def test_native_dispatch_to_result_and_replay_agrees_with_http_and_cli(
             "check",
             f"packs/examples/{name}.json",
         ],
+        cwd=Path(__file__).resolve().parents[3],
         check=True,
         text=True,
         capture_output=True,

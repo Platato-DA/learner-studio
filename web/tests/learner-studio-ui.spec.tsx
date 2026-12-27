@@ -184,10 +184,20 @@ describe('student workspace', () => {
     const { entry, durable } = readStudyDraft(key)
     expect(durable).toBe(true)
     expect(entry?.data.question).toBe(question)
+    expect(entry?.data.tags).toEqual(['Mistakes'])
     expect(entry?.requestId).toMatch(v4)
     expect(entry?.lineageId).toMatch(v4)
     expect(new Set([id, entry?.requestId, entry?.lineageId]).size).toBe(3)
     expect(input).toHaveValue('')
+  })
+
+  it('opens the missed-question filter with the English tag and the current workspace', async () => {
+    await renderStudio()
+    fireEvent.change(screen.getByRole('combobox', { name: 'Filter cards' }), { target: { value: 'mistake' } })
+    const destination = new URL(fixture.push.mock.lastCall![0], 'http://localhost')
+    expect(destination.searchParams.get('view')).toBe('library')
+    expect(destination.searchParams.get('dt_workspace')).toBe('study')
+    expect(destination.searchParams.get('tag')).toBe('Mistakes')
   })
 
   it('keeps the question and reports an ID generation failure before navigating', async () => {

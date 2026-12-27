@@ -17,7 +17,11 @@ from deeptutor.services.course_materials import (
     PAGE_UNAVAILABLE,
     CourseMaterialService,
 )
-from deeptutor.services.course_materials.extract import OCR_CONFIDENCE_MIN, TEXT_SUFFIXES
+from deeptutor.services.course_materials.extract import (
+    OCR_CONFIDENCE_MIN,
+    TEXT_SUFFIXES,
+    legacy_slide_body,
+)
 from deeptutor.services.course_materials.types import (
     REASON_FORMULA_TEXT_INCOMPLETE,
     REASON_OCR_LOW_CONFIDENCE,
@@ -131,18 +135,27 @@ def verified_page(origin: dict) -> PageSource:
     if first["version"] != version:
         raise BindingConflict
     record = service.get_material(course, material)
-    service.read_original(course, material, version=version)
+    _, original = service.read_original(course, material, version=version)
+    page = first["page"]
+    text = page["text"]
+    if record.page_kind == "slide":
+        # Speaker notes are indexed for search, never for slide cloze.
+        boundary = page.get("body_chars")
+        text = (
+            legacy_slide_body(original, page["number"], text)
+            if boundary is None
+            else text[:boundary]
+        )
     if _page_permission(origin) != scope:
         raise PermissionError
     current = service.page_text(*location)
     if current != first or record.version != version:
         raise BindingConflict
-    page = current["page"]
     if current["material_id"] != material or page["number"] != origin["page"]:
         raise BindingConflict
-    text = page["text"]
     readable = (
         bool(text.strip())
+        and not (len(text) < origin["end"] <= len(page["text"]))
         and page["status"] != PAGE_UNAVAILABLE
         and page["reason"] not in (REASON_OCR_LOW_CONFIDENCE, REASON_FORMULA_TEXT_INCOMPLETE)
         and not (page["ocr"] and page.get("ocr_confidence", -1) < OCR_CONFIDENCE_MIN)

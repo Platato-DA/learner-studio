@@ -49,6 +49,7 @@ def _llm_chunk(*, content: str | None = None) -> SimpleNamespace:
 async def _async_llm_stream(chunks: list[SimpleNamespace]):
     for chunk in chunks:
         yield chunk
+    yield SimpleNamespace(choices=[SimpleNamespace(delta=None, finish_reason="stop")])
 
 
 class _ScriptedChatClient:

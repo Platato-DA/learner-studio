@@ -2,8 +2,9 @@
 "use client";
 
 import dynamic from "next/dynamic";
-import { lazy, Suspense } from "react";
+import { lazy, Suspense, useMemo } from "react";
 import { hasMarkdownMath } from "@/lib/latex";
+import { repairChineseEmphasis } from "@/lib/markdown-display";
 import type { MarkdownRendererProps } from "./markdown-renderer-types";
 
 export type { MarkdownRendererProps } from "./markdown-renderer-types";
@@ -33,17 +34,19 @@ function detectHtmlContent(content: string): boolean {
 
 function markdownFallbackText(content: string): string {
   // The lazy-renderer placeholder is a fast first paint, not a source view.
-  // Generated evidence labels always occupy their own line; remove only that
-  // narrow form of delimiter so ordinary inline emphasis is not misparsed by
-  // a regex while the Markdown bundle is loading.
+  // Cover standalone evidence labels and CJK labels followed by text, without
+  // interpreting general Markdown while the parser is still loading.
   return content.replace(
     /(^|\r?\n)[ \t]*\*\*([^*\r\n]+)\*\*[ \t]*(?=\r?\n|$)/g,
     (_match, boundary: string, label: string) => boundary + label,
+  ).replace(
+    /(^|[\p{Script=Han}\s])\*\*([^*`\r\n]+[：，。！？])\*\*(?=[ \t]*\p{Script=Han})/gu,
+    "$1$2",
   );
 }
 
 export default function MarkdownRenderer({
-  content,
+  content: source,
   className = "",
   variant = "default",
   enableMath,
@@ -52,7 +55,21 @@ export default function MarkdownRenderer({
   enableImages,
   allowHtml,
   trackSourceLines,
+  isStreaming,
+  language,
 }: MarkdownRendererProps) {
+  // Repair once after evidence matching. A growing tail does not invalidate
+  // the completed lines, and synchronized editor previews retain the source.
+  const settled = trackSourceLines
+    ? ""
+    : isStreaming
+      ? source.slice(0, source.lastIndexOf("\n") + 1)
+      : source;
+  const repaired = useMemo(
+    () => repairChineseEmphasis(settled, language),
+    [settled, language],
+  );
+  const content = repaired + source.slice(settled.length);
   const resolvedEnableMath = enableMath ?? hasMarkdownMath(content);
   const resolvedEnableCode = enableCode ?? detectCodeContent(content);
   const resolvedEnableMermaid = enableMermaid ?? detectMermaidContent(content);

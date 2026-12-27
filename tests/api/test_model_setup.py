@@ -7,10 +7,12 @@ from types import SimpleNamespace
 from uuid import uuid4
 
 from fastapi import HTTPException
+import httpx
 import pytest
 
 from deeptutor.api.routers import settings
 from deeptutor.services.config.model_catalog import ModelCatalogService
+from deeptutor.services.llm.provider_core import openai_compat_provider
 from deeptutor.services.settings import model_setup
 from deeptutor.services.settings.model_setup import (
     ModelSetupError,
@@ -101,6 +103,103 @@ async def _probe(payload, monkeypatch, status="connected"):
     result = await settings.test_studio_model(settings.StudioSetupProbe(**payload))
     assert result == {"status": status}
     check.assert_awaited_once()
+
+
+def _probe_transport(monkeypatch, *responses):
+    requests = []
+
+    def respond(request):
+        requests.append(request)
+        return responses[len(requests) - 1]
+
+    monkeypatch.setattr(
+        openai_compat_provider,
+        "AsyncClient",
+        lambda **kwargs: httpx.AsyncClient(transport=httpx.MockTransport(respond), **kwargs),
+    )
+    return requests
+
+
+def _completion(content="OK", *, role="assistant", finish="stop", **fields):
+    message = {"role": role, "content": content, **fields}
+    return {"choices": [{"message": message, "finish_reason": finish}]}
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(
+    ("mime", "body", "expected"),
+    [
+        ("text/plain", "Not JSON", "failed"),
+        ("text/html", "<html>Gateway unavailable</html>", "failed"),
+        ("text/plain", json.dumps(_completion()), "failed"),
+        ("application/json", "{", "failed"),
+        ("application/json", '"Not JSON"', "failed"),
+        ("application/json", '{"error":{"message":"Unavailable"}}', "failed"),
+        ("application/json", '{"choices":[]}', "empty"),
+        ("application/json", json.dumps(_completion(role="user")), "failed"),
+        ("application/json", json.dumps(_completion(finish="error")), "failed"),
+        (
+            "application/json",
+            json.dumps({"choices": [{**_completion()["choices"][0], "error": {"code": 503}}]}),
+            "failed",
+        ),
+        ("application/json", json.dumps(_completion(" ")), "empty"),
+        ("application/json", json.dumps(_completion("\u200b")), "empty"),
+        ("application/json", json.dumps(_completion("<think>private</think>")), "empty"),
+        (
+            "application/json",
+            json.dumps(_completion("private", reasoning_content="private")),
+            "empty",
+        ),
+        (
+            "application/json",
+            json.dumps({**_completion(), "error": {"message": "Unavailable"}}),
+            "failed",
+        ),
+    ],
+)
+async def test_http_200_without_an_assistant_completion_cannot_verify_a_save(
+    setup_env, monkeypatch, mime, body, expected
+):
+    requests = _probe_transport(
+        monkeypatch, httpx.Response(200, content=body, headers={"Content-Type": mime})
+    )
+    payload = _custom_payload(require_verified=True)
+    result = await settings.test_studio_model(settings.StudioSetupProbe(**payload))
+    assert result == {"status": expected}
+    with pytest.raises(HTTPException) as rejected:
+        await settings.connect_studio_model(settings.StudioSetupConnect(**payload))
+    assert rejected.value.status_code == 400 and rejected.value.detail == "test_required"
+    assert not ModelCatalogService(path=setup_env.service.path).load()["connections"]
+    assert len(requests) == 1
+
+
+@pytest.mark.asyncio
+async def test_retesting_a_verified_model_with_an_error_page_persists_failure(
+    setup_env, monkeypatch
+):
+    requests = _probe_transport(
+        monkeypatch,
+        httpx.Response(
+            200, json=_completion(), headers={"Content-Type": "application/json; charset=utf-8"}
+        ),
+        httpx.Response(200, text="Not JSON"),
+    )
+    payload = _custom_payload(require_verified=True)
+    assert await settings.test_studio_model(settings.StudioSetupProbe(**payload)) == {
+        "status": "connected"
+    }
+    saved = await settings.connect_studio_model(settings.StudioSetupConnect(**payload))
+    assert saved["verification"] == "verified"
+    probe = _custom_payload(api_key="", connection_id=saved["connection_id"], record_status=True)
+    assert await settings.test_studio_model(settings.StudioSetupProbe(**probe)) == {
+        "status": "failed"
+    }
+    reopened = ModelCatalogService(path=setup_env.service.path)
+    monkeypatch.setattr(model_setup, "get_model_catalog_service", lambda: reopened)
+    state = model_setup_state()
+    assert state["status"] == "connection_failed" and state["active"]["verification"] == "failed"
+    assert len(requests) == 2
 
 
 @pytest.mark.asyncio

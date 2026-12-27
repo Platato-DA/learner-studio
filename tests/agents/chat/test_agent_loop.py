@@ -98,6 +98,8 @@ def _usage_only_chunk(*, prompt: int, completion: int, total: int) -> SimpleName
 async def _async_llm_stream(chunks: list[SimpleNamespace]):
     for chunk in chunks:
         yield chunk
+    if not any(choice.finish_reason for chunk in chunks for choice in chunk.choices):
+        yield _llm_chunk(finish_reason="stop")
 
 
 class _ScriptedChatClient:
@@ -2926,6 +2928,101 @@ async def test_transport_failure_before_output_recovers_without_duplicate_conten
 
 
 @pytest.mark.asyncio
+@pytest.mark.parametrize(
+    ("tail", "status"),
+    [
+        ('data: {"choices":[{"delta":{},"finish_reason":"error"}]}\n\ndata: [DONE]\n\n', "failed"),
+        ('data: {"error":{"message":"upstream failed"}}\n\n', "failed"),
+        ('event: error\ndata: {"message":"upstream failed"}\n\ndata: [DONE]\n\n', "failed"),
+        ('data: {"choices":[{"delta":{"content":"More"},"finish_reason":"error"}]}\n\n', "failed"),
+        ("data: {bad-json\n\n", "failed"),
+        ("", "failed"),
+        ("data: [DONE]\n\n", "completed"),
+        ('data: {"choices":[{"delta":{},"finish_reason":"stop"}]}\n\n', "completed"),
+    ],
+    ids=[
+        "error-stop",
+        "error-body",
+        "error-event",
+        "error-delta",
+        "bad-json",
+        "eof",
+        "done-only",
+        "stop-only",
+    ],
+)
+async def test_stream_terminal_signal_survives_session_reload(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path, tail: str, status: str
+) -> None:
+    from openai import AsyncOpenAI
+
+    from deeptutor.runtime.orchestrator import ChatOrchestrator
+    from deeptutor.services.llm.metrics import instrument_client
+    from deeptutor.services.session.sqlite_store import SQLiteSessionStore
+    from deeptutor.services.session.turn_runtime import TurnRuntimeManager
+    from tests.services.session.test_capability_routing import _configure_runtime, _noop_async
+
+    requests = []
+
+    def reply(request):
+        requests.append(request)
+        prefix = 'data: {"choices":[{"delta":{"content":"Partial."},"finish_reason":null}]}\n\n'
+        return httpx.Response(
+            200, content=prefix + tail, headers={"Content-Type": "text/event-stream"}
+        )
+
+    _configure_runtime(monkeypatch, {"global_enabled": False}, tmp_path)
+    pipeline = AgenticChatPipeline(language="en")
+    pipeline.registry = _Registry()
+    monkeypatch.setattr(pipeline, "_compose_enabled_tools", lambda _context: [])
+    registry = SimpleNamespace(get=lambda name: pipeline)
+    monkeypatch.setattr(
+        "deeptutor.runtime.orchestrator.ChatOrchestrator", lambda: ChatOrchestrator(registry)
+    )
+    monkeypatch.setattr(TurnRuntimeManager, "_maybe_generate_session_title", _noop_async)
+    path = tmp_path / "history.db"
+    async with AsyncOpenAI(
+        api_key=pipeline.llm_config.api_key,
+        base_url="https://fixture.invalid/v1",
+        http_client=httpx.AsyncClient(transport=httpx.MockTransport(reply)),
+    ) as sdk:
+        client = instrument_client(sdk)
+        monkeypatch.setattr(pipeline, "_build_openai_client", lambda: client)
+        runtime = TurnRuntimeManager(SQLiteSessionStore(path))
+        try:
+            session, turn = await runtime.start_turn(
+                {"type": "start_turn", "content": "Hello", "capability": "chat", "language": "en"}
+            )
+            events = [event async for event in runtime.subscribe_turn(turn["id"], after_seq=0)]
+        finally:
+            await runtime.close()
+
+    assert len(requests) == 1
+    expected = "Partial.More" if "More" in tail else "Partial."
+    assert "".join(event["content"] for event in events if event["type"] == "content") == expected
+    (done,) = [event["metadata"] for event in events if event["type"] == "done"]
+    store = SQLiteSessionStore(path)
+    receipt = await store.get_turn(turn["id"])
+    assert receipt["status"] == done["status"] == status
+    detail = await store.get_session_with_messages(session["id"])
+    answer = detail["messages"][-1]
+    assert answer["content"] == expected
+    for leaf in (None, answer["id"]):
+        history = await store.get_messages_for_context(session["id"], leaf_message_id=leaf)
+        assert any(row["role"] == "assistant" for row in history) is (status == "completed")
+    if status == "failed":
+        assert receipt["failure_code"] == done["error_code"] == "provider_transport"
+        assert done["partial_response"] is True
+        assert done["usage_summary"]["call_details"][0]["status"] != "completed"
+        assert answer["metadata"]["partial_response"] is True
+        assert "model_turn" not in answer["metadata"]
+        assert [e["metadata"]["call_state"] for e in events if e["metadata"].get("call_state")] == [
+            "running",
+            "failed",
+        ]
+
+
+@pytest.mark.asyncio
 async def test_midstream_transport_failure_is_not_replayed(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
@@ -2977,10 +3074,23 @@ async def test_midstream_transport_failure_is_not_replayed(
 
 
 @pytest.mark.asyncio
+@pytest.mark.parametrize("failure", ["transport", "native_error", "native_eof"])
 async def test_later_round_midstream_transport_failure_is_not_forced_finished(
     monkeypatch: pytest.MonkeyPatch,
+    failure: str,
 ) -> None:
     """Visible output after a tool round must not be mixed with a replay."""
+
+    from deeptutor.runtime.agentic.client import _ProviderOpenAIAdapter
+    from deeptutor.services.llm.provider_core.base import LLMResponse
+
+    class NativeProvider:
+        async def chat_stream(self, *, on_content_delta, **_kwargs):
+            await on_content_delta("Partial final answer.")
+            return LLMResponse(
+                content="private operator detail",
+                finish_reason="error" if failure == "native_error" else "",
+            )
 
     async def _interrupted_stream():
         yield _llm_chunk(content="Partial final answer.")
@@ -3008,6 +3118,9 @@ async def test_later_round_midstream_transport_failure_is_not_forced_finished(
                                 )
                             ]
                         )
+                    if failure != "transport":
+                        adapter = _ProviderOpenAIAdapter(NativeProvider())
+                        return await adapter.chat.completions.create(**kwargs)
                     return _interrupted_stream()
 
             self.chat = SimpleNamespace(completions=_Completions())

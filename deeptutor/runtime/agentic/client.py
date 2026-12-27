@@ -1,3 +1,4 @@
+# Modified for Learner Studio (upstream DeepTutor v1.6.15); see NOTICE and MODIFICATIONS.md.
 """OpenAI-compatible client factory and completion kwargs.
 
 Lifted from chat's pipeline so any capability that wants a streaming LLM call
@@ -30,6 +31,7 @@ from deeptutor.services.llm.exceptions import (
     LLMProviderTransportError,
 )
 from deeptutor.services.llm.openai_http_client import (
+    IncompleteChatStream,
     openai_sdk_client_kwargs,
     sanitize_invalid_ssl_env,
 )
@@ -550,8 +552,14 @@ class _ProviderOpenAIStream:
         that half-succeeded would splice a second attempt onto the visible
         first one.
         """
-        if str(getattr(response, "finish_reason", "") or "") != "error":
+        reason = str(getattr(response, "finish_reason", "") or "").strip().lower()
+        if reason and reason not in {"error", "failed", "cancelled", "canceled"}:
             return
+        if self._emitted_content or self._emitted_reasoning or not reason:
+            raise IncompleteChatStream(
+                "The provider stream ended before completion.",
+                partial_response=self._emitted_content or self._emitted_reasoning,
+            )
         message = str(getattr(response, "content", "") or "").strip()
         detail = message or "The model provider returned an error."
         # A provider may narrow the marker list; fall back to the shared one
@@ -636,9 +644,7 @@ class _ProviderOpenAIStream:
                 provider_fields["thinking_blocks"] = response.thinking_blocks
             await self._queue.put(
                 _openai_stream_chunk(
-                    finish_reason=(
-                        "tool_calls" if response.tool_calls else response.finish_reason or "stop"
-                    ),
+                    finish_reason="tool_calls" if response.tool_calls else response.finish_reason,
                     usage=response.usage or None,
                     provider_specific_fields=provider_fields,
                 )

@@ -347,6 +347,31 @@ def test_repeat_templates_must_stay_in_the_margins():
         ]
 
 
+@pytest.mark.parametrize("count", [4, 5, 120])
+def test_margin_measurements_survive_repeated_headers_and_page_numbers(count):
+    with fitz.open() as doc:
+        for number in range(1, count + 1):
+            page = doc.new_page(width=612, height=792)
+            page.insert_text((50, 24), "Running lecture title")
+            page.insert_text((50, 60), f"Sample {number} yielded {20 + number} grams.")
+            page.insert_text((50, 240), "These are the only measurements for this sample.")
+            page.insert_text((420, 740), f"{number + 100}/{number + 200}")
+            page.insert_text((50, 740), f"Measured temperature: {number + 10}.5 C")
+            page.insert_text((50, 770), str(number))
+            page.insert_text((420, 770), f"Page {number} of {count}")
+        result = extract_original(doc.tobytes(), filename="measurements.pdf")
+    assert len(result.pages) == count
+    for page in result.pages:
+        lines = page.text.splitlines()
+        assert f"Sample {page.number} yielded {20 + page.number} grams." in lines
+        assert f"{page.number + 100}/{page.number + 200}" in lines
+        assert f"Measured temperature: {page.number + 10}.5 C" in lines
+        assert f"Page {page.number} of {count}" not in lines
+        if count >= 5:
+            assert "Running lecture title" not in lines
+            assert str(page.number) not in lines
+
+
 def _short_furnished_pdf(pages=4):
     """A short PDF whose every page carries running furniture in the margins.
 

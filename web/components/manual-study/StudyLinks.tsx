@@ -11,9 +11,36 @@ const originalExtension = /\.(pdf|md|markdown|txt|docx|pptx)$/i
 const pagedOriginalExtension = /\.(pdf|pptx)$/i
 const presentationExtension = /\.pptx$/i
 
-export function StudyTags({ tags, text, onChange }: { tags: string[]; text?: string; onChange: (tags: string[], text: string) => void }) {
+// The API matches tags exactly. Keep the original storage key so a translated
+// filter still finds exercises saved before the language switch.
+const mistakeKey = '错题'
+export function storedStudyTag(tag: string) {
+  return tag === 'Mistakes' ? mistakeKey : tag
+}
+
+export function studyTagText(text: string, mistakeLabel: string) {
+  // Keep custom tags, separators, and unfinished input (including a trailing comma) intact.
+  return text.replace(/[^,，]+/g, part => {
+    const tag = part.trim()
+    return storedStudyTag(tag) === mistakeKey ? part.replace(tag, mistakeLabel) : part
+  })
+}
+
+export function StudyTagField({ text, onChange }: { text: string; onChange: (text: string) => void }) {
   const { t } = useTranslation()
-  return <StudyField label={t('Tags (comma separated)')}><input className={inputClass} value={text ?? tags.join(', ')} maxLength={2000} onChange={event => onChange(event.target.value.split(/[,，]/).map(tag => tag.trim()).filter(Boolean), event.target.value)} /></StudyField>
+  // A custom tag may start with the built-in label. Never translate mid-keystroke.
+  const [editing, setEditing] = useState(false)
+  return <StudyField label={t('Tags (comma separated)')}>
+    <input className={inputClass} maxLength={2000} value={editing ? text : studyTagText(text, t('Mistakes'))}
+      onChange={event => { setEditing(true); onChange(event.target.value) }} onBlur={() => setEditing(false)} />
+  </StudyField>
+}
+
+export function StudyTags({ tags, text, onChange }: { tags: string[]; text?: string; onChange: (tags: string[], text: string) => void }) {
+  return <StudyTagField text={text ?? tags.join(', ')} onChange={value => {
+    const next = value.split(/[,，]/).map(tag => tag.trim()).filter(Boolean)
+    onChange(next, value)
+  }} />
 }
 
 export function StudySources({ sources, onChange, workspace, initialChecks }: { sources: SourceRef[]; onChange?: (sources: SourceRef[]) => void; workspace: string; initialChecks?: SourceCheckItem[] }) {

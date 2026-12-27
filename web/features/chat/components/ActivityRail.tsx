@@ -187,7 +187,7 @@ export function ChatActivity({ scope, events, turnId, runtime, course, compact, 
           : copy("点击发送，将本题和问题交给所选模型", "Click Send to share this case and question with the selected model")}</span>
         <button className="min-h-9 underline" type="button" onClick={() => select()}>{copy("移除实验", "Remove selection")}</button>
       </> : <>
-        {compact ? <button type="button" aria-expanded={choosing} onClick={() => setChoosing(!choosing)}>
+        {compact ? <button type="button" className="min-h-7 underline-offset-2 hover:underline" aria-expanded={choosing} onClick={() => setChoosing(!choosing)}>
           {copy("让助手检验", "Check with the assistant")}
         </button> : <span className="text-[var(--muted-foreground)]">{copy("让助手检验", "Check with the assistant")}</span>}
         {(!compact || choosing) && cases.map(id => <button type="button" className="min-h-9 rounded-lg border border-[var(--border)] px-2"
@@ -247,6 +247,7 @@ function LabPanel({ lab, ask }: { lab: PreparedLab; ask: (text: string) => void 
   const [error, setError] = useState("");
   const request = useRef<AbortController | null>(null);
   const revision = useRef(1);
+  const panel = useRef<HTMLDivElement>(null);
   useEffect(() => () => request.current?.abort(), []);
   async function update(change: LabInput["change"], rule: LabInput["rule"], binding?: string, rerun = false) {
     if (request.current) return;
@@ -272,11 +273,12 @@ function LabPanel({ lab, ask }: { lab: PreparedLab; ask: (text: string) => void 
   function followUp() {
     ask(labDraft(artifact, t, entryCopy[language][lab.ref.origin.id], answer));
   }
-  return <div aria-busy={busy}>
+  return <div ref={panel} tabIndex={-1} aria-busy={busy}>
     <div inert={busy}>
       <LabStage artifact={artifact} answer={answer} onChange={change => void update(change, artifact.rule_ref)} />
       <div className={labStyles.embeddedControls}>
         <DecisionCard artifact={artifact} copy={t} answer={answer} setAnswer={setAnswer}
+          pendingFocus={panel}
           reveal={() => void update(artifact.change, artifact.rule_ref, artifact.binding_ref)}
           revise={rule => void update(artifact.change, rule, undefined, true)} />
         <div className={labStyles.actions}><button type="button" onClick={followUp}>{t.ask}</button></div>

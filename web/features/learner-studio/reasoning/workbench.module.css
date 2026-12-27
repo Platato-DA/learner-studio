@@ -35,27 +35,28 @@ dialog > .root + [role="status"] { display: none; }
   --accent: #e2bcff; --primary: #9333EA; --on: white; --blue: #a0d5ff; --warn: #ffb3a8;
   background: radial-gradient(ellipse at 15% 15%, #363060, var(--bg) 75%);
 }
-.root :is(h1,h2,h3,p,blockquote) { margin: 0; }
-.root :is(button,input,textarea) {
+/* The embedded conversation retains its own button, input and message sizing. */
+.controls :is(h1,h2,h3,p,blockquote) { margin: 0; }
+.controls :is(button,input,textarea) {
   color: inherit; font: inherit; font-size: 14px;
   border-radius: 12px; min-width: 0; min-height: 42px;
 }
-.root button {
+.controls button {
   padding: 8px 12px; font-weight: 550; cursor: pointer;
   transition: background 120ms ease, color 120ms ease, transform 120ms ease;
 }
-.root button:enabled:hover { background: var(--wash); }
-.root button:enabled:active { transform: translateY(1px); }
-.root button:disabled { color: var(--ink3); cursor: default; }
-.root button[aria-pressed="true"] {
+.controls button:enabled:hover { background: var(--wash); }
+.controls button:enabled:active { transform: translateY(1px); }
+.controls button:disabled { color: var(--ink3); cursor: default; }
+.controls button[aria-pressed="true"] {
   background: var(--wash); color: var(--accent); box-shadow: inset 0 0 0 2px var(--accent);
 }
-.root :is(input,textarea) {
+.controls :is(input,textarea) {
   display: block; background: var(--paper); border: 1px solid var(--edge); padding: 12px;
   width: 100%; margin-top: 8px; font-size: 16px; line-height: 1.65;
 }
-.root input::placeholder { color: var(--ink3); }
-.root :focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.controls input::placeholder { color: var(--ink3); }
+.controls :focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 .root .primary:enabled {
   color: var(--on); background: var(--primary); border: 1px solid var(--primary);
 }
@@ -153,10 +154,16 @@ dialog > .root + [role="status"] { display: none; }
 .grid { display: grid; grid-template-columns: repeat(10, 1fr); gap: 4px; font-size: clamp(12px, 2.5cqw, 18px); }
 .grid span {
   aspect-ratio: 1; display: grid; place-items: center; border: 1px solid var(--edge); border-radius: 4px;
-  line-height: 1; transition: background-color 180ms ease, opacity 180ms ease;
+  line-height: 1; transition: background-color 180ms ease;
 }
 .grid [data-blue="true"] { background: var(--blue); color: var(--paper); border-color: var(--blue); }
-.grid [data-dim="true"] { opacity: .35; }
+.grid [data-dim="true"] {
+  border-style: dashed; color: var(--ink3);
+  background: color-mix(in srgb, var(--ink3) 5%, var(--paper));
+}
+.grid [data-dim="true"][data-blue="true"] {
+  background: color-mix(in srgb, var(--blue) 15%, var(--paper));
+}
 .person { display: flex; align-items: center; gap: 14px; flex-wrap: wrap; fill: currentColor; }
 .person g { transition: transform 180ms ease; }
 .paper table { border-collapse: collapse; table-layout: fixed; width: 100%; font-size: 14px; }
@@ -169,6 +176,13 @@ dialog > .root + [role="status"] { display: none; }
   .split { grid-template-columns: minmax(0, 1fr); grid-template-rows: minmax(0, 1fr) auto; padding: 0 16px 12px; gap: 8px; }
   .header { padding: 5px 16px; }
   .side { max-height: 43dvh; transition: max-height .22s ease; }
+  /* An expanded conversation also needs a scrollport, activity row and editor.
+     Leave part of the stage visible even on short landscape screens. */
+  .root[data-mode="embedded"] .split[data-expanded="true"] {
+    grid-template-rows: minmax(0, 1fr) min(73%, clamp(24rem, 55dvh, 32rem));
+  }
+  .root[data-mode="embedded"] .split[data-expanded="true"] .side { max-height: none; }
+  .root[data-mode="embedded"] .paper:has(> .route) { gap: 8px; padding-block: 8px; }
   .split[data-expanded="false"] .content { display: none; }
   .split[data-expanded="false"] .prompt { display: block; }
   .split[data-expanded="false"] .side { max-height: 48px; }
@@ -203,6 +217,7 @@ dialog > .root + [role="status"] { display: none; }
     .pair:has(.clock) > div { display: flex; flex-wrap: wrap; align-items: center; column-gap: 20px; }
     .clock strong { font-size: clamp(28px, 5cqw, 40px); }
     .route { max-width: min(640px, 88dvh); }
+    .root[data-mode="embedded"] .split[data-expanded="true"] .route { order: -1; max-width: min(520px, 60dvh); }
   }
 }
 @media (max-height: 560px) {

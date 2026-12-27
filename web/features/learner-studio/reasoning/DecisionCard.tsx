@@ -1,3 +1,4 @@
+import { useLayoutEffect, useRef, type RefObject } from 'react'
 import { isImeComposing } from '@/lib/composer-keyboard'
 import type { LabArtifact, LabRule } from '@/lib/reasoning-labs-api'
 import type { LabCopy } from './copy'
@@ -14,13 +15,24 @@ interface Props {
   copy: LabCopy
   answer: string
   setAnswer: (answer: string) => void
+  pendingFocus: RefObject<HTMLElement | null>
   reveal: () => void
   revise: (rule: LabRule | null) => void
 }
 
-export function DecisionCard({ artifact: a, copy: t, answer, setAnswer, reveal, revise }: Props) {
+export function DecisionCard({ artifact: a, copy: t, answer, setAnswer, pendingFocus, reveal: requestReveal, revise }: Props) {
   const source = a.kind === 'cloze'
   const shown = !!a.comparison
+  const canRevise = shown && !source && a.allowed.includes('revise')
+  const result = useRef<HTMLHeadingElement>(null)
+  function reveal() {
+    // The prediction controls disappear or become inert during the request.
+    pendingFocus.current?.focus({ preventScroll: true })
+    requestReveal()
+  }
+  useLayoutEffect(() => {
+    if (shown && document.activeElement === pendingFocus.current) result.current?.focus()
+  }, [shown, pendingFocus])
   const choices = a.kind === 'logic' ? [t.matches, t.contradicts, t.unsure] : [t.lower, t.same, t.higher]
   const methods = a.kind === 'cloze' ? [] : rules[a.kind]
   const keys = shown ? methods : choices
@@ -32,7 +44,7 @@ export function DecisionCard({ artifact: a, copy: t, answer, setAnswer, reveal, 
     if (shown) revise(key as LabRule)
     else setAnswer(key)
   }}>
-    <h2>{a.prompt}</h2>
+    <h2 ref={canRevise ? undefined : result} tabIndex={-1}>{a.prompt}</h2>
     {shown && !source && answer && <p>{t.predict} · {answer}</p>}
     {!shown && a.allowed.includes('predict') && (source ?
       <label>{t.recall}
@@ -54,9 +66,9 @@ export function DecisionCard({ artifact: a, copy: t, answer, setAnswer, reveal, 
       </button>
       {!source && <button type="button" onClick={() => { setAnswer(''); reveal() }}>{t.explain}</button>}
     </div>}
-    {shown && !source && a.allowed.includes('revise') && <>
+    {canRevise && <>
       <div role="group" aria-label={t.revise} className={styles.choices}>
-        <h3>{t.revise}</h3>
+        <h3 ref={result} tabIndex={-1}>{t.revise}</h3>
         {methods.map((method, i) => <button type="button" key={method} aria-pressed={a.rule_ref === method}
           aria-keyshortcuts={String(i + 1)} onClick={() => revise(method)}>
           <kbd aria-hidden>{i + 1}</kbd>{t[method]}

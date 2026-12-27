@@ -11,10 +11,11 @@ import { scopedUrl } from "@/lib/workspace-scope";
 import { StudioToolDirectory } from "./StudioToolDirectory";
 
 export function StudioChatControls({
-  embedded, workspace, sessionId, scope, courses, disabled, visibleModes,
+  embedded, compact, workspace, sessionId, scope, courses, disabled, visibleModes,
   card, returnTo, autoOpenTools, modelMissing, onScope, onClose, onNavigate, onMode, onSearch,
 }: {
   embedded: boolean;
+  compact?: boolean;
   workspace: string;
   sessionId: string | null;
   scope: string;
@@ -71,16 +72,16 @@ export function StudioChatControls({
   const itemClass = "block w-full rounded-md px-2 py-2 text-left text-sm hover:bg-[var(--muted)]";
 
   return (
-    <div className="relative z-20 shrink-0 border-b border-[var(--studio-border)] bg-[var(--studio-surface)] px-3 py-2.5 sm:px-4">
+    <div className={`relative z-20 shrink-0 border-b border-[var(--studio-border)] bg-[var(--studio-surface)] px-3 sm:px-4 ${compact ? "flex flex-wrap items-center gap-x-4 py-1" : "py-2.5"}`}>
       <div className="flex flex-wrap items-center justify-between gap-y-1">
-        <h2 className="mr-1 whitespace-nowrap text-sm font-semibold">{label}</h2>
+        <h2 className={compact ? "sr-only" : "mr-1 whitespace-nowrap text-sm font-semibold"}>{label}</h2>
         <div className="relative flex items-center gap-0.5">
           <details ref={historyRef} onToggle={event => { if (event.currentTarget.open) void loadHistory(); }}
             onKeyDown={event => { if (event.key === "Escape") focusSummary(event.currentTarget); }}>
             <summary className="studio-header-action cursor-pointer list-none gap-1" aria-label={words("对话历史", "Conversation history")}>
               <Clock3 size={14} aria-hidden /> <span className="text-xs">{words("历史", "History")}</span>
             </summary>
-            <div className={`${menuClass} right-0`}>
+            <div className={`${menuClass} ${compact ? "left-0" : "right-0"}`}>
               {historyError ? <button type="button" className={itemClass} onClick={() => void loadHistory()}>{words("历史读取失败，重试", "Could not load history. Retry")}</button>
                 : history === null ? <p className="px-2 py-2 text-xs">{words("读取历史…", "Loading history…")}</p>
                 : !history.length ? <p className="px-2 py-2 text-xs">{words("还没有对话", "No conversations yet")}</p>
@@ -105,7 +106,7 @@ export function StudioChatControls({
           </button>}
         </div>
       </div>
-      <div className="mt-1 flex items-center gap-2">
+      <div className={`flex items-center gap-2 ${compact ? "min-w-0 flex-[1_1_18rem]" : "mt-1"}`}>
         <label className="flex min-w-0 flex-1 items-center gap-2 text-xs text-[var(--studio-muted)]">
           {words("学习范围", "Study scope")}
           <select value={scope} onChange={event => onScope(event.target.value)} disabled={disabled}

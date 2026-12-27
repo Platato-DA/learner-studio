@@ -30,6 +30,7 @@ from deeptutor.services.llm.capabilities import (
 )
 from deeptutor.services.llm.exceptions import LLMConfigError
 from deeptutor.services.llm.openai_http_client import (
+    checked_chat_chunks,
     disable_ssl_verify_enabled,
     openai_sdk_client_kwargs,
 )
@@ -840,6 +841,42 @@ class OpenAICompatProvider(LLMProvider):
             usage_obj = getattr(response, "usage", None)
         return usage_breakdown(usage_obj)
 
+    @staticmethod
+    def _parse_connection_probe(response: Any) -> LLMResponse:
+        # The SDK may return plain text or coerce a malformed completion. Check
+        # the wire response before it can be used as proof of a working model.
+        media_type = response.headers.get("content-type", "").partition(";")[0].strip().lower()
+        if media_type != "application/json" and not (
+            media_type.startswith("application/") and media_type.endswith("+json")
+        ):
+            raise ValueError("Expected a JSON chat completion")
+        payload = response.json()
+        if not isinstance(payload, dict) or payload.get("error") is not None:
+            raise ValueError("Invalid chat completion")
+        choices = payload.get("choices")
+        if not isinstance(choices, list):
+            raise ValueError("Invalid chat completion choices")
+        if not choices:
+            return LLMResponse(content=None)
+        choice = choices[0]
+        if (
+            not isinstance(choice, dict)
+            or choice.get("error") is not None
+            or choice.get("finish_reason") not in (None, "stop", "length")
+        ):
+            raise ValueError("Invalid chat completion choice")
+        message = choice.get("message")
+        if not isinstance(message, dict) or message.get("role") != "assistant":
+            raise ValueError("Expected an assistant message")
+        content = message.get("content")
+        if content is not None and not isinstance(content, str):
+            raise ValueError("Invalid assistant content")
+        return LLMResponse(
+            content=content,
+            reasoning_content=message.get("reasoning_content") or message.get("reasoning"),
+            usage=usage_breakdown(payload.get("usage")),
+        )
+
     def _parse(self, response: Any) -> LLMResponse:
         if isinstance(response, str):
             return LLMResponse(content=response, finish_reason="stop")
@@ -1026,6 +1063,7 @@ class OpenAICompatProvider(LLMProvider):
         temperature: float = 0.7,
         reasoning_effort: str | None = None,
         tool_choice: str | dict[str, Any] | None = None,
+        connection_probe: bool = False,
         **extra_kwargs: Any,
     ) -> LLMResponse:
         opencode_session_context = str(extra_kwargs.pop("deeptutor_session_id", "") or "").strip()
@@ -1068,6 +1106,11 @@ class OpenAICompatProvider(LLMProvider):
             )
             request_kwargs.update({k: v for k, v in extra_kwargs.items() if v is not None})
             self._apply_opencode_session_header(request_kwargs, opencode_session_context)
+            if connection_probe:
+                raw = await self._create_with_key_rotation(
+                    self._client.chat.completions.with_raw_response.create, request_kwargs
+                )
+                return self._parse_connection_probe(raw.http_response)
             try:
                 return self._parse(
                     await self._create_with_key_rotation(
@@ -1145,6 +1188,7 @@ class OpenAICompatProvider(LLMProvider):
         request_kwargs.update({k: v for k, v in extra_kwargs.items() if v is not None})
         self._apply_opencode_session_header(request_kwargs, opencode_session_context)
         idle_timeout_s = 90
+        stream = None
         try:
             if self._should_use_responses_api(model, reasoning_effort, tools):
                 try:
@@ -1204,7 +1248,8 @@ class OpenAICompatProvider(LLMProvider):
                             for item in native_output_items
                             if item.get("type") in {"web_search_call", "web_search"}
                         ]
-                    self._record_responses_success(model, reasoning_effort)
+                    if finish_reason != "error":
+                        self._record_responses_success(model, reasoning_effort)
                     return LLMResponse(
                         content=content or None,
                         tool_calls=tool_calls,
@@ -1223,7 +1268,7 @@ class OpenAICompatProvider(LLMProvider):
                 except Exception as responses_error:
                     if self._spec and self._spec.name == "github_copilot":
                         raise
-                    if self._wire_api == "responses":
+                    if stream is not None or self._wire_api == "responses":
                         raise
                     if not self._should_fallback_from_responses_error(responses_error):
                         raise
@@ -1251,7 +1296,7 @@ class OpenAICompatProvider(LLMProvider):
                     raise
 
             chunks: list[Any] = []
-            stream_iter = stream.__aiter__()
+            stream_iter = checked_chat_chunks(stream)
             # Mirrors the accumulation ``_parse_chunks`` does after the fact,
             # but live, so ``on_tool_args_delta`` can report a call while it is
             # still being written. The authoritative parse stays below.
@@ -1293,7 +1338,7 @@ class OpenAICompatProvider(LLMProvider):
                 finish_reason="error",
             )
         except Exception as e:
-            if self._note_forced_tool_choice_rejected(e, tool_choice, model):
+            if stream is None and self._note_forced_tool_choice_rejected(e, tool_choice, model):
                 # Safe to replay: the refusal happens when the request is
                 # created, so no part of a response has been streamed yet.
                 # ``"required"`` cannot be refused for the same reason, so

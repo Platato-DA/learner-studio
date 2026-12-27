@@ -3,6 +3,8 @@
 
 from __future__ import annotations
 
+from collections.abc import AsyncIterator
+import json
 import logging
 import os
 import threading
@@ -12,7 +14,8 @@ import uuid
 import httpx
 
 from deeptutor.services.config import load_system_settings
-from deeptutor.services.llm.exceptions import LLMConfigError
+from deeptutor.services.llm.exceptions import LLMConfigError, LLMProviderTransportError
+from deeptutor.services.llm.types import finish_was_truncated
 
 if TYPE_CHECKING:
     from deeptutor.services.provider_registry import ProviderSpec
@@ -27,6 +30,83 @@ OPENROUTER_ATTRIBUTION_HEADERS: dict[str, str] = {
 
 _warning_lock = threading.Lock()
 _warning_logged = False
+
+
+class IncompleteChatStream(LLMProviderTransportError):
+    """The provider sent an error frame or ended without a terminal signal."""
+
+
+async def checked_chat_chunks(stream: Any) -> AsyncIterator[Any]:
+    """Distinguish a clean Chat Completions finish from a silent SSE EOF."""
+    from openai import APIConnectionError, APIError, AsyncStream
+
+    ended = False
+    # The SDK consumes [DONE] and event names before yielding typed chunks.
+    # It acquires the event iterator on the first read. Observe just that
+    # response, through MeasuredStream if present, without replacing the
+    # client's decoder or bypassing the SDK's parsing and transport handling.
+    sdk = getattr(stream, "stream", stream)
+    events = getattr(sdk, "_iter_events", None) if isinstance(sdk, AsyncStream) else None
+
+    async def observed_events():
+        nonlocal ended
+        async for event in events():
+            if event.event == "error":
+                raise IncompleteChatStream("The provider sent a stream error.")
+            if event.data.strip() == "[DONE]":
+                ended = True
+            yield event
+        # Fail before the usage collector can record a successful EOF.
+        if not ended:
+            raise IncompleteChatStream("The provider stream ended before completion.")
+
+    iterator = aiter(stream)
+    try:
+        if events is not None:
+            previous = vars(sdk).get("_iter_events")
+            sdk._iter_events = observed_events
+            try:
+                chunk = await anext(iterator, None)
+            finally:
+                # Restore even on cancellation or a consumer that stops at chunk one.
+                if previous is None:
+                    del sdk._iter_events
+                else:
+                    sdk._iter_events = previous
+        else:
+            chunk = await anext(iterator, None)
+        while chunk is not None:
+            choices = getattr(chunk, "choices", None) or []
+            choice = choices[0] if choices else None
+            reason = str(getattr(choice, "finish_reason", None) or "").strip().lower()
+            if (
+                getattr(chunk, "error", None) is not None
+                or getattr(choice, "error", None) is not None
+            ):
+                raise IncompleteChatStream("The provider sent a stream error.")
+            if reason in {"error", "failed", "cancelled", "canceled"}:
+                # Some gateways attach the last real delta to the error frame.
+                if getattr(getattr(choice, "delta", None), "content", None):
+                    yield chunk
+                raise IncompleteChatStream("The provider sent a stream error.")
+            if reason and (
+                not isinstance(sdk, AsyncStream)
+                or reason in {"stop", "tool_calls", "function_call", "content_filter"}
+                or finish_was_truncated(reason)
+            ):
+                ended = True
+            yield chunk
+            chunk = await anext(iterator, None)
+        if not ended:
+            raise IncompleteChatStream("The provider stream ended before completion.")
+    except APIConnectionError:
+        raise
+    except (APIError, json.JSONDecodeError, UnicodeDecodeError):
+        # APIError can contain a provider's raw error body.
+        raise IncompleteChatStream("The provider sent an invalid stream frame.") from None
+    finally:
+        if events is not None and not sdk.response.is_closed:
+            await sdk.close()
 
 
 def disable_ssl_verify_enabled() -> bool:
@@ -160,6 +240,8 @@ def openai_sdk_client_kwargs(
 
 __all__ = [
     "OPENROUTER_ATTRIBUTION_HEADERS",
+    "IncompleteChatStream",
+    "checked_chat_chunks",
     "build_openai_http_client",
     "disable_ssl_verify_enabled",
     "openai_client_kwargs",

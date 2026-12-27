@@ -1,3 +1,4 @@
+# Modified for Learner Studio (upstream DeepTutor v1.6.15); see NOTICE and MODIFICATIONS.md.
 """Base LLM provider interface."""
 
 from __future__ import annotations
@@ -277,6 +278,8 @@ class LLMProvider(ABC):
             tool_choice=tool_choice,
             **kwargs,
         )
+        if response.finish_reason == "error":
+            return response
         if on_reasoning_delta and response.reasoning_content:
             await on_reasoning_delta(response.reasoning_content)
         if on_content_delta and response.content:
@@ -353,6 +356,23 @@ class LLMProvider(ABC):
             strip_image_parts_inplace,
         )
 
+        # Replaying a request after a callback delivered a delta would splice
+        # two different completions, even when the error itself is transient.
+        streamed = False
+
+        def track(callback: Callable[..., Awaitable[None]]) -> Callable[..., Awaitable[None]]:
+            async def on_delta(*args: Any, **kw: Any) -> None:
+                nonlocal streamed
+                if kw or (args and args[-1]):
+                    streamed = True
+                await callback(*args, **kw)
+
+            return on_delta
+
+        for key in ("on_content_delta", "on_reasoning_delta", "on_tool_args_delta"):
+            if kwargs.get(key) is not None:
+                kwargs[key] = track(kwargs[key])
+
         raw_call = call
 
         async def measured_call(**call_kwargs: Any) -> LLMResponse:
@@ -391,7 +411,7 @@ class LLMProvider(ABC):
                     finish_reason="error",
                 )
 
-            if response.finish_reason != "error":
+            if response.finish_reason != "error" or streamed:
                 return response
 
             if not self._is_transient_error(

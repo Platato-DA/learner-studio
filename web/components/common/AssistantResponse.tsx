@@ -11,7 +11,6 @@ import { useReading } from "@/context/ReadingContext";
 import type { StreamEvent } from "@/features/chat/model/protocol";
 import {
   hasVisibleMarkdownContent,
-  repairChineseEmphasis,
   repairMalformedStrongEmphasis,
   stripArtifactAnnotations,
 } from "@/lib/markdown-display";
@@ -114,15 +113,8 @@ function AssistantResponseImpl({
 
   if (!hasRenderableSegment) return null;
 
-  const transformForDisplay = (value: string) => {
-    const cited = linkifyDisplayCitations(value);
-    return isStreaming
-      ? repairMalformedStrongEmphasis(cited)
-      : repairChineseEmphasis(
-          repairMalformedStrongEmphasis(cited),
-          language,
-        );
-  };
+  const transformForDisplay = (value: string) =>
+    repairMalformedStrongEmphasis(linkifyDisplayCitations(value));
 
   // role="article" lets screen-reader users locate each assistant turn as a
   // structured landmark. aria-live="polite" + aria-atomic="false" announces
@@ -146,14 +138,7 @@ function AssistantResponseImpl({
             />
           );
         }
-        const repairedContent = isStreaming
-          ? repairMalformedStrongEmphasis(segment.content)
-          : repairChineseEmphasis(
-              repairMalformedStrongEmphasis(segment.content),
-              language,
-            );
-
-        if (!hasVisibleMarkdownContent(repairedContent)) {
+        if (!hasVisibleMarkdownContent(segment.content)) {
           return <Fragment key={`text-${index}`} />;
         }
 
@@ -163,6 +148,8 @@ function AssistantResponseImpl({
             content={segment.content}
             segments={evidenceSegments}
             labels={evidenceLabels}
+            language={language}
+            isStreaming={isStreaming}
             transformContent={transformForDisplay}
             variant="prose"
             className="text-[var(--foreground)]"

@@ -36,6 +36,12 @@ export function isExtensionKey(value: string): value is ExtensionKey {
   return value in EXTENSION_ENDPOINTS;
 }
 
+export function hasPortConflict(network: unknown): boolean {
+  return typeof network === "object" && network !== null &&
+    "backend_port" in network && "frontend_port" in network &&
+    network.backend_port === network.frontend_port;
+}
+
 /** Draft keys emitted by earlier settings pages whose APIs have been retired. */
 export function isUnavailableDraftKey(key: string): boolean {
   return key === "video-learning" || /^(?:guardian:(?:materials|restrictions):|subagent:)/.test(key);

@@ -61,6 +61,52 @@ function installDraftStore(control: { abortNext?: boolean } = {}) {
   return records
 }
 
+it.each([false, true])("rejects stale overwrites and deletes after another tab saves (legacy=%s)", async legacy => {
+  const records = installDraftStore()
+  const slot = "study-desk:course:math:old-session"
+  const older = { text: "prior", attachments: [] }
+  if (legacy) records.set("learner:study:" + slot, older)
+  const currentTab = {}
+  const oldTab = {}
+  for (const version of [currentTab, oldTab]) {
+    expect(await readWorkspaceDraft("study", slot, version)).toEqual(legacy ? older : undefined)
+  }
+  const latest = { text: "new", attachments: [{ filename: "formula.txt", base64: "QQ==" }] }
+  await saveWorkspaceDraft(older, "study", slot, { version: currentTab })
+  await saveWorkspaceDraft(latest, "study", slot, { version: currentTab })
+  for (const next of [older, { text: "", attachments: [] }]) {
+    await expect(saveWorkspaceDraft(next, "study", slot, { version: oldTab }))
+      .rejects.toMatchObject({ name: "VersionError" })
+    expect(await readWorkspaceDraft("study", slot)).toEqual(latest)
+  }
+  const beforeDelete = {}
+  await readWorkspaceDraft("study", slot, beforeDelete)
+  await saveWorkspaceDraft({ text: "", attachments: [] }, "study", slot, { version: currentTab })
+  expect(await readWorkspaceDraft("study", slot)).toBeUndefined()
+  await expect(saveWorkspaceDraft(older, "study", slot, { version: beforeDelete }))
+    .rejects.toMatchObject({ name: "VersionError" })
+  await saveWorkspaceDraft(latest, "study", slot, { version: currentTab })
+  expect(await readWorkspaceDraft("study", slot)).toEqual(latest)
+})
+
+it("allows only one simultaneous replacement or deletion based on the same read", async () => {
+  installDraftStore()
+  const slot = "/chat"
+  const original = { text: "before", attachments: [] }
+  await saveWorkspaceDraft(original, "study", slot)
+  const first = {}
+  const second = {}
+  await Promise.all([first, second].map(version => readWorkspaceDraft("study", slot, version)))
+  const replacement = { text: "after", attachments: [] }
+  const results = await Promise.allSettled([
+    saveWorkspaceDraft(replacement, "study", slot, { version: first }),
+    saveWorkspaceDraft({ text: "", attachments: [] }, "study", slot, { version: second }),
+  ])
+  expect(results.filter(result => result.status === "fulfilled")).toHaveLength(1)
+  expect(results.find(result => result.status === "rejected")).toMatchObject({ reason: { name: "VersionError" } })
+  expect(await readWorkspaceDraft("study", slot)).toEqual(results[0].status === "fulfilled" ? replacement : undefined)
+})
+
 it('keeps each page prompt once through concurrent clicks, edits and revisits, preserving attachments and draft ownership', async () => {
   const workspace = 'study'
   history.replaceState(null, '', '/courses/course?dt_workspace=study')
@@ -163,6 +209,7 @@ it('persists the draft text and same-named ordinary uploads but never a page JPE
   await saveWorkspaceDraft({ ...read!, text: '继续提问' }, 'study', slot)
   const stored = [...records.values()][0]
   expect(stored).toEqual({
+    revision: expect.any(String),
     text: '继续提问',
     attachments: [{ filename: image.filename, mimeType: image.mimeType, source: image.source }, own, also],
   })
@@ -170,7 +217,7 @@ it('persists the draft text and same-named ordinary uploads but never a page JPE
   expect((await readWorkspaceDraft('study', slot))?.attachments).toEqual(draft.attachments)
   vi.resetModules()
   const fresh = await import('@/lib/workspace-drafts')
-  expect(await fresh.readWorkspaceDraft('study', slot)).toEqual(stored)
+  expect(await fresh.readWorkspaceDraft('study', slot)).toEqual({ text: stored.text, attachments: stored.attachments })
 })
 
 it('does not publish an aborted replacement or deletion to the session cache', async () => {
@@ -178,13 +225,17 @@ it('does not publish an aborted replacement or deletion to the session cache', a
   installDraftStore(control)
   const original = { text: 'original', attachments: [pageImage('original', 'QQ==')] }
   await saveWorkspaceDraft(original, 'study', '/chat')
+  const version = {}
+  await readWorkspaceDraft('study', '/chat', version)
+  const beforeAbort = { ...version }
   for (const next of [
     { text: 'other', attachments: [pageImage('other', 'Qg==')] },
     { text: 'changed', attachments: [pageImage('original', 'Qg==')] },
     { text: '', attachments: [] },
   ]) {
     control.abortNext = true
-    await expect(saveWorkspaceDraft(next, 'study', '/chat')).rejects.toMatchObject({ name: 'AbortError' })
+    await expect(saveWorkspaceDraft(next, 'study', '/chat', { version })).rejects.toMatchObject({ name: 'AbortError' })
+    expect(version).toEqual(beforeAbort)
     expect(await readWorkspaceDraft('study', '/chat')).toEqual(original)
   }
   control.abortNext = true
@@ -204,7 +255,7 @@ it('does not hydrate another tab’s new snapshot from a same-name image in the 
     const second = { text: 'doc B', attachments: [pageImage(id, 'Qg==', book)] }
     await secondTab.saveWorkspaceDraft(second, 'study', '/chat')
     const stale = await readWorkspaceDraft('study', '/chat')
-    expect(stale).toEqual([...records.values()][0])
+    expect([...records.values()][0]).toEqual({ ...stale, revision: expect.any(String) })
     expect(stale?.text).toBe('doc B')
     expect(stale?.attachments[0]).not.toHaveProperty('base64')
     expect(await secondTab.readWorkspaceDraft('study', '/chat')).toEqual(second)

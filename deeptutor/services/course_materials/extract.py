@@ -119,6 +119,8 @@ class ExtractedPage:
     #: OCR measurement exists — a text-layer page, or OCR never ran.
     ocr_confidence: float = -1.0
     failure: str = ""
+    notes: str = ""
+    formula_incomplete: bool = False
 
 
 @dataclass(slots=True)
@@ -329,7 +331,25 @@ class _PdfLine:
     margin: tuple[str, str] | None = None
 
 
-def _pdf_lines(data: dict) -> list[_PdfLine]:
+_RUNNING_NUMBER = re.compile(
+    r"(?:第\s*\d+\s*页(?:\s*[/·]\s*共\s*\d+\s*页)?|"
+    r"\bpage\s*\d+(?:\s*of\s*\d+)?|[·|]\s*第\s*\d+\s*讲)$",
+    re.IGNORECASE,
+)
+
+
+def _margin_template(text: str, page_number: int, page_count: int) -> str:
+    # Only generalise the pagination suffix. The other numbers in a repeated
+    # layout (e.g. sample identifiers and measurements) are part of the data.
+    number = str(page_number)
+    if text == number or text.endswith(f"| {number}"):
+        return text.removesuffix(number) + "#"
+    if text.replace(" ", "") == f"{number}/{page_count}":
+        return "#/#"
+    return _RUNNING_NUMBER.sub(lambda match: re.sub(r"\d+", "#", match[0]), text)
+
+
+def _pdf_lines(data: dict, page_number: int, page_count: int) -> list[_PdfLine]:
     """Retain only bounded text and the layout features used by the filters."""
     lines: list[_PdfLine] = []
     remaining = MAX_RAW_PDF_CHARS_PER_PAGE
@@ -356,9 +376,9 @@ def _pdf_lines(data: dict) -> list[_PdfLine]:
                         line.band = int(3 * (top + bottom) / (2 * height))
                     header = 0 <= top and bottom <= height * 0.1
                     footer = top >= height * 0.9 and bottom <= height
-                    if header or footer:
-                        template = re.sub(r"\d+", "#", text)
-                        if 2 <= len(template) <= 60:
+                    if (header or footer) and len(text) <= 60:
+                        template = _margin_template(text, page_number, page_count)
+                        if len(template) >= 2 or template == "#":
                             line.margin = ("top" if header else "bottom", template)
             elif abs(dx) > 0.05 and len(text) <= 48:
                 line.angle = round(math.degrees(math.atan2(dy, dx)), 2)
@@ -440,17 +460,9 @@ def _clean_pdf_lines(pages: list[list[_PdfLine]], page_count: int) -> None:
             return False
         if margin_repeat_pages[key] == page_count and len(margin_texts[key]) == 1:
             return next(iter(margin_texts[key])) in confirmed
-        # Numbered content such as 实验组1 is not pagination. Require an
-        # explicit page label or a separated running lecture header.
-        template = key[1]
-        return len(margin_texts[key]) > 1 and bool(
-            re.search(
-                r"(?:第\s*#\s*页(?:\s*[/·]\s*共\s*#\s*页)?|"
-                r"\bpage\s*#(?:\s*of\s*#)?|^#\s*/\s*#|[·|]\s*第\s*#\s*讲)$",
-                template,
-                re.IGNORECASE,
-            )
-        )
+        # Constant table headings are too easy to mistake for running heads
+        # in short documents. Only pagination can vary within a template.
+        return len(margin_texts[key]) > 1
 
     templates = {
         key
@@ -585,7 +597,9 @@ def _extract_pdf(
             try:
                 page = doc[index]
                 try:
-                    layouts[index] = _pdf_lines(page.get_text("dict", flags=flags))
+                    layouts[index] = _pdf_lines(
+                        page.get_text("dict", flags=flags), record.number, page_count
+                    )
                 except Exception:
                     logger.debug("PDF layout unavailable on page %s", record.number, exc_info=True)
                     record.text = normalise_text(page.get_text("text"))[:MAX_CHARS_PER_PAGE]
@@ -789,10 +803,51 @@ def _fallback_slide_title(chunks: list[str]) -> str:
     return first
 
 
-def _slide_content(slide, shape_type) -> tuple[str, int, str]:
+_MATH = "{http://schemas.openxmlformats.org/officeDocument/2006/math}"
+_MATH_CONTAINERS = (
+    "{http://schemas.microsoft.com/office/drawing/2010/main}m",
+    _MATH + "oMathPara",
+    _MATH + "oMath",
+)
+
+
+def _read_slide_math(slide) -> bool:
+    """Expose linear OMML in drawing order; report anything we cannot transcribe."""
+    from pptx.oxml.ns import qn
+
+    incomplete = any(
+        not rel.is_external and rel.target_ref.lower().endswith((".wmf", ".emf"))
+        for rel in slide.part.rels.values()
+    )
+    for node in list(slide.element.iter(*_MATH_CONTAINERS)):
+        paragraph = node.getparent()
+        if paragraph.tag in _MATH_CONTAINERS:
+            continue
+        equations = list(node.iter(_MATH + "oMath"))
+        # A fraction, radical or script needs layout semantics. Joining all
+        # descendant text could turn 1/2 into 12.
+        if (
+            paragraph.tag != qn("a:p")
+            or len(equations) != 1
+            or any(child.tag != _MATH + "r" for child in equations[0])
+        ):
+            incomplete = True
+            continue
+        formula = "".join(t.text or "" for t in equations[0].iter(_MATH + "t"))
+        if not formula.strip():
+            incomplete = True
+            continue
+        # python-pptx only reads ordinary runs. Adapt this in-memory paragraph
+        # before reading the text frame, keeping adjacent runs in place.
+        paragraph.replace(node, paragraph.add_r(formula))
+    return incomplete
+
+
+def _slide_content(slide, shape_type, number: int) -> tuple[ExtractedPage, str]:
     chunks: list[str] = []
     images = 0
     title = ""
+    formula_incomplete = _read_slide_math(slide)
     for shape in _shapes(slide.shapes, shape_type):
         if getattr(shape, "shape_type", None) == shape_type.PICTURE:
             images += 1
@@ -821,13 +876,36 @@ def _slide_content(slide, shape_type) -> tuple[str, int, str]:
                         if value is not None:
                             label = categories[index] if index < len(categories) else ""
                             chunks.append(f"{label} {value}".strip())
-    if slide.has_notes_slide:
-        notes = slide.notes_slide.notes_text_frame
-        if notes and notes.text.strip():
-            chunks.append(normalise_text(notes.text))
+    notes = slide.notes_slide.notes_text_frame if slide.has_notes_slide else None
     if not title:
         title = _fallback_slide_title(chunks)
-    return "\n".join(chunks), images, title
+    body = normalise_text("\n".join(chunks))[:MAX_CHARS_PER_PAGE].rstrip()
+    return ExtractedPage(
+        number=number,
+        text=body,
+        images=images,
+        notes=normalise_text(notes.text)[:MAX_CHARS_PER_PAGE] if notes else "",
+        formula_incomplete=formula_incomplete,
+    ), title
+
+
+def legacy_slide_body(original: bytes, number: int, stored: str) -> str:
+    """Recover a missing notes boundary for one previously indexed slide."""
+    import io
+
+    try:
+        from pptx import Presentation
+        from pptx.enum.shapes import MSO_SHAPE_TYPE
+
+        slide = Presentation(io.BytesIO(original)).slides[number - 1]
+        page, _ = _slide_content(slide, MSO_SHAPE_TYPE, number)
+    except Exception:
+        # A changed reader or unsupported deck needs a new import before a
+        # selection can be attributed to the slide itself.
+        return ""
+    if page.formula_incomplete or not stored.startswith(page.text):
+        return ""
+    return page.text
 
 
 def _extract_pptx(
@@ -861,8 +939,8 @@ def _extract_pptx(
         if time.monotonic() - started > time_budget:
             pages.append(ExtractedPage(number=index, failure="time_budget"))
             continue
-        text, images, title = _slide_content(slide, MSO_SHAPE_TYPE)
-        pages.append(ExtractedPage(number=index, text=text[:MAX_CHARS_PER_PAGE], images=images))
+        page, title = _slide_content(slide, MSO_SHAPE_TYPE, index)
+        pages.append(page)
         if title:
             headings.append(PageSpan(page=index, text=title[:MAX_TITLE_CHARS], size=16.0))
         if progress is not None:
@@ -876,7 +954,7 @@ def _extract_pptx(
         pages=pages,
         headings=headings,
         parser="pptx",
-        parser_signature=f"python-pptx-{version}|slide-text-v2",
+        parser_signature=f"python-pptx-{version}|slide-text-v3",
         truncated=len(slides) > MAX_PAGES,
         total_pages=len(slides),
         page_kind="slide",

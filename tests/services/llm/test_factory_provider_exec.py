@@ -8,7 +8,7 @@ from typing import Any
 import pytest
 
 from deeptutor.services.llm.config import LLMConfig
-from deeptutor.services.llm.exceptions import LLMAPIError
+from deeptutor.services.llm.exceptions import LLMAPIError, LLMProviderTransportError
 from deeptutor.services.llm.factory import complete, complete_with_config, stream
 from deeptutor.services.llm.provider_core.base import LLMResponse
 
@@ -389,7 +389,7 @@ async def test_stream_raises_when_provider_reports_error_before_any_output(monke
 async def test_stream_keeps_delivered_output_when_provider_reports_error_late(
     monkeypatch,
 ) -> None:
-    """Text already streamed stays the answer; a late error neither replays nor crashes."""
+    """Keep delivered text but notify consumers that the response was interrupted."""
     cfg = _make_cfg()
     provider = _FakeProvider(
         stream_chunk="Hello",
@@ -403,10 +403,94 @@ async def test_stream_keeps_delivered_output_when_provider_reports_error_late(
     )
 
     chunks = []
-    async for chunk in stream("hello"):
-        chunks.append(chunk)
+    with pytest.raises(LLMProviderTransportError) as failure:
+        async for chunk in stream("hello"):
+            chunks.append(chunk)
 
     assert chunks == ["Hello"]
+    assert failure.value.partial_response is True
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("wire", ["chat_completions", "responses"])
+@pytest.mark.parametrize("error", [False, True], ids=["eof", "error"])
+async def test_compat_stream_never_retries_partial_sse(monkeypatch, wire, error) -> None:
+    import httpx
+
+    from deeptutor.services.llm.provider_core import OpenAICompatProvider
+
+    requests = []
+
+    def reply(request):
+        requests.append(request)
+        if wire == "responses":
+            prefix = 'data: {"type":"response.output_text.delta","delta":"Hello"}\n\n'
+            tail = 'data: {"type":"error","message":"HTTP 503"}\n\n'
+        else:
+            prefix = 'data: {"choices":[{"delta":{"content":"Hello"},"finish_reason":null}]}\n\n'
+            tail = 'data: {"error":{"message":"HTTP 503"}}\n\n'
+        return httpx.Response(
+            200,
+            content=prefix + (tail if error else ""),
+            headers={"Content-Type": "text/event-stream"},
+        )
+
+    monkeypatch.setattr(
+        "deeptutor.services.llm.provider_core.openai_compat_provider.AsyncClient",
+        lambda **kwargs: httpx.AsyncClient(transport=httpx.MockTransport(reply)),
+    )
+    provider = OpenAICompatProvider(
+        api_key=_make_cfg().api_key, api_base="https://fixture.invalid/v1", wire_api=wire
+    )
+    monkeypatch.setattr("deeptutor.services.llm.factory.get_llm_config", _make_cfg)
+    monkeypatch.setattr(
+        "deeptutor.services.llm.factory.get_runtime_provider", lambda _config: provider
+    )
+    chunks = []
+    try:
+        with pytest.raises(LLMProviderTransportError) as failure:
+            async for chunk in stream("hello", max_retries=2, retry_delay=0.001):
+                chunks.append(chunk)
+        assert failure.value.partial_response is True
+        assert chunks == ["Hello"]
+        assert len(requests) == 1
+    finally:
+        await provider.aclose()
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("mode", ["done", "error", "break"])
+async def test_sse_observer_restores_the_stream_instance(mode):
+    import httpx
+    from openai import AsyncOpenAI
+
+    from deeptutor.services.llm.openai_http_client import checked_chat_chunks
+
+    def reply(_request):
+        content = (
+            'event: error\ndata: {"message":"failed"}\n\n'
+            if mode == "error"
+            else 'data: {"choices":[{"delta":{"content":"Hi"},"finish_reason":null}]}\n\ndata: [DONE]\n\n'
+        )
+        return httpx.Response(200, content=content, headers={"Content-Type": "text/event-stream"})
+
+    async with AsyncOpenAI(
+        api_key=_make_cfg().api_key,
+        base_url="https://fixture.invalid/v1",
+        http_client=httpx.AsyncClient(transport=httpx.MockTransport(reply)),
+    ) as sdk:
+        async with await sdk.chat.completions.create(model="test", messages=[], stream=True) as raw:
+            original = vars(raw).get("_iter_events")
+            chunks = checked_chat_chunks(raw)
+            if mode == "error":
+                with pytest.raises(LLMProviderTransportError):
+                    await anext(chunks)
+            else:
+                assert (await anext(chunks)).choices[0].delta.content == "Hi"
+                if mode == "done":
+                    assert await anext(chunks, None) is None
+            assert vars(raw).get("_iter_events") is original
+            await chunks.aclose()
 
 
 @pytest.mark.asyncio
