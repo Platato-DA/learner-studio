@@ -8,7 +8,7 @@ import Link from 'next/link'
 import { notify } from '@/lib/notifications'
 import { scopedUrl } from '@/lib/workspace-scope'
 import { StudyMarkdownEditor } from './StudyMarkdownEditor'
-import { StudyTags, StudySources } from './StudyLinks'
+import { StudyTags, StudySources, storedStudyTag } from './StudyLinks'
 import { buttonClass, primaryClass, inputClass, panelClass, StudyField, DraftStatus, StudyFailure, dateLabel, eyebrowClass } from './shared'
 import { PRODUCT_NAME } from '@/lib/product-brand'
 
@@ -52,7 +52,7 @@ export function PracticeEditor({ identity, exercise, relatedNote, question, mist
     relatedAttempts: exercise.related_attempts || [], sources: exercise.sources || [],
   } : {
     ...EMPTY, question: question || '', relatedNotes: relatedNote ? [relatedNote] : [],
-    ...(mistake ? { tags: ['错题'] } : {}),
+    ...(mistake ? { tags: [t('Mistakes')] } : {}),
   }
   const data = snapshot.entry?.data ?? initial
   const [localBusy, setBusy] = useState(false)
@@ -79,7 +79,9 @@ export function PracticeEditor({ identity, exercise, relatedNote, question, mist
     try {
       const result = await saveManualAttempt({ request_id: captured.requestId, exercise_id: form.exerciseId,
         expected_revision: form.expectedRevision, topic: form.topic, question: form.question,
-        answer: form.answer, reflection: form.reflection || '', rating: (form.rating || 'good') as SelfRating, ...(form.tags !== undefined ? { tags: form.tags } : {}), ...(form.relatedNotes !== undefined ? { related_notes: form.relatedNotes } : {}), ...(form.relatedAttempts !== undefined ? { related_attempts: form.relatedAttempts } : {}), ...(form.sources !== undefined ? { sources: form.sources } : {}) }, identity.workspace)
+        answer: form.answer, reflection: form.reflection || '', rating: (form.rating || 'good') as SelfRating,
+        ...(form.tags !== undefined ? { tags: form.tags.map(storedStudyTag) } : {}),
+        ...(form.relatedNotes !== undefined ? { related_notes: form.relatedNotes } : {}), ...(form.relatedAttempts !== undefined ? { related_attempts: form.relatedAttempts } : {}), ...(form.sources !== undefined ? { sources: form.sources } : {}) }, identity.workspace)
       // Clearing only this revision also protects an editor opened in the meantime.
       const cleared = clearStudyDraft(key, captured.requestId)
       if (!cleared && alive.current) rebaseStudyDraftAfterSave(key, captured, { exerciseId: result.exercise.id, expectedRevision: result.exercise.revision })

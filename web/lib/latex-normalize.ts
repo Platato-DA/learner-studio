@@ -501,6 +501,17 @@ function wrapBareLatex(text: string): string {
 // stray dollars
 // ---------------------------------------------------------------------------
 
+function dollarPair(body: string, text: string, after: number) {
+  // Consume both prices so the second sign cannot pair with a later $x$.
+  // In "$50 and $50x$", however, the second sign starts a real formula.
+  if (/^\d[\d,]*(?:\.\d+)?\s*(?:to|and|or|[-–—])\s*$/i.test(body)) {
+    return /^\d+(?:,\d{3})*(?:\.\d+)?(?![\w$]|[,.]\d)/.test(text.slice(after))
+      ? "prices" : "literal";
+  }
+  const tight = !/^\s/.test(body) && !/\s$/.test(body);
+  return plausibleMathBody(body, tight) ? "math" : "literal";
+}
+
 /**
  * Escape every `$` that is not delimiting a formula.
  *
@@ -554,9 +565,13 @@ function escapeStrayDollars(text: string): string {
     }
 
     const body = text.slice(i + 1, close);
-    const tight = !/^\s/.test(body) && !/\s$/.test(body);
-
-    if (!plausibleMathBody(body, tight)) {
+    const kind = dollarPair(body, text, close + 1);
+    if (kind === "prices") {
+      out += "\\$" + body + "\\$";
+      i = close + 1;
+      continue;
+    }
+    if (kind === "literal") {
       out += "\\$";
       i += 1;
       continue;
@@ -626,10 +641,13 @@ export function normalizeMathMarkup(content: string): string {
 export function hasInlineMathCandidate(content: string): boolean {
   if (!content.includes("$")) return false;
   const withoutEscaped = content.replace(/\\\$/g, "");
-  for (const match of withoutEscaped.matchAll(/\$([^$\n]{1,400})\$/g)) {
-    const body = match[1];
-    const tight = !/^\s/.test(body) && !/\s$/.test(body);
-    if (plausibleMathBody(body, tight)) return true;
+  const pairs = /\$([^$\n]{1,400})\$/g;
+  let match;
+  while ((match = pairs.exec(withoutEscaped))) {
+    const kind = dollarPair(match[1], withoutEscaped, pairs.lastIndex);
+    if (kind === "math") return true;
+    // A stray opening dollar leaves the other one available to start math.
+    if (kind === "literal") pairs.lastIndex -= 1;
   }
   return false;
 }

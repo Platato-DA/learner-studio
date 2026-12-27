@@ -19,6 +19,7 @@ import {
   readWorkspaceDraft,
   type WorkspaceDraft,
   type WorkspaceDraftAttachment,
+  type WorkspaceDraftVersion,
 } from "@/lib/workspace-drafts";
 import {
   ArrowUp,
@@ -46,6 +47,7 @@ import {
   ATTACHMENT_ACCEPT,
 } from "@/lib/doc-attachments";
 import { useVisualViewportBottomInset } from "@/lib/composer-keyboard";
+import { unsubmittedSelections } from "@/lib/resource-reuse";
 import { notify } from "@/lib/notifications";
 import { useTranslation } from "react-i18next";
 
@@ -163,6 +165,7 @@ function subscribeToWindowHeight(listener: () => void) {
 }
 
 type SendState = "idle" | "blocked" | "ready" | "submitting" | "streaming" | "generating" | "stopping";
+type SubmittedDraft = { path: string; attachments: PendingAttachment[] };
 
 const ACTIVE_SEND_CLASS = "bg-[var(--primary)] text-[var(--primary-foreground)]";
 const SEND_STATE_CLASS: Record<SendState, string> = {
@@ -485,104 +488,165 @@ export default memo(function ChatComposer({
   const restoreFocusOnReturnRef = useRef(false);
   const inputHandleRef = useRef<ComposerInputHandle>(null);
   const fileInputRef = useRef<HTMLInputElement>(null);
-  const draftAttachmentsRef = useRef<WorkspaceDraftAttachment[]>(attachments);
+  const draftAttachmentsRef = useRef(attachments);
+  const restoringFiles = useRef<WorkspaceDraftAttachment[]>([]);
   const missingDraftFiles = useRef<WorkspaceDraftAttachment[]>([]);
   const [missingDraftNames, setMissingDraftNames] = useState<string[]>([]);
   const forgetMissingFiles = useCallback(() => {
     missingDraftFiles.current = [];
     setMissingDraftNames([]);
   }, []);
+  const [draftConflict, setDraftConflict] = useState(false);
   const addDraftFilesRef = useRef(onAddFiles);
-  useLayoutEffect(() => {
-    draftAttachmentsRef.current = attachments;
-  }, [attachments]);
   useEffect(() => {
     addDraftFilesRef.current = onAddFiles;
   }, [onAddFiles]);
-  const restoredDraftRef = useRef(false);
-  const restoreFailedRef = useRef(false);
-  const saveDraftRef = useRef<(() => Promise<void>) | null>(null);
+  const saveDraftRef = useRef<((submitted?: SubmittedDraft) => Promise<void>) | null>(null);
   const draftTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const lastDraftText = useRef("");
-  const draftRevision = useRef(0);
+  const textRevision = useRef(0);
+  const draftChanges = useRef(0);
+  const markDraftEdited = useCallback(() => {
+    draftChanges.current += 1;
+    if (!draftSlot) return;
+    if (draftTimer.current) clearTimeout(draftTimer.current);
+    draftTimer.current = setTimeout(() => {
+      draftTimer.current = null;
+      void saveDraftRef.current?.().catch(() => {});
+    }, 150);
+  }, [draftSlot]);
+  useLayoutEffect(() => {
+    const prior = draftAttachmentsRef.current;
+    draftAttachmentsRef.current = attachments;
+    // Quota or file type filters can restore just a subset of the original
+    // batch. Retain the rest until explicitly dismissed, even on later edits.
+    const added = unsubmittedSelections(attachments, prior);
+    const pending = restoringFiles.current;
+    let restored = 0;
+    for (const file of added) {
+      const index = pending.findIndex(item => file.filename === item.filename &&
+        file.base64 === item.base64 && file.source === item.source &&
+        file.mimeType === (item.mimeType || "application/octet-stream"));
+      if (index < 0) continue;
+      pending.splice(index, 1);
+      restored++;
+    }
+    if (restored && pending.length) {
+      missingDraftFiles.current.push(...pending);
+      restoringFiles.current = [];
+      setMissingDraftNames(missingDraftFiles.current.map(item => item.filename));
+    }
+    if (added.length !== restored || attachments.length !== prior.length + added.length) markDraftEdited();
+  }, [attachments, markDraftEdited]);
   const sendFrameLocked = useRef(false);
   const stopLocked = useRef(false);
   const streamingNoticeTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const keyboardInset = useVisualViewportBottomInset();
   const shortViewport = useSyncExternalStore(subscribeToWindowHeight, () => window.innerHeight <= 544, () => false);
   const draftWorkspace = draftSlot ? workspaceId : undefined;
-  const putDraft = useCallback((draft: WorkspaceDraft) => (
-    draftSlot ? saveWorkspaceDraft(draft, draftWorkspace, draftSlot) : saveWorkspaceDraft(draft)
-  ), [draftSlot, draftWorkspace]);
   useEffect(() => {
     let alive = true;
-    const readDraft = () => draftSlot ? readWorkspaceDraft(draftWorkspace, draftSlot) : readWorkspaceDraft();
-    const restore = readDraft();
-    if (!restoredDraftRef.current) {
-      void restore
-        .then((draft) => {
-          if (!alive || restoredDraftRef.current) return;
-          restoredDraftRef.current = true;
-          if (!draft) return;
-          const current = inputHandleRef.current?.getValue() || "";
-          if (current) return; // Typing during restoration takes precedence.
-          inputHandleRef.current?.setValue(draft.text, false);
-          // Old stripped drafts have no source metadata. Keep every missing
-          // record visible across autosaves, without guessing from its name.
-          const missing = draft.attachments.filter(item => !item.base64);
-          missingDraftFiles.current = missing;
-          setMissingDraftNames(missing.map(item => item.filename));
-          const available = draft.attachments.filter(item => item.base64);
-          if (available.length) {
-            // A workspace switch can flush before FileReader has finished.
-            draftAttachmentsRef.current = available;
-            addDraftFilesRef.current(available.map(draftAttachmentFile));
-          }
-        })
-        .catch((error) => {
-          if (!alive) return;
-          restoreFailedRef.current = true;
-          console.warn(
-            "[ChatComposer] workspace draft restore failed; keeping the stored draft untouched",
-            error,
-          );
-        });
-    }
-    const collectDraft = () => ({
-      text: draftSlot ? lastDraftText.current : inputHandleRef.current?.getValue() || "",
+    let savedChanges = draftChanges.current;
+    // Keep a draft the editor never saw as a merge base. null means the
+    // first read failed and needs a retry, undefined is an ordinary restore.
+    let mergeBase: WorkspaceDraft | null | undefined;
+    let version: WorkspaceDraftVersion = {};
+    let path = draftSlot ?? window.location.pathname;
+    const readDraft = () => readWorkspaceDraft(draftWorkspace, path, version);
+    const putDraft = (draft: WorkspaceDraft) => saveWorkspaceDraft(draft, draftWorkspace, path, { version });
+    let writes = readDraft().then((draft) => {
+      if (!draft) return;
+      // Typing or even sending can finish before IndexedDB returns.
+      if (draftChanges.current !== savedChanges || lastDraftText.current) {
+        mergeBase = draft;
+        return;
+      }
+      if (!alive) return;
+      // setValue calls onInputChange synchronously, even for a restore.
+      lastDraftText.current = draft.text;
+      inputHandleRef.current?.setValue(draft.text, false);
+      // Old stripped drafts have no source metadata. Keep every missing
+      // record visible across autosaves, without guessing from its name.
+      const missing = draft.attachments.filter(item => !item.base64);
+      missingDraftFiles.current = missing;
+      setMissingDraftNames(missing.map(item => item.filename));
+      const available = draft.attachments.filter(item => item.base64);
+      if (available.length) {
+        // A workspace switch can flush before FileReader has finished.
+        restoringFiles.current = available;
+        addDraftFilesRef.current(available.map(draftAttachmentFile));
+      }
+    }).catch((error) => {
+      mergeBase = null;
+      if (alive) console.warn(
+        "[ChatComposer] workspace draft restore failed; keeping the stored draft untouched",
+        error,
+      );
+    });
+    const collectDraft = (submitted: PendingAttachment[] = []) => ({
+      text: lastDraftText.current,
       attachments: [
-        ...draftAttachmentsRef.current.map(
+        ...unsubmittedSelections(draftAttachmentsRef.current, submitted).map(
           ({ filename, base64, mimeType, source }) => ({ filename, base64, mimeType, ...(source && { source }) }),
         ),
+        ...restoringFiles.current,
         ...missingDraftFiles.current,
       ],
     });
-    // The stored draft never made it into the composer, so saving the composer
-    // as-is could clobber it. Skip when nothing new was typed; otherwise merge
-    // the new input on top of the stored draft. If even the re-read fails,
-    // reject the switch (as on main) instead of losing the new input.
-    let storedDraft: WorkspaceDraft | undefined | null = null;
-    const saveAfterFailedRestore = () => {
-      restoreFailedRef.current = true;
-      const draft = collectDraft();
-      if (!draft.text && !draft.attachments.length) return Promise.resolve();
-      const merge = (stored?: WorkspaceDraft) =>
-        putDraft({
-          text: [stored?.text, draft.text].filter(Boolean).join("\n"),
-          attachments: [...(stored?.attachments ?? []), ...draft.attachments],
-        });
-      // Re-read only once per mount so a retried switch merges the original
-      // stored draft instead of re-appending the composer to itself.
-      if (storedDraft !== null) return merge(storedDraft);
-      return readDraft().then((stored) => {
-        storedDraft = stored ?? { text: "", attachments: [] };
-        return merge(stored);
+    let merged = false;
+    const persist = async (draft: WorkspaceDraft) => {
+      if (mergeBase === undefined) return putDraft(draft);
+      if (!draft.text && !draft.attachments.length) {
+        // Clear only the portion of a prior merge that this editor sent.
+        if (merged && mergeBase) await putDraft(mergeBase);
+        merged = false;
+        return;
+      }
+      // Retry only until the first successful read. Reuse that base on
+      // retries and later edits, without appending the editor to itself.
+      mergeBase ??= await readDraft() ?? { text: "", attachments: [] };
+      await putDraft({
+        text: [mergeBase.text, draft.text].filter(Boolean).join("\n"),
+        attachments: [...mergeBase.attachments, ...draft.attachments],
       });
+      merged = true;
     };
-    const saveDraft = () =>
-      restoreFailedRef.current
-        ? saveAfterFailedRestore()
-        : restore.then(() => putDraft(collectDraft()), saveAfterFailedRestore);
+    // Serialize this editor's commits, including explicit send/clear. A switch
+    // waits for any autosave in flight without replaying already-saved text.
+    const saveDraft = (submitted?: SubmittedDraft) => {
+      const edits = draftChanges.current;
+      const draft = collectDraft(submitted?.attachments);
+      const target = draftSlot ?? window.location.pathname;
+      writes = writes.catch(() => {}).then(async () => {
+        if (!submitted && savedChanges === edits) return;
+        try {
+          // A first admission can replace /chat with /chat/:id in place.
+          // Retire only the submitted draft at its original key. A follow-up
+          // edit belongs to the assigned URL and needs its own version.
+          const moved = path !== target;
+          if (moved) {
+            if (submitted?.path === path) await persist({ text: "", attachments: [] });
+            const nextVersion = {};
+            mergeBase = await readWorkspaceDraft(draftWorkspace, target, nextVersion);
+            version = nextVersion;
+            path = target;
+            merged = false;
+          }
+          if (!moved || draft.text || draft.attachments.length) await persist(draft);
+        } catch (error) {
+          if (!(error instanceof DOMException && error.name === "VersionError")) throw error;
+          // Never delete the other tab's draft. If there is local work to
+          // rescue, keep this editor open so the learner can copy it.
+          if (draft.text || draft.attachments.length) {
+            if (alive) setDraftConflict(true);
+            throw error;
+          }
+        }
+        savedChanges = edits;
+        if (alive) setDraftConflict(false);
+      });
+      return writes;
+    };
     saveDraftRef.current = saveDraft;
     const save = (event: Event) => {
       if (draftTimer.current) clearTimeout(draftTimer.current);
@@ -600,7 +664,7 @@ export default memo(function ChatComposer({
       }
       saveDraftRef.current = null;
     };
-  }, [draftSlot, draftWorkspace, putDraft]);
+  }, [draftSlot, draftWorkspace]);
   if (lastCapMenuOpen !== capMenuOpen) {
     setLastCapMenuOpen(capMenuOpen);
     if (!capMenuOpen) setMoreCapsOpen(false);
@@ -688,18 +752,13 @@ export default memo(function ChatComposer({
   // every keystroke (no `hasContent` in deps), so the memoized ComposerInput
   // doesn't get re-rendered just because we observed a content-empty toggle.
   const handleInputChange = useCallback((val: string) => {
-    draftRevision.current += 1;
     const next = !!val.trim();
     setHasContent((prev) => (prev === next ? prev : next));
-    if (draftSlot) {
-      lastDraftText.current = val;
-      if (draftTimer.current) clearTimeout(draftTimer.current);
-      draftTimer.current = setTimeout(() => {
-        draftTimer.current = null;
-        void saveDraftRef.current?.().catch(() => {});
-      }, 150);
-    }
-  }, [draftSlot]);
+    if (lastDraftText.current === val) return;
+    lastDraftText.current = val;
+    textRevision.current += 1;
+    markDraftEdited();
+  }, [markDraftEdited]);
 
   const doSend = useCallback(
     (content: string) => {
@@ -714,23 +773,21 @@ export default memo(function ChatComposer({
         return;
       }
       const input = inputHandleRef.current;
-      const revision = draftRevision.current;
+      const revision = textRevision.current;
+      const submitted = { path: window.location.pathname, attachments: draftAttachmentsRef.current };
       const focusedElement = document.activeElement;
       sendFrameLocked.current = true;
       const finish = (accepted: boolean | void) => {
         requestAnimationFrame(() => { sendFrameLocked.current = false; });
         if (inputHandleRef.current !== input) return;
         setSubmitting(false);
-        if (accepted === false || draftRevision.current !== revision) return;
+        if (accepted === false || textRevision.current !== revision) return;
         // Preflight can take long enough to type the next draft. Clear only
         // the text that was admitted and leave any intervening edits intact.
-        if (!restoreFailedRef.current) {
-          if (draftTimer.current) clearTimeout(draftTimer.current);
-          draftTimer.current = null;
-          void putDraft({ text: "", attachments: [] }).catch(() => {});
-        }
-        forgetMissingFiles();
         input?.clear();
+        if (draftTimer.current) clearTimeout(draftTimer.current);
+        draftTimer.current = null;
+        void saveDraftRef.current?.(submitted).catch(() => {});
         requestAnimationFrame(() => {
           if (document.activeElement === focusedElement) textareaRef.current?.focus();
         });
@@ -752,7 +809,7 @@ export default memo(function ChatComposer({
       }
     },
     [active, awaitingUserReply, capabilityConfigConfirmed, capabilityNeedsConfig,
-      forgetMissingFiles, isStreaming, onRequestConfigConfirm, onSend, onSendBlocked, putDraft, sendDisabled, t],
+      isStreaming, onRequestConfigConfirm, onSend, onSendBlocked, sendDisabled, t],
   );
 
   const { board: taskBoard } = useTaskBoard();
@@ -1154,12 +1211,18 @@ export default memo(function ChatComposer({
             </div>
           )}
 
+          {draftConflict && (
+            <div role="alert" className="px-4 pb-2 text-xs text-[var(--muted-foreground)]">
+              {t("A newer draft was saved in another tab. Copy your changes, then reload.")}
+            </div>
+          )}
           {missingDraftNames.length > 0 && (
             <div role="alert" className="break-words px-4 pb-2 text-xs text-[var(--muted-foreground)]">
               {t("Some draft attachments could not be restored. Reattach them before sending.")}{" "}
               {missingDraftNames.join(", ")}
               <button type="button" className="ml-2 min-h-9 px-1 underline" onClick={() => {
                 forgetMissingFiles();
+                markDraftEdited();
                 void saveDraftRef.current?.().catch(() => {});
               }}>{t("Dismiss")}</button>
             </div>

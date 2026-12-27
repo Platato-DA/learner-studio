@@ -1,5 +1,6 @@
 import { createHash } from 'node:crypto'
 import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
+import userEvent from '@testing-library/user-event'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { WorkbenchEntry } from '@/features/learner-studio/reasoning/WorkbenchEntry'
 import LocalWorkbench from '@/features/learner-studio/reasoning/LocalWorkbench'
@@ -94,6 +95,41 @@ it('keeps predictions local, reveals authoritative rates, rebinds a changed rule
   await click('None of these')
   await waitFor(() => expect(calls.at(-1)).toMatchObject({ rule: null, rev: 8 }))
   expect(new Set(calls.map(q => q.request_id)).size).toBe(calls.length)
+})
+
+it('keeps keyboard focus on the revealed decision and returns once on Escape', async () => {
+  const user = userEvent.setup()
+  const close = vi.fn()
+  const back = vi.spyOn(window.history, 'back').mockImplementation(() => {})
+  const view = render(<WorkbenchEntry target={pack('ride.home')} onClose={close} />)
+  await user.click(await button('Lower'))
+  const reveal = await button('Reveal')
+  reveal.focus()
+  await user.keyboard('{Enter}')
+  expect(await screen.findByRole('heading', { name: 'Rerun with a rule' })).toHaveFocus()
+  await user.tab()
+  expect(await button('Mean of speeds')).toHaveFocus()
+  await user.keyboard('{Escape}')
+  expect(back).toHaveBeenCalledTimes(1)
+  fireEvent(window, new PopStateEvent('popstate'))
+  expect(close).toHaveBeenCalledTimes(1)
+  view.unmount()
+})
+
+it('does not take focus back if the learner moved away while waiting for Reveal', async () => {
+  let finish!: () => void
+  render(<LocalWorkbench target={pack('ride.home')} onClose={vi.fn()} />)
+  await click('Lower')
+  send.mockImplementationOnce(q => new Promise(resolve => { finish = () => resolve(Response.json(response(q))) }))
+  const reveal = await button('Reveal')
+  reveal.focus()
+  fireEvent.click(reveal)
+  await waitFor(() => expect(calls).toHaveLength(2))
+  const back = await button('Return')
+  back.focus()
+  await act(async () => finish())
+  await button('Mean of speeds')
+  expect(back).toHaveFocus()
 })
 
 it('drags only geometry, then sends one prepare on release or arrow key', async () => {

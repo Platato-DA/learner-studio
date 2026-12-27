@@ -25,6 +25,16 @@ function readable(row: PageRow) {
 
 const qualifier = /假定|仅当|只有|除外|\b(?:only(?:\s+(?:if|after))?|unless)\b/iu
 const quantity = /(?:\d+(?:\.\d+)?|[零一二两三四五六七八九十百千万]+)\s*(?:[a-z]+\b|分钟|小时|千米|公里|毫升|千克|公斤|[秒时天米升克件张页次个]|[%％])/iu
+const filler = /^(?:there|these|those|their|which|where|while|about|because|would|could|should)$/i
+// Match binding.cloze_issue against the whole sentence. A selected prefix
+// can overlap the n in "shouldn't" without containing the full contraction.
+const negation = /不|无|并非|非(?!常|洲)|没|未(?!来)|勿|禁止|\b(?:not|no|never|neither|nor|without|cannot|none|nothing|nobody|nowhere)\b|n['’]t\b/gi
+
+function overlappingNegation(text: string, start: number, end: number) {
+  for (const match of text.matchAll(negation)) {
+    if (match.index < end && match.index + match[0].length > start) return match
+  }
+}
 
 function lines(raw: string, page: number) {
   const result: Line[] = []
@@ -37,16 +47,19 @@ function lines(raw: string, page: number) {
     if (!text.trim() || Array.from(text).length > 280) continue
     // Questions and incomplete excerpts stay available for manual selection.
     if (/[。！!.]$/.test(text) && !/…|⋯|\.{3}/u.test(text)) {
-      const match = qualifier.exec(text) ?? quantity.exec(text) ?? /\b[a-z]{5,}\b|[\p{Script=Han}]{2,4}/iu.exec(text)
-      if (match) {
+      const preferred = qualifier.exec(text) ?? quantity.exec(text)
+      for (const match of preferred ? [preferred] : text.matchAll(/\b[a-z]{5,}\b|\p{Script=Han}{2,4}/giu)) {
         const start = match.index
         const clause = text.slice(start).match(/^(?:假定|仅当|只有)[^，,。！？]{1,28}(?=[，,])/u)?.[0]
-        // Leave negations visible. The preview service refuses to hide them,
-        // including those inside an otherwise useful qualifying clause.
-        const word = (clause ?? match[0]).split(/不|无|并非|非(?!常|洲)|没|未(?!来)|勿|禁止/u, 1)[0].trimEnd()
+        // Keep a Chinese clause up to its negation. Never split an English word.
+        const phrase = clause ?? match[0]
+        const negative = overlappingNegation(text, start, start + phrase.length)
+        if (filler.test(phrase) || (negative && !/^\p{Script=Han}/u.test(phrase))) continue
+        const word = (negative ? text.slice(start, negative.index) : phrase).trimEnd()
         const rest = text.slice(0, start) + text.slice(start + word.length)
         if (word && /[\p{L}\p{N}]/u.test(rest) && !rest.toLowerCase().includes(word.toLowerCase())) {
           line.mask = { start, end: start + word.length }
+          break
         }
       }
     }
@@ -83,6 +96,7 @@ async function select(target: Target, line: Line, index: number, multiple: boole
   const offsets = utf16Range(line.raw, range.start, range.end)
   const original = line.raw.slice(offsets.start, offsets.end)
   if (!original.trim() || /[。！？!?\r\n]|\.(?=\s|$)/u.test(original)) throw new LabError('invalid')
+  if (overlappingNegation(line.text, start, end)) throw new LabError('needs_binding')
   return {
     origin: {
       kind: 'page', course_id: target.courseId, material_id: target.materialId,

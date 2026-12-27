@@ -3,6 +3,7 @@ import { activeWorkspaceId } from './workspace-scope'
 import { fetchAuthStatus } from './auth'
 import { clearCourseValues } from './course-recovery'
 import { recoveryPrincipal } from './recovery-principal'
+import { randomUuid } from './random-uuid'
 
 export type CoursePageSnapshot = {
   kind: 'course_page_snapshot'
@@ -25,6 +26,15 @@ export type CoursePageAttachment = WorkspaceDraftAttachment & { source: CoursePa
 export type WorkspaceDraft = {
   text: string
   attachments: WorkspaceDraftAttachment[]
+}
+
+// Each editor owns its own version. Missing records and pre-version drafts
+// are distinct, and a failed transaction never advances the editor's view.
+export type WorkspaceDraftVersion = { key?: string; revision?: string | null }
+type StoredDraft = WorkspaceDraft & { revision?: string }
+
+function revisionOf(draft: StoredDraft | undefined) {
+  return draft ? draft.revision ?? null : undefined
 }
 
 // JPEG bytes live only in the tab which fetched this exact snapshot. A
@@ -82,8 +92,9 @@ export async function saveWorkspaceDraft(
   draft: WorkspaceDraft,
   workspaceId?: string,
   pathname?: string,
-  options: { append?: boolean; seed?: boolean; assertCurrent?: () => void } = {}
+  options: { append?: boolean; seed?: boolean; assertCurrent?: () => void; version?: WorkspaceDraftVersion } = {}
 ): Promise<void> {
+  const expected = options.version && { ...options.version }
   const draftKey = await key(workspaceId, pathname)
   options.assertCurrent?.()
   const db = await database()
@@ -95,6 +106,7 @@ export async function saveWorkspaceDraft(
       // Stage the memory update alongside the IDB write. A successful put
       // can still be rolled back, and a seed may not write anything at all.
       let nextImages: Map<string, string> | undefined
+      let revision: string | undefined
       const write = (value: WorkspaceDraft) => {
         const images = new Map<string, string>()
         const attachments = value.attachments.map(file => {
@@ -105,24 +117,32 @@ export async function saveWorkspaceDraft(
           if (base64) images.set(id, base64)
           return { filename: file.filename, mimeType: file.mimeType, source }
         })
-        if (value.text || attachments.length) store.put({ text: value.text, attachments }, draftKey)
-        else store.delete(draftKey)
+        if (value.text || attachments.length) {
+          revision = randomUuid()
+          store.put({ text: value.text, attachments, revision }, draftKey)
+        } else store.delete(draftKey)
         nextImages = images
       }
       tx.oncomplete = () => {
+        if (nextImages && options.version) options.version.revision = revision
         if (nextImages?.size) sessionPageImages.set(draftKey, nextImages)
         else if (nextImages) sessionPageImages.delete(draftKey)
         resolve()
       }
       tx.onerror = () => reject(tx.error)
       tx.onabort = () => reject(tx.error)
-      if (options.append || options.seed) {
+      if (options.append || options.seed || expected) {
         // A hand-off may arrive from another tab. Preserve an existing card draft atomically.
         const previous = store.get(draftKey)
         previous.onsuccess = () => {
           try {
             options.assertCurrent?.()
-            const prior = previous.result as WorkspaceDraft | undefined
+            const prior = previous.result as StoredDraft | undefined
+            if (expected && (expected.key !== draftKey || expected.revision !== revisionOf(prior))) {
+              reject(new DOMException('The draft changed in another tab.', 'VersionError'))
+              return
+            }
+            if (!options.append && !options.seed) return write(draft)
             if (options.seed && (prior?.text || prior?.attachments.length)) return
             // The composer textarea normalizes source line endings when a learner edits the draft.
             const priorText = prior?.text ?? ''
@@ -158,7 +178,8 @@ export async function saveWorkspaceDraft(
 
 export async function readWorkspaceDraft(
   workspaceId?: string,
-  pathname?: string
+  pathname?: string,
+  version?: WorkspaceDraftVersion
 ): Promise<WorkspaceDraft | undefined> {
   const draftKey = await key(workspaceId, pathname)
   const db = await database()
@@ -167,7 +188,14 @@ export async function readWorkspaceDraft(
       const tx = db.transaction('drafts', 'readonly')
       const store = tx.objectStore('drafts')
       const request = store.get(draftKey)
-      tx.oncomplete = () => resolve(restorePageImages(draftKey, request.result))
+      tx.oncomplete = () => {
+        const stored = request.result as StoredDraft | undefined
+        if (version) {
+          version.key = draftKey
+          version.revision = revisionOf(stored)
+        }
+        resolve(restorePageImages(draftKey, stored && { text: stored.text, attachments: stored.attachments }))
+      }
       tx.onerror = () => reject(tx.error)
       tx.onabort = () => reject(tx.error)
     })
@@ -180,18 +208,21 @@ export async function readWorkspaceDraft(
 export async function transferWorkspaceDraft(destination: string): Promise<void> {
   const source = activeWorkspaceId()
   if (source === destination) return
-  const draft = await readWorkspaceDraft()
+  const sourceVersion = {}
+  const destinationVersion = {}
+  const draft = await readWorkspaceDraft(source, undefined, sourceVersion)
   if (!draft || (!draft.text && !draft.attachments.length)) return
-  const prior = await readWorkspaceDraft(destination, '/chat')
+  const prior = await readWorkspaceDraft(destination, '/chat', destinationVersion)
   await saveWorkspaceDraft(
     {
       text: [prior?.text, draft.text].filter(Boolean).join('\n\n'),
       attachments: [...(prior?.attachments || []), ...draft.attachments],
     },
     destination,
-    '/chat'
+    '/chat',
+    { version: destinationVersion }
   )
-  await saveWorkspaceDraft({ text: '', attachments: [] })
+  await saveWorkspaceDraft({ text: '', attachments: [] }, source, undefined, { version: sourceVersion })
 }
 
 /**

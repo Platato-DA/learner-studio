@@ -1,4 +1,5 @@
 import { act, fireEvent, render, screen, waitFor } from '@testing-library/react'
+import userEvent from '@testing-library/user-event'
 import { expect, it, vi } from 'vitest'
 import { StudyLibrary } from '@/components/manual-study/StudyLibrary'
 import { ManualReviewEntry } from '@/components/manual-study/ManualReviewEntry'
@@ -17,6 +18,33 @@ vi.mock('@/components/access/RequireCapability', () => ({ RequireCapability: ({ 
 vi.mock('@/lib/manual-study-api', async original => ({ ...await original<typeof import('@/lib/manual-study-api')>(), listManualExercises: api.list, searchManualStudy: api.search, updateManualExercise: api.update }))
 const identity = { account: 'user:test', workspace: 'workspace-a', kind: 'attempt' as const }
 const exercise = (index: number, status = 'active') => ({ id: `ex-${index}`, question: `Question ${index}`, topic: '自由主题', revision: 3, due_at: 1, updated_at: 1, last_attempt_id: 'a', attempt_count: 1, tags: ['任意标签'], status })
+
+it.each(['错题', 'Mistakes'])('accepts %s links and keeps the storage tag when reapplying an English filter', async initialTag => {
+  api.list.mockResolvedValue({ total: 1, items: [{ ...exercise(1), topic: 'Physics', tags: ['错题', 'Algebra'] }] })
+  render(<StudyLibrary identity={identity} initialTag={initialTag} navigate={vi.fn()} />)
+  await screen.findByText(/Physics · Mistakes, Algebra/)
+  expect(api.list).toHaveBeenCalledWith({ status: 'all', tags: ['错题'], offset: 0 }, identity.workspace)
+  fireEvent.click(screen.getByText('Filter'))
+  const tags = screen.getByLabelText('Tags (comma separated)')
+  expect(tags).toHaveValue('Mistakes')
+  fireEvent.change(tags, { target: { value: 'Mistakes, Algebra' } })
+  fireEvent.click(screen.getByRole('button', { name: 'Apply filters' }))
+  await waitFor(() => expect(api.list).toHaveBeenLastCalledWith(expect.objectContaining({ tags: ['错题', 'Algebra'] }), identity.workspace))
+})
+
+it('localizes the built-in tag in search results without rewriting custom tags', async () => {
+  api.search.mockResolvedValue({ total: 1, complete: true, items: [
+    { kind: 'exercise', id: 'ex-1', title: 'Practice', topic: 'Physics', tags: ['错题', 'My mistakes', '错题笔记'], excerpt: 'Gravity' },
+  ] })
+  render(<StudyLibrary identity={identity} navigate={vi.fn()} search />)
+  await screen.findByText('Practice')
+  expect(screen.getByText(/Physics ·/)).toHaveTextContent('Physics · Mistakes, My mistakes, 错题笔记')
+  const tags = screen.getByLabelText('Tags (comma separated)')
+  await userEvent.type(tags, '错题笔记')
+  expect(tags).toHaveValue('错题笔记')
+  fireEvent.click(screen.getByRole('button', { name: 'Apply filters' }))
+  await waitFor(() => expect(api.search).toHaveBeenLastCalledWith(expect.objectContaining({ tags: ['错题笔记'] }), identity.workspace))
+})
 
 it('makes all 25 due exercises reachable without duplicate or missing pages', async () => {
   api.list.mockImplementation(async (filter: { offset?: number }) => ({ total: 25, items: Array.from({ length: filter.offset ? 5 : 20 }, (_, n) => exercise((filter.offset || 0) + n + 1)) }))
