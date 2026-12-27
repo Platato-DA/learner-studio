@@ -731,6 +731,7 @@ function pairedEmphasisDelimiters(
 }
 
 function repairChineseEmphasisLine(line: string): string {
+  if (INDENTED_CODE_LINE_REGEX.test(line)) return line;
   const insertions: number[] = [];
   for (const { marker, leftOpener, rightCloser } of pairedEmphasisDelimiters(
     line,
@@ -771,15 +772,21 @@ function repairChineseEmphasisLine(line: string): string {
     );
 }
 
+// An unfinished fence remains code while a partial answer is streaming.
+const EMPHASIS_CODE_BLOCKS = /(```|~~~)[\s\S]*?(?:\1|$)|<(pre|code)\b[^>]*>[\s\S]*?(?:<\/\2>|$)/gi;
+const HAN_TEXT = /\p{Script=Han}/u;
+
 /** Repair CJK emphasis delimiter boundaries for display without mutating source content. */
 export function repairChineseEmphasis(
   content: string,
   language?: string,
 ): string {
-  if (!content || !language?.toLowerCase().startsWith("zh")) return content;
+  if (!content?.includes("*")) return content;
+  const chinese = language?.toLowerCase().startsWith("zh");
+  if (!chinese && !HAN_TEXT.test(content)) return content;
   const fenced = maskProtectedSpans(
     content,
-    FENCED_CODE_BLOCK_REGEX,
+    EMPHASIS_CODE_BLOCKS,
     "CJK_FENCED",
   );
   const math = maskProtectedSpans(fenced.masked, MATH_SPAN_REGEX, "CJK_MATH");
@@ -790,7 +797,7 @@ export function repairChineseEmphasis(
   );
   const repaired = inline.masked
     .split("\n")
-    .map(repairChineseEmphasisLine)
+    .map((line) => chinese || HAN_TEXT.test(line) ? repairChineseEmphasisLine(line) : line)
     .join("\n");
   return fenced.restore(math.restore(inline.restore(repaired)));
 }
@@ -818,9 +825,14 @@ export function appendWithEmphasisRepair(
   rawContent: string,
   language?: string,
 ): string {
-  if (!language?.toLowerCase().startsWith("zh")) return rawContent;
-  if (delta.includes("\n")) return repairChineseEmphasis(rawContent, language);
-  return repairedSoFar + delta;
+  if (delta.includes("\n")) {
+    const end = rawContent.lastIndexOf("\n") + 1;
+    return repairChineseEmphasis(rawContent.slice(0, end), language) + rawContent.slice(end);
+  }
+  // Only completed lines can have gained spaces. Reuse raw text until that
+  // happens, then carry the repaired prefix forward through partial chunks.
+  if (repairedSoFar.length + delta.length === rawContent.length) return rawContent;
+  return repairedSoFar.includes("\n") ? repairedSoFar + delta : rawContent;
 }
 
 /**

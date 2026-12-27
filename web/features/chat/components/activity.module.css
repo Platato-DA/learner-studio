@@ -135,28 +135,7 @@
   }
 }
 
-/* The embedded desk's form rules belong to its experiment, not the chat composer. */
 .chat {
   height: 100%;
-  min-height: 20rem;
-}
-
-.chat input[type="file"][aria-hidden="true"] {
-  display: none;
-}
-
-.chat button {
-  min-height: 32px;
-  padding: 4px 8px;
-  font-size: 13px;
-  font-weight: 500;
-}
-
-.chat textarea {
-  margin: 0;
-  padding: 6px;
-  border: 0;
-  background: transparent;
-  font: inherit;
-  line-height: 1.6;
+  min-height: 0;
 }

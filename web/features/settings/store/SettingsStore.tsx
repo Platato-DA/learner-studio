@@ -32,7 +32,7 @@ import { asJsonOrThrow } from "@/shared/api/client";
 import { invalidateLLMOptionsCache } from "@/lib/llm-options";
 import { setModelReasoningEffort } from "@/lib/reasoning-effort";
 import { formatModelTestError } from "@/lib/model-test-errors";
-import { applyExtensionPayload, isUnavailableDraftKey } from "@/lib/settings-extensions";
+import { applyExtensionPayload, hasPortConflict, isUnavailableDraftKey } from "@/lib/settings-extensions";
 import { applyUiPreferenceLocally, putUiPreferencePatch, updateUiPreference, type UiPreferencePatch } from "@/context/ui-preferences";
 import {
   detachProfileConnection,
@@ -1446,11 +1446,17 @@ export function SettingsProvider({ children }: { children: ReactNode }) {
   // ── Save / Apply ────────────────────────────────────────────────────────
   /** The envelope the draft endpoint stores: catalog plus every pending page. */
   const draftEnvelope = useCallback(
-    () => ({
-      catalog: catalogEditable ? draft : null,
-      extensions: Object.fromEntries(pendingRef.current.entries()),
-    }),
-    [catalogEditable, draft],
+    () => {
+      // A pending page can be saved or applied long after it unmounts.
+      if (hasPortConflict(pendingRef.current.get("network"))) {
+        throw new Error(t("Use different ports for the backend and frontend."));
+      }
+      return {
+        catalog: catalogEditable ? draft : null,
+        extensions: Object.fromEntries(pendingRef.current.entries()),
+      };
+    },
+    [catalogEditable, draft, t],
   );
 
   /**

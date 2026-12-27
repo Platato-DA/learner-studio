@@ -9,7 +9,7 @@ import { beginStudyDraftSave, endStudyDraftSave, clearStudyDraft, manualDraftKey
 import Link from 'next/link'
 import { scopedUrl } from '@/lib/workspace-scope'
 import { StudyMarkdownEditor } from './StudyMarkdownEditor'
-import { StudyTags, StudySources, StudyRelationsPanel } from './StudyLinks'
+import { StudyTags, StudySources, StudyRelationsPanel, storedStudyTag } from './StudyLinks'
 import { buttonClass, primaryClass, inputClass, panelClass, StudyField, DraftStatus, StudyFailure, exportStudyMarkdown, eyebrowClass, compactClass, compactActiveClass } from './shared'
 import { PRODUCT_NAME } from '@/lib/product-brand'
 
@@ -107,7 +107,8 @@ export function NoteEditor({ identity, notebook, record, onDone, onChangeNoteboo
     try {
       const savedRecord = await saveManualNote({ requestId: captured.requestId, notebookId: notebook.id, recordId: captured.data.recordId,
         expectedRevision: captured.data.expectedRevision, title: captured.data.title, output: captured.data.output,
-        topic: captured.data.topic, containsAiContent: captured.data.containsAiContent === true, tags: captured.data.tags, relatedExercises: captured.data.relatedExercises, relatedAttempts: captured.data.relatedAttempts, relatedNotes: captured.data.relatedNotes, sources: captured.data.sources }, identity.workspace)
+        topic: captured.data.topic, containsAiContent: captured.data.containsAiContent === true,
+        tags: captured.data.tags?.map(storedStudyTag), relatedExercises: captured.data.relatedExercises, relatedAttempts: captured.data.relatedAttempts, relatedNotes: captured.data.relatedNotes, sources: captured.data.sources }, identity.workspace)
       const cleared = clearStudyDraft(key, captured.requestId)
       if (!cleared && alive.current) rebaseStudyDraftAfterSave(key, captured, { recordId: savedRecord.id, expectedRevision: savedRecord.revision ?? 1 })
       if (alive.current) setSaved(Date.now() / 1000)

@@ -5,6 +5,7 @@ import { manualDraftKey, writeStudyDraft } from '@/lib/manual-study-drafts'
 import { randomUuid } from '@/lib/random-uuid'
 import { notify } from '@/lib/notifications'
 import { useRouter, useSearchParams } from 'next/navigation'
+import { useTranslation } from 'react-i18next'
 import Link from 'next/link'
 import { ArrowUpRight, FileUp, Loader2 } from 'lucide-react'
 import Modal from '@/components/common/Modal'
@@ -95,6 +96,7 @@ export function CanvasHome({ scope, wide = true, defaultScatter = wide, onAsk, o
 }) {
   const router = useRouter()
   const query = useSearchParams()
+  const { t } = useTranslation()
   const { copy } = useStudioCopy()
   const { copy: ux } = useSpaceCopy()
   const { items, board, boardError, doubts, practice, manualReview, samples, move } = useCanvasItems(scope)
@@ -528,7 +530,7 @@ export function CanvasHome({ scope, wide = true, defaultScatter = wide, onAsk, o
   }
   const changeFilter = (value: CanvasFilter) => {
     if (value === 'mistake') {
-      router.push(scopedUrl('/learning/today?' + new URLSearchParams({ view: 'library', status: 'all', tag: '错题' }), scope))
+      router.push(scopedUrl('/learning/today?' + new URLSearchParams({ view: 'library', status: 'all', tag: t('Mistakes') }), scope))
       return
     }
     clearReturn()
@@ -657,7 +659,7 @@ export function CanvasHome({ scope, wide = true, defaultScatter = wide, onAsk, o
         if (!owner) { notify(ux('暂时无法读取账户，请重试。', 'Account unavailable. Try again.'), { tone: 'error' }); return }
         try {
           const id = randomUuid()
-          writeStudyDraft(manualDraftKey({ account: owner, workspace: scope, kind: 'attempt', entity: 'mistake:' + id }), { topic: '', question: capture.text.trim(), tags: ['错题'], rating: 'good' })
+          writeStudyDraft(manualDraftKey({ account: owner, workspace: scope, kind: 'attempt', entity: 'mistake:' + id }), { topic: '', question: capture.text.trim(), tags: [t('Mistakes')], rating: 'good' })
           query.set('draft', id)
         } catch { notify(ux('草稿保存失败，请重试。', 'Could not save this draft. Try again.'), { tone: 'error' }); return }
         capture.setText('')

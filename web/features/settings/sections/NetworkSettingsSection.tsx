@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useId, useMemo, useRef, useState } from "react";
 import { Loader2 } from "lucide-react";
 import { useTranslation } from "react-i18next";
 
@@ -12,6 +12,7 @@ import {
 } from "@/components/settings/shared";
 import { useSettings } from "@/features/settings/store/SettingsStore";
 import { apiFetch, apiUrl } from "@/lib/api";
+import { hasPortConflict } from "@/lib/settings-extensions";
 import {
   RuntimeHealthCard,
   TurnCoordinationSettings,
@@ -104,6 +105,8 @@ export default function NetworkSettingsPage() {
   const [corsText, setCorsText] = useState("");
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
+  const portErrorId = useId();
+  const portConflict = hasPortConflict(draft);
 
   useEffect(() => {
     let cancelled = false;
@@ -164,6 +167,9 @@ export default function NetworkSettingsPage() {
   const save = useCallback(async () => {
     const current = draftRef.current;
     if (!current) return;
+    if (hasPortConflict(current)) {
+      throw new Error(t("Use different ports for the backend and frontend."));
+    }
     setError(null);
     try {
       const response = await apiFetch(apiUrl("/api/settings/network"), {
@@ -299,6 +305,9 @@ export default function NetworkSettingsPage() {
               control={
                 <input
                   className={`${inputClass} w-28`}
+                  aria-label={t("Backend port")}
+                  aria-invalid={portConflict}
+                  aria-describedby={portConflict ? portErrorId : undefined}
                   type="number"
                   min={1}
                   max={65535}
@@ -322,6 +331,9 @@ export default function NetworkSettingsPage() {
               control={
                 <input
                   className={`${inputClass} w-28`}
+                  aria-label={t("Frontend port")}
+                  aria-invalid={portConflict}
+                  aria-describedby={portConflict ? portErrorId : undefined}
                   type="number"
                   min={1}
                   max={65535}
@@ -339,6 +351,11 @@ export default function NetworkSettingsPage() {
                 />
               }
             />
+            {portConflict && (
+              <p id={portErrorId} role="alert" className="py-2 text-sm text-[var(--destructive)]">
+                {t("Use different ports for the backend and frontend.")}
+              </p>
+            )}
           </SettingSection>
 
           <SettingSection

@@ -150,7 +150,7 @@ interface SurfaceMeta {
 const SURFACE_META: Record<Surface, SurfaceMeta> = {
   chat: { icon: MessageSquare, label: "Chat" },
   notebook: { icon: NotebookPen, label: "Notebook" },
-  quiz: { icon: ClipboardList, label: "题库" },
+  quiz: { icon: ClipboardList, label: "Question bank" },
   kb: { icon: BookOpen, label: "Knowledge base" },
   book: { icon: Library, label: "Book" },
   partner: { icon: Bot, label: "Partner" },
@@ -158,10 +158,10 @@ const SURFACE_META: Record<Surface, SurfaceMeta> = {
 };
 
 const L3_LABELS: Record<string, string> = {
-  recent: "近期总结",
-  profile: "用户画像",
-  scope: "知识 Scope",
-  preferences: "偏好",
+  recent: "Recent summary",
+  profile: "User profile",
+  scope: "Knowledge scope",
+  preferences: "Preference",
 };
 
 // Entity refs in L2/L3 docs are written as `<surface>:<entity_id>`.
@@ -198,10 +198,9 @@ function linkifyEntityRefs(content: string): string {
   );
 }
 
-function labelFor(doc: DocOverview): string {
-  if (doc.layer === "L2")
-    return SURFACE_META[doc.key as Surface]?.label ?? doc.key;
-  return L3_LABELS[doc.key] ?? doc.key;
+function labelFor(doc: Pick<DocOverview, "layer" | "key">, t: (key: string) => string): string {
+  const label = doc.layer === "L2" ? SURFACE_META[doc.key as Surface]?.label : L3_LABELS[doc.key];
+  return label ? t(label) : doc.key;
 }
 
 function formatTimestamp(value: string | null, fallback: string): string {
@@ -812,7 +811,7 @@ export function L1View({
                 active={surface === s}
                 onClick={() => onSurfaceChange(s)}
                 icon={meta.icon}
-                label={meta.label}
+                label={t(meta.label)}
               />
             );
           })}
@@ -1116,7 +1115,7 @@ function EntityRow({ surface, ent, focused, pendingKind, t }: EntityRowProps) {
       data-entity-ref={ref}
     >
       {url ? (
-        <Tooltip label={t("Open in {{label}}", { label: meta.label })} as="div" side="top">
+        <Tooltip label={t("Open in {{label}}", { label: t(meta.label) })} as="div" side="top">
           <Link href={url} className={`${rowClass} border-b-0`}>
             {inner}
           </Link>
@@ -1337,7 +1336,7 @@ function DocList({ title, rows, selected, onSelect }: DocListProps) {
                 className="flex-1 text-left"
               >
                 <span className="font-medium text-[var(--foreground)]">
-                  {labelFor(row)}
+                  {labelFor(row, t)}
                 </span>
                 <span className="ml-2 text-[11px] text-[var(--muted-foreground)]">
                   {row.entry_count} ·{" "}
@@ -1386,10 +1385,7 @@ function DocPane({
       <div className="flex items-center justify-between border-b border-[var(--border)] px-4 py-2">
         <span className="text-[14px] font-medium text-[var(--foreground)]">
           {selected.layer} ·{" "}
-          {labelFor({
-            layer: selected.layer,
-            key: selected.key,
-          } as DocOverview)}
+          {labelFor(selected, t)}
         </span>
         <div className="flex items-center gap-2">
           <button

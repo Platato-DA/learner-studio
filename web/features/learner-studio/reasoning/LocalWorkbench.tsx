@@ -63,6 +63,7 @@ function Run({ initial, target, selection, choose, onClose, onReload, filename, 
   const title = target.kind === 'pack' ? entryCopy[language][target.id as CaseId] : t.source
   const [runId] = useState(randomUuid)
   const revision = useRef(0)
+  const statusRef = useRef<HTMLSpanElement>(null)
   const mounted = useRef(true)
   useEffect(() => {
     mounted.current = true
@@ -150,7 +151,7 @@ function Run({ initial, target, selection, choose, onClose, onReload, filename, 
   const preview = pending && receipt ? { ...receipt.artifact, change: step.input.change, comparison: undefined, prompt: t.pending } : null
   const visible = artifact ?? last ?? preview
   return <SplitLearnerWorkbench header={<h1>{title}{filename && ` · ${filename}`}</h1>} onClose={() => onClose()}
-    status={<span role="status">{t.local} · {status}</span>}
+    status={<span ref={statusRef} tabIndex={-1} role="status">{t.local} · {status}</span>}
     stage={visible ? <div aria-busy={pending} inert={!!last || staging}>
       {last && <h2 className={styles.last}>{t.last}</h2>}
       <LabStage artifact={visible} answer={answer} onChange={change => revise(change, step.input.rule)} />
@@ -160,6 +161,7 @@ function Run({ initial, target, selection, choose, onClose, onReload, filename, 
       {last && answer && <p>{t.predict} · {answer}</p>}
       {artifact && <div inert={staging}>
         <DecisionCard artifact={artifact} copy={t} answer={answer} setAnswer={setAnswer}
+          pendingFocus={statusRef}
           reveal={() => setStep({ input: step.input, binding: artifact.binding_ref })}
           revise={rule => revise(step.input.change, rule, true)} />
       </div>}

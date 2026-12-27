@@ -86,6 +86,90 @@ test.use({
   channel: process.env.PLAYWRIGHT_CHROMIUM_CHANNEL || undefined,
 });
 
+async function installLabReplay(page: Page) {
+  await installLayoutFixture(page);
+  const session_id = "recent-layout-session";
+  const origin = { kind: "pack", id: "ride.home", rev: 1 };
+  const messages = Array.from({ length: 5 }, (_, i) => {
+    const id = i * 2 + 1;
+    const turn_id = "turn-" + i;
+    const tool = { call_id: "lab-" + i, tool_name: "run_reasoning_lab" };
+    const row = { session_id, created_at: id, attachments: [] };
+    return [
+      { ...row, id, role: "user", parent_message_id: id === 1 ? null : id - 1, content: "Question " + id, events: [] },
+      { ...row, id: id + 1, role: "assistant", parent_message_id: id,
+        content: "Compare $a_1 + b_1$ with $x+y$.\n\n| Speed | Time |\n|---|---|\n| 30 | 1 |\n\n$$x^2 + y^2$$",
+        events: [
+          { type: "tool_call", metadata: tool }, { type: "tool_result", metadata: tool },
+          { type: "result", metadata: { learner_action: {
+            v: 1, run_id: turn_id, rev: 1, sensitivity: "teaching", step: "await_prediction",
+            ref: { origin, change: "home", rule: null },
+          } } },
+          { type: "done", metadata: { status: "completed" } },
+        ].map((event, index) => ({ ...event, session_id, turn_id, seq: index + 1 })) },
+    ];
+  }).flat();
+  await page.route(/\/api\/sessions\/recent-layout-session(\?|$)/, route => route.fulfill({ json: {
+    id: session_id, session_id, messages, title: "Compare the examples", status: "completed",
+    preferences: { course_id: course.id }, created_at: 1, updated_at: 10,
+  } }));
+  await page.route(/\/api\/tools(\?|$)/, route => route.fulfill({ json: { reasoning_labs_enabled: true } }));
+  await page.route("**/api/reasoning-labs/preview*", route => {
+    const { request_id, run_id, rev, change, rule } = route.request().postDataJSON();
+    return route.fulfill({ json: {
+      schema: "lab-artifact.v1", request_id, run_id, rev, origin, change, mode: "teaching",
+      binding_ref: "b".repeat(64), rule_ref: rule, prompt: "Predict the result",
+      state: "await_prediction", allowed: ["predict", "reveal", "dismiss"],
+      profile: "trip.home.v1", response: { kind: "rational", unit: "km/h" },
+      view: { kind: "trip", outKmh: 30, backKmh: 10, outHours: 1 },
+    } });
+  });
+  await page.goto(`/chat/${session_id}?scope=course%3A${course.id}&course=${course.id}&from=studio`);
+}
+
+for (const [width, height] of [[375, 812], [768, 1024], [1024, 640], [1440, 900]]) {
+  test(`embedded lab keeps messages, activity and composer usable at ${width}×${height}`, async ({ page }) => {
+    await page.setViewportSize({ width, height });
+    await installLabReplay(page);
+    const desk = page.locator('[data-mode="embedded"]');
+    const root = desk.locator("[data-chat-scroll-root]");
+    await expect(desk.getByRole("slider")).toBeInViewport({ ratio: 1 });
+    await expect(root.locator(".katex").first()).toBeAttached();
+    await expect(desk.getByRole("button", { name: "Check with the assistant" })).toBeVisible();
+    await root.evaluate(node => { node.scrollTop = 365; });
+    const expand = desk.getByRole("button", { name: "Expand activity" });
+    const geometry = await expand.evaluate(button => {
+      const desk = button.closest('[data-mode="embedded"]')!;
+      const scroll = desk.querySelector("[data-chat-scroll-root]")!;
+      const messages = scroll.getBoundingClientRect();
+      const rail = button.closest("[data-status]")!.getBoundingClientRect();
+      const stage = desk.querySelector("section")!.getBoundingClientRect();
+      const rect = button.getBoundingClientRect();
+      return {
+        height: messages.height,
+        scrolled: scroll.scrollTop,
+        overlap: Math.max(0, messages.bottom - rail.top),
+        stageOverlap: stage.right > rail.left && stage.bottom > rail.top,
+        hits: [0.15, 0.5, 0.85].map(y => button.contains(
+          document.elementFromPoint(rect.x + rect.width / 2, rect.y + y * rect.height),
+        )),
+      };
+    });
+    expect(geometry).toMatchObject({ overlap: 0, stageOverlap: false, hits: [true, true, true] });
+    expect(geometry.height).toBeGreaterThanOrEqual(80);
+    expect(geometry.scrolled).toBeGreaterThan(0);
+    await expect(desk.locator("textarea:visible").last()).toBeInViewport({ ratio: 1 });
+    await expect(desk.getByRole("button", { name: "Send", exact: true })).toBeInViewport({ ratio: 1 });
+    await expand.click();
+    const back = page.getByRole("button", { name: "Back to conversation" });
+    await back.click();
+    await expect(back).toBeHidden();
+    await expect(expand).toBeVisible();
+    await desk.getByLabel("Conversation history").click();
+    await expect(desk.getByRole("link", { name: /Compare the examples/ })).toBeInViewport({ ratio: 1 });
+  });
+}
+
 test("P11 canvas uses the available width and offers scatter only where it works", async ({ page }) => {
   await installLayoutFixture(page);
   await page.goto("/studio");

@@ -17,6 +17,8 @@ type AnswerEvidenceMarkdownProps = Pick<
   | "enableMermaid"
   | "enableImages"
   | "allowHtml"
+  | "isStreaming"
+  | "language"
 > & {
   content: string;
   segments: AnswerSegment[];
@@ -41,6 +43,8 @@ export default function AnswerEvidenceMarkdown({
   enableMermaid,
   enableImages,
   allowHtml,
+  isStreaming,
+  language,
   transformContent,
 }: AnswerEvidenceMarkdownProps) {
   const layout = answerEvidenceLayout(content, segments, labels);
@@ -52,6 +56,8 @@ export default function AnswerEvidenceMarkdown({
     enableMermaid,
     enableImages,
     allowHtml,
+    isStreaming,
+    language,
   };
   const markdown = (text: string) =>
     transformContent ? transformContent(text) : text;

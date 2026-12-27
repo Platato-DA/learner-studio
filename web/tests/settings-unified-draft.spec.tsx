@@ -18,6 +18,7 @@ import { SettingsToolbar } from "@/components/settings/SettingsToolbar";
 import DocumentParsing from "@/features/settings/sections/DocumentParsingSettingsSection";
 import { MinerUEngineSettings } from "@/components/settings/MinerUEngineSettings";
 import Appearance from "@/features/settings/sections/AppearanceSettingsSection";
+import NetworkSettings from "@/features/settings/sections/NetworkSettingsSection";
 import { UiSettingsProvider } from "@/features/settings/store/UiSettingsProvider";
 import { stageRegistryAction } from "@/lib/provider-registry";
 
@@ -27,6 +28,11 @@ vi.mock("@/lib/api", () => ({
   apiFetch: (...args: unknown[]) => mocks.fetch(...args),
 }));
 vi.mock("next/navigation", () => ({ useRouter: () => ({ push: vi.fn() }) }));
+vi.mock("@/features/runtime-status", () => ({
+  useRuntimeStatus: () => ({}),
+  RuntimeHealthCard: () => null,
+  TurnCoordinationSettings: () => null,
+}));
 const t = (key: string, values?: Record<string, unknown>) => key.replace(/{{(.*?)}}/g, (_, name) => String(values?.[name] ?? name));
 vi.mock("react-i18next", () => ({
   useTranslation: () => ({ t, i18n: { language: "en" } }),
@@ -86,6 +92,7 @@ beforeEach(() => {
     }
     const key = url.split("/").pop()!;
     if (method === "PUT") resources[key] = JSON.parse(String(init?.body));
+    if (key === "network") return reply({ settings: resources.network, auth: {}, effective: {} });
     return reply(resources[key] ?? {});
   });
 });
@@ -119,6 +126,8 @@ function App({ page = "workspace" }: { page?: string }) {
         <SettingsToolbar />
         {page === "appearance" ? (
           <Appearance />
+        ) : page === "ports" ? (
+          <NetworkSettings />
         ) : page === "document-parsing" ? (
           <DocumentParsing />
         ) : page === "mineru" ? (
@@ -137,6 +146,30 @@ const writes = (endpoint: string) =>
   mocks.fetch.mock.calls.filter(
     ([url, init]) => url === endpoint && init?.method === "PUT",
   );
+
+it("flags identical ports immediately and refuses both draft and cross-page Apply until corrected", async () => {
+  const view = render(<App page="ports" />);
+  await ready();
+  const frontend = await screen.findByDisplayValue("3782");
+  fireEvent.change(frontend, { target: { value: "8001" } });
+  const message = "Use different ports for the backend and frontend.";
+  expect(screen.getByRole("alert")).toHaveTextContent(message);
+  expect(frontend).toHaveAccessibleDescription(message);
+  expect(await screen.findByLabelText("Backend port")).toHaveAttribute("aria-invalid", "true");
+  await act(async () => { expect(await settings.saveDraft()).toBe(false); });
+  await act(() => settings.applyCatalog());
+  view.rerender(<App />);
+  await act(() => settings.applyCatalog());
+  expect(settings.toast).toContain(message);
+  expect(writes("/api/settings/draft")).toHaveLength(0);
+  expect(writes("/api/settings/network")).toHaveLength(0);
+  view.rerender(<App page="ports" />);
+  fireEvent.change(await screen.findByLabelText("Backend port"), { target: { value: "8002" } });
+  expect(screen.queryByRole("alert")).toBeNull();
+  await act(() => settings.applyCatalog());
+  expect(resources.network).toMatchObject({ backend_port: 8002, frontend_port: 8001 });
+  expect(writes("/api/settings/network")).toHaveLength(1);
+});
 
 it("keeps edits across pages, saves a real draft, and applies every page from one toolbar", async () => {
   const view = render(<App />);
