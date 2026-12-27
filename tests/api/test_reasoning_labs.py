@@ -459,3 +459,36 @@ def test_slide_quiz_can_select_visible_text_but_never_speaker_notes(client, monk
         blocked = _post(client, request(number, start, "These"))
         assert blocked["state"] == "source_only"
         assert "view" not in blocked and "comparison" not in blocked
+
+
+def test_slide_detail_restores_legacy_quiz_boundary_without_removing_notes(client, monkeypatch):
+    from dataclasses import replace
+    import io
+
+    from pptx import Presentation
+    from pptx.util import Inches
+
+    body = "A bicycle has wheels."
+    notes = "Only the speaker reads these words."
+    deck = Presentation()
+    slide = deck.slides.add_slide(deck.slide_layouts[6])
+    slide.shapes.add_textbox(0, 0, Inches(6), Inches(1)).text = body
+    slide.notes_slide.notes_text_frame.text = notes
+    data = io.BytesIO()
+    deck.save(data)
+    course = get_course_service().create(name="Slide details")
+    service = CourseMaterialService(reconcile=False)
+    material = service.import_material(
+        course.id, filename="mixed.pptx", data=data.getvalue(), background=False
+    )
+    url = f"/api/courses/{course.id}/materials/{material.id}/pages"
+    assert client.get(url).json()["pages"][0]["body_chars"] == len(body)
+    detail = client.get(f"{url}/1").json()["page"]
+    assert detail["body_chars"] == len(body)
+    assert detail["text"] == f"{body}\n{notes}"
+
+    (slide_page,) = service.get_pages(course.id, material.id)
+    legacy = replace(slide_page, body_chars=None)
+    monkeypatch.setattr(CourseMaterialService, "_read_pages", lambda self, material: [legacy])
+    assert client.get(f"{url}/1").json()["page"] == detail
+    assert legacy.body_chars is None

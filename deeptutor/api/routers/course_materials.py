@@ -328,7 +328,9 @@ async def read_material_page(
 ) -> dict[str, object]:
     """The stored text of one page, plus how trustworthy reading it is."""
     try:
-        return get_course_material_service().page_text(course_id, material_id, page_number)
+        return get_course_material_service().page_text(
+            course_id, material_id, page_number, recover_slide_body=True
+        )
     except MaterialNotFoundError as exc:
         raise HTTPException(status_code=404, detail="Page not found") from exc
 

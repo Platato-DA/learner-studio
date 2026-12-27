@@ -29,16 +29,8 @@ export type AlignmentStatus = "unmatched" | "candidate" | "confirmed";
 /** What one numbered unit of the original is: a page, a slide, or a block of paragraphs. */
 export type PageKind = 'page' | 'slide' | 'block';
 
-export interface CourseMaterialPage {
+export interface CourseMaterialPage extends PageRow {
   visual_text?: string;
-  visual_read?: boolean;
-  number: number;
-  status: PageStatus;
-  /** Machine reason, e.g. `sparse_text` or `image_only`. */
-  reason: string;
-  characters: number;
-  ocr: boolean;
-  images: number;
   text: string;
 }
 
@@ -541,8 +533,11 @@ export async function getCourseMaterial(
 
 export interface PageRow {
   visual_read?: boolean;
+  /** Unicode code points before any slide notes. Zero means no visible body. */
+  body_chars?: number;
   number: number;
   status: PageStatus;
+  /** Machine reason, e.g. `sparse_text` or `image_only`. */
   reason: string;
   characters: number;
   ocr: boolean;

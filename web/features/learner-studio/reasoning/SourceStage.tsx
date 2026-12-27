@@ -78,7 +78,13 @@ async function readLines(target: Target, scan: boolean, current: () => boolean) 
     if (!current()) return []
     const payload = await getMaterialPage(courseId, materialId, row.number)
     if (payload.version !== version || payload.page.number !== row.number) throw new LabError('conflict')
-    if (readable({ ...row, ...payload.page })) options.push(...lines(payload.page.text, row.number))
+    const page = { ...row, ...payload.page }
+    if (!readable(page)) continue
+    // Exclude speaker notes before splitting, ranking or offering manual choices.
+    const limit = page.body_chars
+    if (limit !== undefined && (!Number.isSafeInteger(limit) || limit <= 0)) continue
+    const body = limit === undefined ? page.text : Array.from(page.text).slice(0, limit).join('')
+    options.push(...lines(body, row.number))
   }
   const seen = new Set<string>()
   const duplicate = new Set<string>()

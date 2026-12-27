@@ -11,14 +11,39 @@ vi.mock('@/lib/course-materials-api', () => ({
   getMaterialPage: page,
 }))
 
-function openSource(text: string) {
+function openSource(text: string, body_chars?: number) {
   const target = { kind: 'page' as const, courseId: 'course', materialId: 'handout', version: 'v1', page: 1 }
-  page.mockResolvedValue({ version: 'v1', page: { text, number: 1, status: 'available' } })
+  page.mockResolvedValue({ version: 'v1', page: { text, number: 1, status: 'available', body_chars } })
   const onPick = vi.fn()
   render(<SourceStage target={target} copy={labCopy.en} onPick={onPick} scan={false} index={0}
     manual={false} onNext={vi.fn()} onClose={vi.fn()} onReload={vi.fn()} />)
   return onPick
 }
+
+it.each(['A ', '🚲 A '])('chooses only visible slide text after %s, even if notes contain a qualifier', async left => {
+  const body = left + 'bicycle has wheels.'
+  const onPick = openSource(body + '\nOnly the speaker reads these words.', Array.from(body).length)
+  await waitFor(() => expect(onPick).toHaveBeenCalledOnce())
+  const start = Array.from(left).length
+  expect(onPick.mock.calls[0][0]).toMatchObject({
+    left, original: 'bicycle', right: ' has wheels.', multiple: false,
+    origin: { start, end: start + 7, quote_digest: await quoteDigest('bicycle') },
+  })
+})
+
+it('offers only the slide body for manual selection and no next sentence from notes', async () => {
+  const body = 'Never open the box.'
+  const onPick = openSource(body + '\nOnly the speaker reads these words.', body.length)
+  expect(await screen.findByRole('textbox')).toHaveValue(body)
+  expect(screen.queryByRole('button', { name: labCopy.en.next })).toBeNull()
+  expect(onPick).not.toHaveBeenCalled()
+})
+
+it('does not treat a notes-only slide as an unbounded page', async () => {
+  const onPick = openSource('Only the speaker reads these words.', 0)
+  expect(await screen.findByRole('alert')).toHaveTextContent(labCopy.en.source_only)
+  expect(onPick).not.toHaveBeenCalled()
+})
 
 it.each([
   ['🌱 Never ', 'ignore', ' the note.'],

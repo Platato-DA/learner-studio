@@ -56,6 +56,7 @@ from .extract import (
     MaterialExtractionError,
     extract_original,
     extract_pdf_page_with_vision,
+    legacy_slide_body,
     ocr_available,
 )
 from .grounding import MAX_PASSAGES, Passage
@@ -789,12 +790,29 @@ class CourseMaterialService:
         material = self.get_material(course_id, material_id)
         return self._read_pages(material)
 
-    def page_text(self, course_id: str, material_id: str, page_number: int) -> dict[str, object]:
+    def page_text(
+        self,
+        course_id: str,
+        material_id: str,
+        page_number: int,
+        *,
+        recover_slide_body: bool = False,
+    ) -> dict[str, object]:
         material = self.get_material(course_id, material_id)
         pages = {page.number: page for page in self._read_pages(material)}
         page = pages.get(int(page_number))
         if page is None:
             raise MaterialNotFoundError(f"page {page_number}")
+        if recover_slide_body and material.page_kind == "slide" and page.body_chars is None:
+            # Older indexes combine body and notes. Keep the complete stored text
+            # readable even when the original can no longer verify a quiz range.
+            try:
+                _, original = self.read_original(course_id, material_id, version=material.version)
+            except (MaterialNotFoundError, MaterialConflictError):
+                body = ""
+            else:
+                body = legacy_slide_body(original, page.number, page.text)
+            page = replace(page, body_chars=len(body))
         return {
             "material_id": material.id,
             "filename": material.filename,

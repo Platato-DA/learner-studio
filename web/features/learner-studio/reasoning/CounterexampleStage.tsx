@@ -11,7 +11,7 @@ const en = {
   mild: 'Mild recovery rate', severe: 'Severe recovery rate', share: 'Severe case share', recovered: 'Recovery rate', clinic: 'Clinic',
   speed: 'Speed', accuracy: 'Accuracy', admitted: 'Admitted',
   stake: 'Stake per round', heads: 'Heads', tails: 'Tails', path: 'Two flips', balance: 'Final ÷ initial',
-  dimensions: 'Dimensions', center: 'Central length per axis', core: 'Core share',
+  dimensions: 'Dimensions', center: 'Fraction kept per axis', core: 'Core share',
   groups: 'Groups', positiveTerms: 'Positive terms per group', negativeTerms: 'Negative terms per group',
   series: 'Group', terms: 'terms', pairs: 'Pairs of keys', digits: 'Significant digits', order: 'Order',
   drivers: 'Drivers', flow: 'Flow', route: 'Route', time: 'Travel time',
