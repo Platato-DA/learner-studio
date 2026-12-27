@@ -14,7 +14,25 @@ import { corpus } from './blind.mjs'
 import { agentModes } from './live.mjs'
 import { p95, views, themes } from './visual.mjs'
 
+// The three canvas launchers still have separate gesture and agent scenarios.
 const ids = ['ride.home', 'books.blue', 'logic.badge']
+const reviewed = {
+  'bayes.screening': '047105495a6e9f7cd049eb4603a8e82751b894ded2d2684f33696b271397bec9', // pragma: allowlist secret
+  'berkson.filter': '41a831b97f72ba6e336de81e29a3e8546603aba02b20075ee6135bfd404b8f29', // pragma: allowlist secret
+  'books.blue': '387a1dc190e5c4b3fb7987f3031d593422c00ee0f241a6773fc9ce6f85de3a44', // pragma: allowlist secret
+  'braess.shortcut': '8e800e08ea0a3420f0e71a4980202ff6d68441e7114beb9088079aabaa468d1b', // pragma: allowlist secret
+  'ergodic.gamble': '6a19a5c0894ae8fbd082daf73aba8499692d9f8a61cbc8df4f68560211d3813e', // pragma: allowlist secret
+  'float.cancel': '59da0a9ce70a1d0a610151d8a621fcda44862af53e6049e33ac922460580171e', // pragma: allowlist secret
+  'hash.birthday': '2dc6184b4216e547ea2e5694fb9c5de99d5ff52628592ec56e51b071c35fa785', // pragma: allowlist secret
+  'highdim.shell': 'c6add6dbefe77a11989dadb92e8094c68aaba3a99befdf8864c967d6866041b2', // pragma: allowlist secret
+  'law.overdetermination': '8c7d29aaf30c6eb17e3a429acc0698e1769a3d4f86fe203e494d2ac1a0da9918', // pragma: allowlist secret
+  'logic.badge': 'a0a1e0c9580b67925e440d271fbee39e65f57ebbedbf7d25a3f1cc8dba73438e', // pragma: allowlist secret
+  'ride.home': '7512a697d284a8e2b9d7a0936b5e61a18bb65275a02f7e2a2ac227d977c125d2', // pragma: allowlist secret
+  'series.rearrangement': '0f7fa6063641083d15153922e19a832fff79e5573c43fc5cfb2766af3af20a83', // pragma: allowlist secret
+  'simpson.clinic': '4cac6d783aa87950faf96ad5146803685275d105b3801d13bba7c42a5c54ed01', // pragma: allowlist secret
+}
+const packIds = Object.keys(reviewed)
+
 function allowed() {
   const rules = {}
   function add(lane, dir, names, suffix = '') {
@@ -47,11 +65,12 @@ function allowed() {
     '__init__ contracts pack registry engine projection oracle calculators/__init__ calculators/rates calculators/counts calculators/implication',
     '.py'
   )
+  add(2, lab + 'calculators/', 'bayes_rate simpson_rates collider_bias ergodicity_bet highdim_shell series_rearrangement birthday_hash precision_cancel braess_network overdetermination', '.py')
   add(2, 'deeptutor/packs/', '__init__ __main__', '.py')
   add(
     2,
     'packs/',
-    'study-pack.v1.schema.json SCHEMA.md examples/ride.home.json examples/books.blue.json examples/logic.badge.json'
+    'study-pack.v1.schema.json SCHEMA.md ' + packIds.map(id => 'examples/' + id + '.json').join(' ')
   )
   add(
     2,
@@ -59,11 +78,11 @@ function allowed() {
     'setup.py MANIFEST.in README.md README.zh-CN.md CONTRIBUTING.md .github/ISSUE_TEMPLATE/learning_quality.yml .github/ISSUE_TEMPLATE/counterexample.yml .github/pull_request_template.md'
   )
   add(2, 'docs-for-user/images/reasoning/', 'studio ride books badge source', '.png')
-  add(2, 'tests/packs/test_', 'cli engine projection resources', '.py')
+  add(2, 'tests/packs/test_', 'cli engine projection resources n1_p1_prob n1_p2_causal n1_p3_math n1_p4_cs n1_p5_game', '.py')
   add(
     3,
     studio,
-    'StudioHome StudioQuickAsk CourseMaterials CourseChatRail canvas/CanvasHome canvas/StudioHero canvas/IdeaCanvas canvas/LearnerCommandBar canvas/LaunchCases reasoning/SplitLearnerWorkbench reasoning/LocalWorkbench reasoning/WorkbenchEntry reasoning/SourceStage reasoning/DecisionCard reasoning/widgets/TripClocks reasoning/widgets/FrequencyGrid reasoning/widgets/LogicWitness',
+    'StudioHome StudioQuickAsk CourseMaterials CourseChatRail canvas/CanvasHome canvas/StudioHero canvas/IdeaCanvas canvas/LearnerCommandBar canvas/LaunchCases reasoning/SplitLearnerWorkbench reasoning/LocalWorkbench reasoning/WorkbenchEntry reasoning/SourceStage reasoning/DecisionCard reasoning/CounterexampleStage reasoning/PackPicker reasoning/widgets/TripClocks reasoning/widgets/FrequencyGrid reasoning/widgets/LogicWitness',
     '.tsx'
   )
   add(
@@ -71,7 +90,7 @@ function allowed() {
     studio,
     'canvas/canvas.module.css reasoning/workbench.module.css reasoning/copy.ts launch/entry-copy.ts launch/rail-copy.ts'
   )
-  add(3, 'web/', 'lib/reasoning-labs-api.ts locales/zh/app.json locales/en/app.json tests/reasoning-copy.test.ts')
+  add(3, 'web/', 'lib/reasoning-labs-api.ts lib/reasoning-packs.ts locales/zh/app.json locales/en/app.json tests/reasoning-copy.test.ts')
   add(
     3,
     'web/tests/',
@@ -134,13 +153,35 @@ function boundary(c) {
   const api = current('openapi').paths
   const route = '/api/reasoning-labs/preview'
   assert.deepEqual(Object.keys(api[route]), ['post'])
-  delete api[route]
-  assert.deepEqual(api, old('openapi').paths, 'Existing OpenAPI routes changed')
+  const oldPaths = old('openapi').paths
+  if (!oldPaths[route]) delete api[route]
+  assert.deepEqual(api, oldPaths, 'Existing OpenAPI routes changed')
   const defs = current('turn-protocol').$defs,
     was = old('turn-protocol').$defs
   const start = defs.StartTurnCommand
   assert(start.properties.course_lab && !start.required?.includes('course_lab'))
-  delete start.properties.course_lab
+  const expansion = !!was.StartTurnCommand.properties.course_lab
+  if (expansion) {
+    // The preview and the course tool shipped together. On top of that baseline
+    // only the reviewed enum additions are allowed in the turn protocol.
+    assert(oldPaths[route])
+    assert.deepEqual(was.LabPackOrigin.properties.id.enum, ids)
+    was.LabPackOrigin.properties.id.enum.push(...packIds.filter(id => !ids.includes(id)))
+    const selection = was.CourseLabRequest.properties
+    selection.change.enum.push(
+      'lower_prevalence', 'admit_either', 'open_shortcut', 'add_volatility', 'increase_big',
+      'add_keys', 'raise_dimension', 'add_cause_b', 'rearrange', 'shift_case_mix'
+    )
+    selection.rule.anyOf[0].enum.push(
+      'sensitivity', 'positive_predictive_value', 'given_a', 'pool_rate', 'social_optimum',
+      'nash_equilibrium', 'ensemble_mean', 'time_compound', 'add_first', 'cancel_first',
+      'linear', 'single_target', 'any_pair', 'linear_shell', 'volume_shell', 'but_for', 'ness',
+      'order_invariant', 'rearranged_sum', 'pooled', 'equal_weights'
+    )
+    assert.deepEqual(defs, was, 'Unexpected turn protocol changes')
+  } else {
+    delete start.properties.course_lab
+  }
   for (const [k, v] of Object.entries(was)) assert.deepEqual(defs[k], v, 'Changed turn protocol ' + k)
   const patch = c.git(
     'diff',
@@ -164,7 +205,12 @@ function boundary(c) {
     'Unexpected schema, preference or dependency change'
   )
   const tools = c.git('diff', '-U0', c.base, 'HEAD', '--', 'deeptutor/tools/builtin_specs.py')
-  assert(tools.includes('run_reasoning_lab'))
+  if (expansion) {
+    assert.equal(tools, '')
+    assert(c.git('show', 'HEAD:deeptutor/tools/builtin_specs.py').includes('run_reasoning_lab'))
+  } else {
+    assert(tools.includes('run_reasoning_lab'))
+  }
   const baseline = process.env.BASE_EVIDENCE
   const schemas = c.json(c.out + '/live/schema.json')
   assert(schemas.sha === c.sha && schemas.build === c.report.build && Object.keys(schemas.tables).length)
@@ -230,6 +276,11 @@ function backendResults(c) {
     'engine',
     'projection',
     'resources',
+    'n1_p1_prob',
+    'n1_p2_causal',
+    'n1_p3_math',
+    'n1_p4_cs',
+    'n1_p5_game',
     'cli',
     'black_box',
   ]) {
@@ -279,9 +330,17 @@ function backend(c) {
 function packs(c) {
   const good = c.json(c.out + '/packs-good.json'),
     bad = c.json(c.out + '/packs-bad.json')
-  assert(good.passed === 3 && good.results.length === 3 && good.results.every(r => r.ok))
-  assert.deepEqual(good.results.map(r => r.id).sort(), [...ids].sort())
-  assert.deepEqual(good, c.json(c.out + '/packs-wheel.json'))
+  assert(good.passed === 13 && good.results.length === 13 && good.results.every(r => r.ok))
+  assert.deepEqual(good.results.map(r => r.id).sort(), [...packIds].sort())
+  for (const r of good.results) {
+    assert.equal(r.rev, 1)
+    assert.equal(r.digest, reviewed[r.id])
+    assert.equal(r.visibility, 'question-only')
+  }
+  // Pin both resource roots so a checkout accidentally shadowing an installed
+  // wheel fails even when all thirteen receipts happen to match.
+  assert.equal(good.source, 'packs')
+  assert.deepEqual(c.json(c.out + '/packs-wheel.json'), { ...good, source: 'builtin_packs' })
   assert(bad.passed === 0 && bad.results.length === 1)
   const r = bad.results[0]
   assert(
@@ -301,12 +360,13 @@ import zipfile,sys
 from pathlib import Path
 with zipfile.ZipFile(sys.argv[1]) as archive:
     root='deeptutor/services/reasoning_labs/builtin_packs/'
-    expected=['study-pack.v1.schema.json','examples/ride.home.json','examples/books.blue.json','examples/logic.badge.json']
+    expected=['study-pack.v1.schema.json', *['examples/'+name+'.json' for name in sys.argv[2:]]]
+    assert len(expected)==len(set(expected))==14
     assert sorted(n[len(root):] for n in archive.namelist() if n.startswith(root) and not n.endswith('/'))==sorted(expected)
     for name in expected: assert archive.read(root+name)==(Path('packs')/name).read_bytes()
 `,
     c.env,
-    [wheel]
+    [wheel, ...packIds]
   )
   const cases = c
     .json(c.out + '/backend.json')
@@ -329,7 +389,7 @@ with zipfile.ZipFile(sys.argv[1]) as archive:
       person.preparedSeconds > 0,
     'Missing independent contribution evidence'
   )
-  return { samples: 3, negativeCases: cases.length, wheel: c.digest(wheel) }
+  return { samples: 13, negativeCases: cases.length, wheel: c.digest(wheel) }
 }
 function oracle(c) {
   const data = JSON.parse(c.check(c.bin, ['-B', '-m', 'tests.reasoning.test_black_box']))
@@ -342,10 +402,13 @@ function oracle(c) {
   ])
     assert.equal(data.rates.filter(r => r.distinct === n).length, count)
   assert(data.worlds[0].every(g => g.cells.length === 100) && data.worlds[1].length === 4)
-  assert.equal(Object.keys(data.snapshots).length, 6)
-  for (const id of ids) {
+  assert.equal(Object.keys(data.snapshots).length, 26)
+  for (const id of packIds) {
     for (const lang of ['en', 'zh-CN']) {
       const { prepare, reveal } = data.snapshots[id + '/' + lang]
+      assert.equal(prepare.origin.id, id)
+      assert.equal(reveal.origin.id, id)
+      assert.equal(/\p{Script=Han}/u.test(prepare.prompt), lang === 'zh-CN')
       assert(!prepare.comparison && reveal.comparison.after.length === 2)
     }
   }

@@ -1,0 +1,20 @@
+{
+  "schema": 1,
+  "id": "law.overdetermination",
+  "rev": 1,
+  "locale": "en",
+  "title": "Was the west fire a cause of the loss under NESS?",
+  "profile": "logic.but_for_causation.v1",
+  "source": {
+    "origin": "original",
+    "credit": "Learner Studio",
+    "licenseRef": "repo",
+    "line": "In the first scenario, only the west fire starts. In the second, the west and east fires start independently at the same time. There are no other causes. Each fire alone would have destroyed the warehouse. Under the NESS test, was the west fire a cause of the loss in the second scenario?"
+  },
+  "facts": {"actorA":"West fire","actorB":"East fire","outcome":"Warehouse destroyed"},
+  "expect": {
+    "before": [true,true],
+    "after": [false,true]
+  },
+  "split": "public_training"
+}

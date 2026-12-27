@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from collections import Counter
 from fractions import Fraction
 import hashlib
 from importlib import resources
@@ -11,10 +12,16 @@ import re
 import stat
 import sys
 from types import MappingProxyType
-import unicodedata
 
 from . import projection
-from .contracts import CheckedRun, ErrorCode, PackError, StudyCase
+from .contracts import (
+    ANSWER_PATTERN,
+    CheckedRun,
+    ErrorCode,
+    PackError,
+    StudyCase,
+    require_plain_text,
+)
 from .engine import evaluate
 from .registry import BUILTINS, SCHEMA_NAME, profile_for
 
@@ -120,27 +127,6 @@ def _decode(raw: bytes | str) -> dict:
         raise PackError(ErrorCode.E_JSON, "", "invalid UTF-8 JSON") from exc
 
 
-_UNSAFE = re.compile(
-    r"[<>\\`/]|"
-    r"(?:\b[a-z][\w+.-]*://|\b(?:https?|file|data|javascript|vbscript|mailto):|\bwww\.)|"
-    r"\bon[a-z]+\s*=|\b(?:eval|exec|alert)\s*\(|\]\(",
-    re.IGNORECASE,
-)
-_ANSWER = re.compile(r"\b(?:answer|solution)\s*(?:is\b|[:=])|(?:答案|结果)\s*[是为:：=]", re.I)
-
-
-def _plain(value: str, path: str) -> None:
-    if (
-        value != value.strip()
-        or not unicodedata.is_normalized("NFC", value)
-        or any(unicodedata.category(c) in {"Cc", "Cf", "Cs"} for c in value)
-        or _UNSAFE.search(re.sub(r"\bkm/h\b|公里/时|(?<!\w)\d+/\d+(?!\w)", "", value))
-    ):
-        raise PackError(ErrorCode.E_SCHEMA, path, "expected plain NFC text")
-    if _ANSWER.search(value):
-        raise PackError(ErrorCode.E_VISIBILITY, path, "remove the answer from the question")
-
-
 def _fields(obj, spec: dict, path: str) -> None:
     if type(obj) is not dict:
         raise PackError(ErrorCode.E_SCHEMA, path, "expected object")
@@ -169,12 +155,13 @@ def _scalar(value, field: dict, path: str) -> None:
             and ("pattern" not in field or re.search(field["pattern"], value))
         )
         if valid and not path.startswith("/expect/"):
-            _plain(value, path)
+            require_plain_text(value, path)
     if not valid:
         raise PackError(ErrorCode.E_SCHEMA, path, "invalid value for v1 field")
 
 
-def _validate(data: dict) -> None:
+def _validate(data: dict) -> str:
+    """Check the declaration and return the same v1 numeric pattern for computed values."""
     # This is the fixed v1 layout. Resolve only its own local definitions.
     try:
         schema = _decode(read_pack_file(resource_root().joinpath(SCHEMA_NAME)))
@@ -182,6 +169,7 @@ def _validate(data: dict) -> None:
         raise OSError("unreadable local Study Pack schema") from exc
     try:
         _validate_fields(data, schema)
+        return schema["$defs"]["numPair"]["items"]["pattern"]
     except (KeyError, TypeError, StopIteration) as exc:
         raise OSError("incomplete local Study Pack schema") from exc
 
@@ -205,6 +193,8 @@ def _validate_fields(data: dict, schema: dict) -> None:
             _scalar(data[key], spec, "/" + key)
             continue
         _fields(data[key], spec, "/" + key)
+        if key == "facts" and "not" in spec and data[key] == spec["not"]["const"]:
+            raise PackError(ErrorCode.E_DOMAIN, "/facts", "unsupported combination of facts")
         for name, subfield in spec["properties"].items():
             path = f"/{key}/{name}"
             value = data[key][name]
@@ -221,7 +211,45 @@ def _validate_fields(data: dict, schema: dict) -> None:
                     raise PackError(ErrorCode.E_CANON, point, "use a reduced fraction or integer")
 
 
-def _check_visibility(run: CheckedRun) -> None:
+def _mentions_answer(prompt: str, after: set[str | bool]) -> bool:
+    # Compare complete values: 100% does not expose 1, but 20/24 exposes 5/6.
+    answers = {str(value).casefold() for value in after}
+    for token in re.findall(r"\d+(?:/[1-9]\d*)?|true|false", prompt.casefold()):
+        if "/" in token:
+            token = str(Fraction(token))
+        if token in answers:
+            return True
+    return False
+
+
+def _check_visibility(default: CheckedRun) -> None:
+    profile = profile_for(default.case.profile)
+    for change in profile.changes:
+        runs = [default if change == default.change else evaluate(default.case, change, None)]
+        runs.extend(evaluate(default.case, change, rule) for rule in profile.rules)
+        # A rule-specific label can give away another column even if the
+        # current rule agrees with the reference.
+        answers = {value for run in runs for value in run.after}
+        for run in runs:
+            _check_question(run, answers)
+
+
+def _check_question(run: CheckedRun, answers: set[str | bool]) -> None:
+    kind = profile_for(run.case.profile).kind
+    fixed = {
+        "schema": "lab-artifact.v1",
+        "request_id": "q",
+        "run_id": "r",
+        "rev": 1,
+        "mode": "teaching",
+        "state": "await_prediction",
+        "origin": {"kind": "pack", "id": run.case.id, "rev": run.case.rev},
+        "profile": run.case.profile,
+        "binding_ref": "b",
+        "rule_ref": run.rule,
+        "change": run.change,
+        "allowed": ["predict", "reveal", "dismiss"],
+    }
     for locale in ("en", "zh-CN"):
         artifact = projection.project(
             run.case,
@@ -232,36 +260,83 @@ def _check_visibility(run: CheckedRun) -> None:
             rev=1,
             locale=locale,
             binding_ref="b",
-            rule_ref=None,
+            rule_ref=run.rule,
         )
-        allowed = {
-            "schema",
-            "request_id",
-            "run_id",
-            "rev",
-            "mode",
-            "state",
-            "origin",
-            "profile",
-            "binding_ref",
-            "rule_ref",
-            "view",
-            "change",
-            "prompt",
-            "response",
-            "allowed",
-        }
         if (
-            artifact.keys() != allowed
-            or artifact["state"] != "await_prediction"
-            or artifact["allowed"] != ["predict", "reveal", "dismiss"]
-            or set(artifact["view"])
+            artifact.keys() != fixed.keys() | {"view", "prompt", "response"}
+            or any(artifact[key] != value for key, value in fixed.items())
+            or not isinstance(artifact["prompt"], str)
+            or not isinstance(artifact["view"], dict)
+            or not isinstance(artifact["response"], dict)
+        ):
+            raise PackError(ErrorCode.E_VISIBILITY, "", "unexpected prepare fields")
+        prompt = artifact["prompt"]
+        # The exact ratio "2" can occur inside a public rate such as "20%".
+        # Check every number and its unit independently of the localized template.
+        if kind in projection.PROBABILITY_COPY:
+            facts = run.case.facts
+            size = "population" if kind == "bayes" else "patientsPerClinic"
+            other = 50 if kind == "bayes" else 100 - int(facts["severeShareA"])
+            public_numbers = Counter(str(v) if k == size else f"{v}%" for k, v in facts.items())
+            public_numbers[f"{other}%"] += 1
+            if kind == "simpson" and locale == "en":
+                public_numbers["50%"] += 1  # Weight assigned to each severity group.
+            numbers = Counter(re.findall(r"\d+(?:/\d+)?%?", prompt))
+            safe_question = (
+                prompt == projection.probability_question(run.case, locale)
+                and numbers == public_numbers
+                and numbers.keys().isdisjoint(answers)
+                and all(
+                    hidden not in prompt
+                    for text in projection.PROBABILITY_COPY[kind].values()
+                    for hidden in (text.explanation, *text.rules.values())
+                )
+                and artifact["view"] == {"kind": kind, **facts}
+                and artifact["response"] == {"kind": "rational"}
+            )
+        elif kind == "braess":
+            # A given may itself equal the answer. Only the ordered inputs are public.
+            keys = ("commuters", "ratePerMin", "fixedMinutes")
+            safe_question = re.findall(r"\d+", prompt) == [str(run.case.facts[k]) for k in keys]
+        elif kind in ("shell", "series"):
+            # The given inner fraction may itself be the shell fraction. Enforce
+            # the whole list of public numbers, including repeated constants.
+            facts = run.case.facts
+            one = [] if locale == "en" else [1]
+            givens = (
+                [1, 1, facts["innerNum"], facts["innerDen"], *one, facts["dimAfter"]]
+                if kind == "shell"
+                else [1, 1, 2, 1, 3, 1, 4, facts["posPerNeg"], *one, facts["groups"]]
+            )
+            safe_question = re.findall(r"\d+", prompt) == list(map(str, givens)) and all(
+                term not in prompt
+                for rule in profile_for(run.case.profile).rules
+                for term in projection._RULE_NAMES[rule]
+            )
+        else:
+            if kind == "precision":
+                # The public precision can coincide with a result. Mask just that one instruction.
+                prompt = prompt.replace(
+                    projection.precision_instruction(run.case.facts["precisionDigits"], locale),
+                    projection.precision_instruction("p", locale),
+                    1,
+                )
+            safe_question = not _mentions_answer(prompt, answers)
+        if kind not in ("trip", "grid", "logic"):
+            unit = {"unit": "min"} if kind == "braess" else {}
+            response = "boolean" if kind == "causation" else "rational"
+            if artifact["view"] != {"kind": kind, **run.case.facts} or artifact["response"] != {
+                "kind": response,
+                **unit,
+            }:
+                raise PackError(ErrorCode.E_VISIBILITY, "", "unexpected prepare metadata")
+        if (
+            set(artifact["view"])
             - run.case.facts.keys()
             - {"kind", "blueBefore", "entered", "badge"}
             or set(artifact["response"]) - {"kind", "unit"}
-            or artifact["origin"].keys() != {"kind", "id", "rev"}
-            or _ANSWER.search(artifact["prompt"])
-            or str(run.after[1]).casefold() in artifact["prompt"].casefold()
+            or ANSWER_PATTERN.search(prompt)
+            or not safe_question
             or any(artifact["view"].get(k) != v for k, v in run.case.facts.items())
         ):
             raise PackError(ErrorCode.E_VISIBILITY, "", "unexpected content in prepare")
@@ -270,7 +345,7 @@ def _check_visibility(run: CheckedRun) -> None:
 def check_pack(raw: bytes | str, *, filename: str | None = None) -> CheckedRun:
     """Return the verified default run. Only the facts enter evaluate()."""
     data = _decode(raw)
-    _validate(data)
+    number_pattern = _validate(data)
     canonical = json.dumps(data, sort_keys=True, ensure_ascii=False, separators=(",", ":"))
     case = StudyCase(
         data["id"],
@@ -280,6 +355,12 @@ def check_pack(raw: bytes | str, *, filename: str | None = None) -> CheckedRun:
         hashlib.sha256(canonical.encode()).hexdigest(),
     )
     run = evaluate(case, profile_for(case.profile).changes[0], None)
+    # A mismatch is actionable only if every computed value can be declared in v1.
+    if any(
+        isinstance(value, str) and not re.fullmatch(number_pattern, value)
+        for value in (*run.before, *run.after)
+    ):
+        raise PackError(ErrorCode.E_DOMAIN, "/facts", "computed result exceeds v1 numeric limits")
     if run.before[0] != run.before[1] or run.after[0] == run.after[1]:
         raise PackError(ErrorCode.E_WITNESS, "/facts", "rules must split only after the change")
     for stage, pair in (("before", run.before), ("after", run.after)):

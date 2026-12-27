@@ -34,7 +34,7 @@ def test_offline_builtins_and_draft_schema():
     Draft202012Validator.check_schema(SCHEMA)
     result = cli()
     assert result.returncode == 0, result.stderr
-    assert "3/3 PASS source=packs" in result.stdout
+    assert "13/13 PASS source=packs" in result.stdout
     for source in (PACKS / "examples").glob("*.json"):
         assert f"PASS {source.stem}@1 " in result.stdout
         VALIDATOR.validate(json.loads(source.read_bytes()))

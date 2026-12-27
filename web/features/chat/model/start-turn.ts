@@ -12,14 +12,8 @@ import type {
   TimedMediaViewport,
 } from "@/contracts/generated/turn-protocol";
 
-// Both the outgoing command and the public result ref use this closed pack vocabulary.
-const packs = {
-  "ride.home": { changes: ["home", "equal_time"], rules: ["simple_mean", "fixed_time", "total_rate"] },
-  "books.blue": { changes: ["grow_blue", "swap_given"], rules: ["reverse", "given"] },
-  "logic.badge": { changes: ["stay_out", "enter_without_badge"], rules: ["converse", "necessary", "iff"] },
-} as const;
+import { packs, type PackId } from "@/lib/reasoning-packs";
 
-type PackId = keyof typeof packs;
 export type CourseLabRef = {
   origin: { kind: "pack"; id: PackId; rev: number };
   change: (typeof packs)[PackId]["changes"][number];

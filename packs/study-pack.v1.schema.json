@@ -28,6 +28,46 @@
     {"properties":{
       "profile":{"const":"logic.necessity.v1"},
       "facts":{"$ref":"#/$defs/condition"},"expect":{"$ref":"#/$defs/logical"}
+    }},
+    {"properties":{
+      "profile":{"const":"bayes.base_rate.v1"},
+      "facts":{"$ref":"#/$defs/screening"},"expect":{"$ref":"#/$defs/numeric"}
+    }},
+    {"properties":{
+      "profile":{"const":"simpson.reversals.v1"},
+      "facts":{"$ref":"#/$defs/clinic"},"expect":{"$ref":"#/$defs/numeric"}
+    }},
+    {"properties":{
+      "profile":{"const":"causal.collider.v1"},
+      "facts":{"$ref":"#/$defs/collider"},"expect":{"$ref":"#/$defs/numeric"}
+    }},
+    {"properties":{
+      "profile":{"const":"decision.ergodicity.v1"},
+      "facts":{"$ref":"#/$defs/ergodicity"},"expect":{"$ref":"#/$defs/numeric"}
+    }},
+    {"properties":{
+      "profile":{"const":"geometry.shell_volume.v1"},
+      "facts":{"$ref":"#/$defs/shell"},"expect":{"$ref":"#/$defs/numeric"}
+    }},
+    {"properties":{
+      "profile":{"const":"calculus.series_rearrangement.v1"},
+      "facts":{"$ref":"#/$defs/series"},"expect":{"$ref":"#/$defs/numeric"}
+    }},
+    {"properties":{
+      "profile":{"const":"cs.birthday_collision.v1"},
+      "facts":{"$ref":"#/$defs/birthday"},"expect":{"$ref":"#/$defs/numeric"}
+    }},
+    {"properties":{
+      "profile":{"const":"cs.precision_cancel.v1"},
+      "facts":{"$ref":"#/$defs/precision"},"expect":{"$ref":"#/$defs/numeric"}
+    }},
+    {"properties":{
+      "profile":{"const":"game.braess_paradox.v1"},
+      "facts":{"$ref":"#/$defs/braess"},"expect":{"$ref":"#/$defs/numeric"}
+    }},
+    {"properties":{
+      "profile":{"const":"logic.but_for_causation.v1"},
+      "facts":{"$ref":"#/$defs/overdetermination"},"expect":{"$ref":"#/$defs/logical"}
     }}
   ],
   "$defs": {
@@ -63,6 +103,96 @@
       "type":"object","additionalProperties":false,
       "required":["event","required"],
       "properties":{"event":{"$ref":"#/$defs/short"},"required":{"$ref":"#/$defs/short"}}
+    },
+    "screening":{
+      "description":"Rates are percentages. Start at 50% prevalence with equal sensitivity and specificity. Lower only prevalence so that prevalence + specificity < 100 and false positives outnumber true positives. All four counts must be whole.",
+      "type":"object","additionalProperties":false,
+      "required":["population","sensitivity","specificity","prevalence"],
+      "properties":{
+        "population":{"$ref":"#/$defs/positive"},
+        "sensitivity":{"type":"integer","minimum":51,"maximum":99},
+        "specificity":{"type":"integer","minimum":51,"maximum":99},
+        "prevalence":{"type":"integer","minimum":1,"maximum":49}
+      }
+    },
+    "clinic":{
+      "description":"Group recovery rates and severe shares are percentages. Both clinics start at 50% severe. B's severe share is 100 minus A's. Require whole counts, A ahead in both groups and B ahead overall after the switch. Compare pooled and equally weighted A/B rate ratios.",
+      "type":"object","additionalProperties":false,
+      "required":["patientsPerClinic","mildA","severeA","mildB","severeB","severeShareA"],
+      "properties":{
+        "patientsPerClinic":{"$ref":"#/$defs/positive"},
+        "mildA":{"$ref":"#/$defs/count"},"severeA":{"$ref":"#/$defs/count"},
+        "mildB":{"$ref":"#/$defs/count"},"severeB":{"$ref":"#/$defs/count"},
+        "severeShareA":{"type":"integer","minimum":51,"maximum":99}
+      }
+    },
+    "collider":{
+      "type":"object","additionalProperties":false,
+      "required":["both","aOnly","bOnly","neither"],
+      "properties":{
+        "both":{"$ref":"#/$defs/positive"},"aOnly":{"$ref":"#/$defs/positive"},
+        "bOnly":{"$ref":"#/$defs/positive"},"neither":{"$ref":"#/$defs/positive"}
+      }
+    },
+    "ergodicity":{
+      "type":"object","additionalProperties":false,
+      "required":["gainPct","lossPct","betPct"],
+      "properties":{
+        "gainPct":{"$ref":"#/$defs/count"},"lossPct":{"type":"integer","minimum":1,"maximum":99},
+        "betPct":{"$ref":"#/$defs/count"}
+      }
+    },
+    "shell":{
+      "type":"object","additionalProperties":false,
+      "required":["innerNum","innerDen","dimAfter"],
+      "properties":{
+        "innerNum":{"type":"integer","minimum":1,"maximum":19},
+        "innerDen":{"type":"integer","minimum":2,"maximum":20},
+        "dimAfter":{"type":"integer","minimum":2,"maximum":12}
+      }
+    },
+    "series":{
+      "type":"object","additionalProperties":false,
+      "required":["groups","posPerNeg"],
+      "not":{"const":{"groups":6,"posPerNeg":4}},
+      "properties":{
+        "groups":{"type":"integer","minimum":2,"maximum":6},
+        "posPerNeg":{"type":"integer","minimum":2,"maximum":4}
+      }
+    },
+    "birthday":{
+      "type":"object","additionalProperties":false,
+      "required":["buckets","itemsAfter"],
+      "properties":{
+        "buckets":{"type":"integer","minimum":4,"maximum":100},
+        "itemsAfter":{"type":"integer","minimum":3,"maximum":10}
+      }
+    },
+    "precision":{
+      "type":"object","additionalProperties":false,
+      "required":["bigBefore","bigAfter","small","precisionDigits"],
+      "properties":{
+        "bigBefore":{"$ref":"#/$defs/largeOperand"},"bigAfter":{"$ref":"#/$defs/largeOperand"},
+        "small":{"type":"integer","minimum":1,"maximum":999},
+        "precisionDigits":{"type":"integer","minimum":2,"maximum":8}
+      }
+    },
+    "largeOperand":{"type":"integer","minimum":1,"maximum":1000000000000000},
+    "braess":{
+      "type":"object","additionalProperties":false,
+      "required":["commuters","ratePerMin","fixedMinutes"],
+      "properties":{
+        "commuters":{"$ref":"#/$defs/positive"},"ratePerMin":{"$ref":"#/$defs/positive"},
+        "fixedMinutes":{"$ref":"#/$defs/positive"}
+      }
+    },
+    "overdetermination":{
+      "type":"object","additionalProperties":false,
+      "required":["actorA","actorB","outcome"],
+      "properties":{
+        "actorA":{"$ref":"#/$defs/short"},"actorB":{"$ref":"#/$defs/short"},
+        "outcome":{"$ref":"#/$defs/short"}
+      }
     },
     "numPair":{
       "type":"array","minItems":2,"maxItems":2,

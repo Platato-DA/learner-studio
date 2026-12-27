@@ -14,17 +14,39 @@ from deeptutor.services.reasoning_labs.contracts import PackError
 ROOT = Path(__file__).resolve().parents[2]
 SOURCE = ROOT / "packs"
 
+# Pin the reviewed revisions independently of the production registry.
+REVIEWED = {
+    "bayes.screening": "047105495a6e9f7cd049eb4603a8e82751b894ded2d2684f33696b271397bec9",  # pragma: allowlist secret
+    "berkson.filter": "41a831b97f72ba6e336de81e29a3e8546603aba02b20075ee6135bfd404b8f29",  # pragma: allowlist secret
+    "books.blue": "387a1dc190e5c4b3fb7987f3031d593422c00ee0f241a6773fc9ce6f85de3a44",  # pragma: allowlist secret
+    "braess.shortcut": "8e800e08ea0a3420f0e71a4980202ff6d68441e7114beb9088079aabaa468d1b",  # pragma: allowlist secret
+    "ergodic.gamble": "6a19a5c0894ae8fbd082daf73aba8499692d9f8a61cbc8df4f68560211d3813e",  # pragma: allowlist secret
+    "float.cancel": "59da0a9ce70a1d0a610151d8a621fcda44862af53e6049e33ac922460580171e",  # pragma: allowlist secret
+    "hash.birthday": "2dc6184b4216e547ea2e5694fb9c5de99d5ff52628592ec56e51b071c35fa785",  # pragma: allowlist secret
+    "highdim.shell": "c6add6dbefe77a11989dadb92e8094c68aaba3a99befdf8864c967d6866041b2",  # pragma: allowlist secret
+    "law.overdetermination": "8c7d29aaf30c6eb17e3a429acc0698e1769a3d4f86fe203e494d2ac1a0da9918",  # pragma: allowlist secret
+    "logic.badge": "a0a1e0c9580b67925e440d271fbee39e65f57ebbedbf7d25a3f1cc8dba73438e",  # pragma: allowlist secret
+    "ride.home": "7512a697d284a8e2b9d7a0936b5e61a18bb65275a02f7e2a2ac227d977c125d2",  # pragma: allowlist secret
+    "series.rearrangement": "0f7fa6063641083d15153922e19a832fff79e5573c43fc5cfb2766af3af20a83",  # pragma: allowlist secret
+    "simpson.clinic": "4cac6d783aa87950faf96ad5146803685275d105b3801d13bba7c42a5c54ed01",  # pragma: allowlist secret
+}
+
 
 def test_source_and_identity_are_independent_of_cwd(tmp_path, monkeypatch):
     monkeypatch.chdir(tmp_path)
     (tmp_path / "packs").mkdir()
     assert pack.resource_root() == SOURCE
-    assert pack.list_builtin_packs() == (("books.blue", 1), ("logic.badge", 1), ("ride.home", 1))
+    assert pack.list_builtin_packs() == tuple((name, 1) for name in REVIEWED)
+    assert pack.RESOURCE_NAMES == (
+        "study-pack.v1.schema.json",
+        *(f"examples/{name}.json" for name in REVIEWED),
+    )
+    assert len(pack.RESOURCE_NAMES) == 14
     for name, rev in pack.list_builtin_packs():
         case = pack.load_builtin_pack(name, rev)
         data = json.loads((SOURCE / "examples" / f"{name}.json").read_bytes())
         canonical = json.dumps(data, ensure_ascii=False, sort_keys=True, separators=(",", ":"))
-        assert hashlib.sha256(canonical.encode()).hexdigest() == case.digest
+        assert hashlib.sha256(canonical.encode()).hexdigest() == case.digest == REVIEWED[name]
     for name, rev in (("../ride.home", 1), ("ride.home", 2), ("ride.home", True)):
         with pytest.raises(PackError, match="E_PROFILE"):
             pack.load_builtin_pack(name, rev)
@@ -59,14 +81,14 @@ def test_installed_resources_no_cwd_fallback(tmp_path, monkeypatch, capsys):
     monkeypatch.setattr(pack, "__package__", "study_resources")
     assert pack.resource_root() == target
     assert main(["check"]) == 0
-    assert "3/3 PASS source=builtin_packs" in capsys.readouterr().out
+    assert "13/13 PASS source=builtin_packs" in capsys.readouterr().out
     ride = target / "examples/ride.home.json"
     ride.write_bytes(ride.read_bytes().replace(b"Still 20?", b"Something else?"))
     with pytest.raises(PackError, match="E_SCHEMA /rev"):
         pack.load_builtin_pack("ride.home", 1)
     ride.unlink()
     assert main(["check"]) == 2
-    assert "2/3 PASS" in capsys.readouterr().out
+    assert "12/13 PASS" in capsys.readouterr().out
     (target / "study-pack.v1.schema.json").unlink()
     assert main(["check", str(SOURCE / "examples/ride.home.json")]) == 2
 

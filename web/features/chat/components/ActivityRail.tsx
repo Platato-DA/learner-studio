@@ -8,7 +8,8 @@ import { courseMaterialOriginalUrl, getMaterialPage, readPointEvidence } from "@
 import { randomUuid } from "@/lib/random-uuid";
 import { labFailure, previewLab, runLabStep, type LabArtifact, type LabInput } from "@/lib/reasoning-labs-api";
 import { flushConversationDraft } from "@/lib/studio-conversation";
-import { cases, entryCopy, type CaseId } from "@/features/learner-studio/launch/entry-copy";
+import { packs, groups, type PackId } from "@/lib/reasoning-packs";
+import { cases, entryCopy } from "@/features/learner-studio/launch/entry-copy";
 import { labCopy, labDraft } from "@/features/learner-studio/reasoning/copy";
 import { useSpaceCopy } from "@/features/learner-studio/space-copy";
 import type { CourseLabInput, CourseLabRef } from "../model/start-turn";
@@ -93,8 +94,6 @@ export function ActivityRail({ model, copy, onStop, onExpand, onSource }: Activi
     </div>
   );
 }
-
-const changes = { "ride.home": "home", "books.blue": "grow_blue", "logic.badge": "stay_out" } as const;
 
 type PreparedLab = { ref: CourseLabRef; artifact: LabArtifact; runId: string; turnId: string };
 export type ChatBench = { lab?: PreparedLab; source?: CourseCitation };
@@ -193,8 +192,20 @@ export function ChatActivity({ scope, events, turnId, runtime, course, compact, 
         {(!compact || choosing) && cases.map(id => <button type="button" className="min-h-9 rounded-lg border border-[var(--border)] px-2"
           key={id} onClick={() => {
             setChoosing(false);
-            select({ origin: { kind: "pack", id, rev: 1 }, change: changes[id], rule: null, locale });
+            select({ origin: { kind: "pack", id, rev: 1 }, change: packs[id].changes[0], rule: null, locale });
           }}>{labels[id]}</button>)}
+        {(!compact || choosing) && <select className="min-h-9 max-w-full rounded-lg border bg-[var(--background)] px-2" aria-label={labels.explore}
+          value="" onChange={event => {
+            const id = event.target.value as PackId;
+            if (!Object.hasOwn(packs, id)) return;
+            setChoosing(false);
+            select({ origin: { kind: "pack", id, rev: 1 }, change: packs[id].changes[0], rule: null, locale });
+          }}>
+          <option value="" disabled>{labels.explore}</option>
+          {Object.entries(groups).map(([subject, names]) => <optgroup label={labels[subject as keyof typeof groups]} key={subject}>
+            {names.map(id => <option key={id} value={id}>{labels[id]}</option>)}
+          </optgroup>)}
+        </select>}
       </>}
     </div>}
   </div>;
@@ -295,7 +306,7 @@ export function ChatWorkbench({ bench, course, workspace, right, ask, close, res
 }) {
   const { language } = useSpaceCopy();
   const { lab, source } = bench;
-  const title = lab ? entryCopy[language][lab.ref.origin.id as CaseId] : labCopy[language].source;
+  const title = lab ? entryCopy[language][lab.ref.origin.id] : labCopy[language].source;
   return <SplitLearnerWorkbench containerMode="embedded" onClose={close}
     header={<>{source && lab && <button type="button" onClick={restore}>{title}</button>}
       <h1>{source ? source.filename || source.title : title}</h1></>}

@@ -17,7 +17,7 @@ You spent more time at the slower speed.
 
 </details>
 
-Learner Studio is a local-first, bilingual study workbench. In **0.9.0-beta.8**, open **Today’s learning → Run your reasoning** and pick one of three cards. Make a prediction, change one condition and run the rule again. No API key is needed.
+Learner Studio is a local-first, bilingual study workbench. Open **Today’s learning → Run your reasoning** and pick any of the three cards. Use **All experiments** inside the workbench to explore 13 counterexamples across disciplines. Predict an outcome, reveal the comparison and try another rule. No API key is needed.
 
 ![Which books count? Giving 30 more books blue covers changes the fraction with a star from 8/10 to 8/40.](docs-for-user/images/reasoning/books.png)
 
@@ -34,7 +34,7 @@ Learner Studio is a local-first, bilingual study workbench. In **0.9.0-beta.8**,
 
 </details>
 
-- **No model needed.** From the repository root, run `python3.12 -m deeptutor.packs check` on macOS or Linux, or `py -3.12 -m deeptutor.packs check` in Windows PowerShell. The standard library is enough to verify the three built-in experiments.
+- **No model needed.** From the repository root, run `python3.12 -m deeptutor.packs check` on macOS or Linux, or `py -3.12 -m deeptutor.packs check` in Windows PowerShell. The standard library is enough to verify all 13 built-in counterexample labs, from conditional probability and high-dimensional geometry to computing, game theory and law.
 - **Your own notes.** Hide a phrase, recall it, then check the original PDF page, extracted slide text or paragraph. Some files need manual selection. The self-check is ungraded.
 - **Optional AI.** Connect a model and choose what to send for wider tutoring. A remote provider may receive the question and included material and may charge for use.
 

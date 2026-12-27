@@ -1,0 +1,20 @@
+{
+  "schema": 1,
+  "id": "berkson.filter",
+  "rev": 1,
+  "locale": "en",
+  "title": "Accuracy among admitted players",
+  "profile": "causal.collider.v1",
+  "source": {
+    "origin": "original",
+    "credit": "Learner Studio",
+    "licenseRef": "repo",
+    "line": "Of 100 players, 1 passed both tests, 4 passed only the speed test, 19 passed only the accuracy test and 76 passed neither. Among all players who passed at least one test, what fraction passed the accuracy test?"
+  },
+  "facts": {"both":1,"aOnly":4,"bOnly":19,"neither":76},
+  "expect": {
+    "before": ["1/5","1/5"],
+    "after": ["1/5","5/6"]
+  },
+  "split": "public_training"
+}

@@ -1,0 +1,20 @@
+{
+  "schema": 1,
+  "id": "bayes.screening",
+  "rev": 1,
+  "locale": "en",
+  "title": "What does a positive test tell you?",
+  "profile": "bayes.base_rate.v1",
+  "source": {
+    "origin": "original",
+    "credit": "Learner Studio",
+    "licenseRef": "repo",
+    "line": "In a simulated screening, half the first group has the condition. The same test is used in a group where the condition is less common. What fraction of those who test positive have it?"
+  },
+  "facts": {"population":1000,"sensitivity":90,"specificity":90,"prevalence":1},
+  "expect": {
+    "before": ["9/10","9/10"],
+    "after": ["9/10","1/12"]
+  },
+  "split": "public_training"
+}

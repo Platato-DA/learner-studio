@@ -47,6 +47,16 @@ async def _events(application, runtime, payload):
         ("ride.home", "home"),
         ("books.blue", "grow_blue"),
         ("logic.badge", "stay_out"),
+        ("bayes.screening", "lower_prevalence"),
+        ("berkson.filter", "admit_either"),
+        ("braess.shortcut", "open_shortcut"),
+        ("ergodic.gamble", "add_volatility"),
+        ("float.cancel", "increase_big"),
+        ("hash.birthday", "add_keys"),
+        ("highdim.shell", "raise_dimension"),
+        ("law.overdetermination", "add_cause_b"),
+        ("series.rearrangement", "rearrange"),
+        ("simpson.clinic", "shift_case_mix"),
     ],
 )
 async def test_native_dispatch_to_result_and_replay_agrees_with_http_and_cli(

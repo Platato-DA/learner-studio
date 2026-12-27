@@ -5,3 +5,13 @@ include packs/study-pack.v1.schema.json
 include packs/examples/ride.home.json
 include packs/examples/books.blue.json
 include packs/examples/logic.badge.json
+include packs/examples/bayes.screening.json
+include packs/examples/simpson.clinic.json
+include packs/examples/berkson.filter.json
+include packs/examples/ergodic.gamble.json
+include packs/examples/highdim.shell.json
+include packs/examples/series.rearrangement.json
+include packs/examples/hash.birthday.json
+include packs/examples/float.cancel.json
+include packs/examples/braess.shortcut.json
+include packs/examples/law.overdetermination.json
