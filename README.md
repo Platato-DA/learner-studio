@@ -3,15 +3,48 @@
 
 [简体中文](README.zh-CN.md) · [Quick start](docs-for-user/QUICKSTART.md) · [Changelog](CHANGELOG.md)
 
-**Study from your own materials, and know what to study next.** Learner Studio is a local-first, bilingual learning workspace for university students and adult self-learners. Your originals are stored on your computer. Connect a model of your choice to ask course questions, then open the cited page to check each answer.
+**Run your reasoning. Find where it breaks.**
+
+Ride out at 30 km/h for one hour, then back at 10 km/h for one hour. No stops.
+Your average speed is 20 km/h. Now keep riding until you get home. **Still 20?**
+
+<details>
+<summary>Make a guess, then check the two clocks</summary>
+
+It takes three hours to ride back. Averaging the two speeds still gives **20**.
+The whole trip covers 60 km in four hours. **60 ÷ 4 = 15 km/h.**
+You spent more time at the slower speed.
+
+</details>
+
+Learner Studio is a local-first, bilingual study workbench. In the [source build](CONTRIBUTING.md#set-up-a-source-checkout), open **Today’s learning → Run your reasoning** and pick one of three cards. Make a prediction, change one condition and run the rule again. The public **0.9.0-beta.7** desktop packages predate these experiments.
+
+![Which books count? Giving 30 more books blue covers changes the fraction with a star from 8/10 to 8/40.](docs-for-user/images/reasoning/books.png)
+
+<details>
+<summary>See the three cards, the ride home, the badge counterexample and a slide self-check</summary>
+
+![The home canvas with the Ask and Note bar above the three experiment cards](docs-for-user/images/reasoning/studio.png)
+
+![The two clocks show one hour out and three hours back when the rider returns home](docs-for-user/images/reasoning/ride.png)
+
+![A badge holder stays outside. Entry requires a badge, but a badge does not imply entry.](docs-for-user/images/reasoning/badge.png)
+
+![The missing condition highlighted in the text extracted from slide 3](docs-for-user/images/reasoning/source.png)
+
+</details>
+
+- **No model needed.** Run `python -m deeptutor.packs check` from the repository root to verify three built-in experiments on speed, conditional probability and necessary conditions.
+- **Your own notes.** Hide a phrase, recall it, then check the original PDF page, extracted slide text or paragraph. Some files need manual selection. The self-check is ungraded.
+- **Optional AI.** Connect a model and choose what to send for wider tutoring. A remote provider may receive the question and included material and may charge for use.
+
+[Inspect the case](packs/examples/ride.home.json) · [Change one answer and reproduce the failure](packs/SCHEMA.md) · [Contribute a counterexample](CONTRIBUTING.md#contribute-a-study-pack)
+
+The command runs on your computer. In the app, the backend processes lab requests on the machine hosting it, which can be a remote server.
 
 The current beta also includes a structured paper/report writing workbench, an offline desktop shell with a signed one-click in-place updater, and four consistent whole-app appearances with instant preferences.
 
 Learner Studio is licensed under **AGPL-3.0-only**. It is built on [DeepTutor v1.6.15](https://github.com/HKUDS/DeepTutor/tree/v1.6.15), which remains under the upstream Apache-2.0 license; the upstream license and notices continue to cover the upstream portions. See [NOTICE](NOTICE) and [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md) for attribution.
-
-![Courses in English, ready to open the sample course or import courseware](docs-for-user/images/beta/courses-en.png)
-
-*The screenshots use fictional course materials and sample model responses.*
 
 ## Four entries for one study loop
 
@@ -30,6 +63,8 @@ After installation and first launch:
 3. **Minute 3 — check the source.** Open **课程**, wait for the material to finish reading, and compare the first citation with the original passage.
 4. **Minute 4 — verify an answer.** With a model connected, ask a course question and click a source card; the popup shows the matched passage highlighted in context. Without a model, inspect the examples and organize your materials first.
 5. **Minute 5 — confirm a plan.** Open **更多 → 计划与复盘**, review the unconfirmed proposal, adjust a date if needed, then choose **确认安排** or export `.ics`. Nothing is written to Tasks before confirmation.
+
+*These desktop screenshots use fictional materials and sample responses.*
 
 ![A course answer with its supporting passage highlighted in the original source](docs-for-user/images/beta/citation-popup-en.png)
 

@@ -1,0 +1,20 @@
+{
+  "schema": 1,
+  "id": "books.blue",
+  "rev": 1,
+  "locale": "en",
+  "title": "Which books count?",
+  "profile": "cond_prob.grid.v1",
+  "source": {
+    "origin": "original",
+    "credit": "Learner Studio",
+    "licenseRef": "repo",
+    "line": "Some more unstarred books get blue covers. Among the blue books, what fraction have a star?"
+  },
+  "facts": {"total":100,"starred":10,"both":8,"blueAfter":40},
+  "expect": {
+    "before": ["4/5","4/5"],
+    "after": ["4/5","1/5"]
+  },
+  "split": "public_training"
+}

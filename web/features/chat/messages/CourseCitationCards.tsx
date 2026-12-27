@@ -26,6 +26,7 @@ export type StudyPassageNavigation = {
   conversationHref: string
   workspace: string
   navigate: (href: string) => void
+  onOpenCitation?: (citation: CourseCitation) => void
 }
 
 /**
@@ -54,7 +55,7 @@ export function CourseCitationCards({
   const grounding = useMemo(() => collectCourseGrounding(events), [events])
   const course = courseId?.trim() ?? ''
   if (!course || settled?.courseId && settled.courseId !== course) return null
-  return <CourseCitationSources course={course} citations={citations}
+  return <CourseCitationSources course={course} citations={citations} onOpenCitation={studyNavigation?.onOpenCitation}
     chat={{ answerId, studyNavigation, grounding }} />
 }
 
@@ -121,7 +122,7 @@ export function CourseCitationSources({ course, citations, chat, onOpenCitation 
                 if (onOpenCitation) onOpenCitation(citation)
                 else setCitation({ ...citation })
               }}
-              aria-haspopup='dialog'
+              aria-haspopup={onOpenCitation ? undefined : 'dialog'}
               aria-label={
                 location
                   ? t('Open {{title}} at {{location}}', { title: name, location })

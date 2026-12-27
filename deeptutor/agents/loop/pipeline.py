@@ -54,7 +54,7 @@ from deeptutor.capabilities import (
 )
 from deeptutor.capabilities.protocol import END_LOOP
 from deeptutor.core.context import UnifiedContext
-from deeptutor.core.tool_protocol import ToolLookup
+from deeptutor.core.tool_protocol import TOOL_EVENT_PROJECTION, ToolEventProjection, ToolLookup
 from deeptutor.core.trace import (
     build_trace_metadata,
     derive_trace_metadata,
@@ -414,6 +414,21 @@ class AgenticLoopPipeline:
         tool_schemas = (
             self._build_llm_tool_schemas(enabled_tools, context) if use_native_tools else None
         )
+        if "run_reasoning_lab" in enabled_tools:
+            from deeptutor.tools.reasoning_lab import LabTurn
+
+            advertised = {schema["function"]["name"] for schema in tool_schemas or ()}
+            if {"course_lookup", "run_reasoning_lab"} <= advertised:
+                context.extension("reasoning_lab").setdefault(
+                    "slot", LabTurn(context.metadata["_course_lab"])
+                )
+            else:
+                # A lazy registry can fail to load lookup after the allowlist check.
+                enabled_tools.remove("run_reasoning_lab")
+                if tool_schemas:
+                    tool_schemas = [
+                        s for s in tool_schemas if s["function"]["name"] != "run_reasoning_lab"
+                    ]
         if tool_schemas is not None and self._tool_view is not None:
             self._tool_view.attach(tool_schemas)
         if tool_schemas:
@@ -763,6 +778,20 @@ class AgenticLoopPipeline:
         is_partner = self._is_partner_turn(context)
 
         course_id = str((context.metadata or {}).get("course_id") or "").strip()
+        lab = context.metadata.get("_course_lab")
+        include_lab = bool(
+            isinstance(lab, dict)
+            and context.metadata.get("course_tutor")
+            and course_id
+            and lab.get("course_id") == course_id
+            and context.runtime.turn_id
+            and lab.get("turn_id") == context.runtime.turn_id
+            and context.active_capability == "chat"
+            and not is_partner
+            and not context.metadata.get("selection_tutor_context")
+            and not context.metadata.get("study_library_id")
+            and self._can_use_native_tool_calling()
+        )
 
         composed = compose_enabled_tools(
             registry=self.tool_lookup,
@@ -806,6 +835,7 @@ class AgenticLoopPipeline:
                 # never from the model's arguments, so no prompt can widen it to
                 # another course.
                 has_course=bool(course_id),
+                include_reasoning_lab=include_lab,
                 has_stem_space=not is_partner and is_stem_space(course_id),
             ),
             capability_owned=self._capability_owned_tools(context),
@@ -823,8 +853,13 @@ class AgenticLoopPipeline:
             suppressed=_PARTNER_SUPPRESSED_TOOLS if is_partner else (),
         )
         composed = drop_unconfigured_generation_tools(composed)
+        if not include_lab or "course_lookup" not in composed:
+            composed = [name for name in composed if name != "run_reasoning_lab"]
         if context.metadata.get("course_tutor"):
-            permitted = set(context.allowed_builtin_tools or ())
+            permitted = {"course_lookup", "math_check", "run_reasoning_lab"}
+            permitted.intersection_update(context.allowed_builtin_tools or ())
+            if "course_lookup" not in permitted:
+                permitted.discard("run_reasoning_lab")
             return [name for name in composed if name in permitted]
         lookup_get = getattr(self.tool_lookup, "get", None)
         if callable(lookup_get) and lookup_get("workspace_export") is not None:
@@ -1400,6 +1435,23 @@ class AgenticLoopPipeline:
         args: dict[str, Any],
         context: UnifiedContext,
     ) -> dict[str, Any]:
+        if tool_name == "run_reasoning_lab":
+            from typing import get_args
+
+            from deeptutor.tools.reasoning_lab import Relation
+
+            # Reject the whole invocation on any additional model argument, even
+            # one named like an internal kwarg. Never echo invalid values to traces.
+            public = (
+                dict(args)
+                if set(args) == {"relation"} and args["relation"] in get_args(Relation)
+                else {}
+            )
+            return {
+                **public,
+                "_lab_turn": context.extension("reasoning_lab").get("slot"),
+                TOOL_EVENT_PROJECTION: ToolEventProjection(arguments=public),
+            }
         runtime_workspace = context.runtime.workspace
         if runtime_workspace is not None:
             task_dir = None

@@ -1,3 +1,4 @@
+# Modified for Learner Studio (upstream DeepTutor v1.6.15); see NOTICE and MODIFICATIONS.md.
 """
 Tools API Router
 ================
@@ -14,11 +15,12 @@ import logging
 from typing import Any, Literal
 
 from fastapi import APIRouter
-from pydantic import BaseModel
+from pydantic import BaseModel, Field
 
 from deeptutor.core.tool_protocol import BaseTool, ToolDefinition, ToolPromptHints
 from deeptutor.i18n.metadata_i18n import tool_description_i18n
 from deeptutor.services.config import resolve_search_runtime_config
+from deeptutor.services.reasoning_labs.binding import course_labs_enabled
 from deeptutor.services.settings.interface_settings import get_enabled_optional_tools
 from deeptutor.tools.builtin import (
     BUILTIN_TOOL_TYPES,
@@ -95,6 +97,7 @@ class BuiltinToolPayload(BaseModel):
 class ToolsListResponse(BaseModel):
     tools: list[BuiltinToolPayload]
     enabled_optional_tools: list[str]
+    reasoning_labs_enabled: bool = Field(default_factory=course_labs_enabled)
 
 
 def _serialise_definition(

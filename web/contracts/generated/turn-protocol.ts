@@ -36,6 +36,29 @@ export type ClientSubmissionId = string | null;
 export type ConsultPartnerId = string | null;
 export type Content = string;
 export type CourseId = string | null;
+export type Change =
+  | "home"
+  | "equal_time"
+  | "grow_blue"
+  | "swap_given"
+  | "stay_out"
+  | "enter_without_badge";
+export type Locale = "en" | "zh-CN";
+export type LabPackID = "ride.home" | "books.blue" | "logic.badge";
+export type Kind = "pack";
+export type Rev = number;
+export type Rule =
+  | (
+      | "simple_mean"
+      | "fixed_time"
+      | "total_rate"
+      | "reverse"
+      | "given"
+      | "converse"
+      | "necessary"
+      | "iff"
+    )
+  | null;
 export type FollowupQuestionContext = {
   [k: string]: unknown;
 } | null;
@@ -293,6 +316,7 @@ export interface StartTurnCommand {
   consult_partner_id?: ConsultPartnerId;
   content: Content;
   course_id?: CourseId;
+  course_lab?: CourseLabRequest | null;
   followup_question_context?: FollowupQuestionContext;
   history_references?: HistoryReferences;
   knowledge_bases?: KnowledgeBases;
@@ -357,6 +381,27 @@ export interface BookReference {
 }
 export interface Config {
   [k: string]: unknown;
+}
+/**
+ * A learner's one-turn pack selection. Authority and run IDs belong to the host.
+ *
+ * This interface was referenced by `TurnProtocolDocument`'s JSON-Schema
+ * via the `definition` "CourseLabRequest".
+ */
+export interface CourseLabRequest {
+  change: Change;
+  locale: Locale;
+  origin: LabPackOrigin;
+  rule: Rule;
+}
+/**
+ * This interface was referenced by `TurnProtocolDocument`'s JSON-Schema
+ * via the `definition` "LabPackOrigin".
+ */
+export interface LabPackOrigin {
+  id: LabPackID;
+  kind: Kind;
+  rev: Rev;
 }
 /**
  * This interface was referenced by `TurnProtocolDocument`'s JSON-Schema

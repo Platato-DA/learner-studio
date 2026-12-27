@@ -1009,10 +1009,28 @@ class TurnExecutor:
                     )
 
             allowed_builtin_tools = payload.get("allowed_builtin_tools")
+            course_lab = None
             if selection_tutor_context:
                 allowed_builtin_tools = []
             elif course_tutor:
                 course_tools = ["course_lookup", "math_check"]
+                if (
+                    payload.get("_course_lab")
+                    and capability_name == "chat"
+                    and llm_config is not None
+                    and (
+                        allowed_builtin_tools is None
+                        or {"course_lookup", "run_reasoning_lab"}.issubset(allowed_builtin_tools)
+                    )
+                ):
+                    from deeptutor.runtime.agentic import can_use_native_tool_calling
+                    from deeptutor.services.reasoning_labs.binding import course_labs_enabled
+
+                    if course_labs_enabled() and can_use_native_tool_calling(
+                        binding=llm_config.binding, model=llm_config.model
+                    ):
+                        course_tools.append("run_reasoning_lab")
+                        course_lab = {**payload["_course_lab"], "turn_id": turn_id}
                 allowed_builtin_tools = (
                     course_tools
                     if allowed_builtin_tools is None
@@ -1056,6 +1074,7 @@ class TurnExecutor:
                 metadata={
                     "agenda_use_model": is_agenda and llm_config is not None,
                     "course_tutor": course_tutor,
+                    **({"_course_lab": course_lab} if course_lab else {}),
                     # Search the learner's question without any model prompt attachments.
                     "course_question": raw_user_content if course_tutor else "",
                     "course_search_hint": course_search_hint if course_tutor else "",

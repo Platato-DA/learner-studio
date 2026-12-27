@@ -125,6 +125,33 @@ class MasteryCardSkip(BaseModel):
 MemoryReference = Literal["recent", "profile", "scope", "preferences", "summary"]
 
 
+class LabPackOrigin(BaseModel):
+    model_config = ConfigDict(extra="forbid", strict=True, frozen=True)
+
+    kind: Literal["pack"]
+    id: Literal["ride.home", "books.blue", "logic.badge"] = Field(title="Lab pack ID")
+    rev: int = Field(ge=1)
+
+
+LabChange = Literal[
+    "home", "equal_time", "grow_blue", "swap_given", "stay_out", "enter_without_badge"
+]
+LabRule = Literal[
+    "simple_mean", "fixed_time", "total_rate", "reverse", "given", "converse", "necessary", "iff"
+]
+
+
+class CourseLabRequest(BaseModel):
+    """A learner's one-turn pack selection. Authority and run IDs belong to the host."""
+
+    model_config = ConfigDict(extra="forbid", strict=True, frozen=True)
+
+    origin: LabPackOrigin
+    change: LabChange
+    rule: LabRule | None
+    locale: Literal["en", "zh-CN"]
+
+
 class TurnRequest(BaseModel):
     """Validated turn input; ``config`` contains capability options only.
 
@@ -195,6 +222,8 @@ class TurnRequest(BaseModel):
 
     # Runtime options are explicit and never passed to a capability schema.
     course_id: str | None = None
+    # A schema default would make openapi-typescript require the field on old callers.
+    course_lab: CourseLabRequest | None = Field(default_factory=lambda: None)
     # A study-desk conversation is bound to exactly one library for its whole
     # life; the server resolves the binding at admission and the client can
     # never widen past it.
@@ -259,6 +288,7 @@ class TurnRequest(BaseModel):
 
 __all__ = [
     "BookReference",
+    "CourseLabRequest",
     "LLMSelection",
     "MasteryCardAnswer",
     "MasteryCardSkip",

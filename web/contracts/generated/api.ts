@@ -6143,6 +6143,23 @@ export interface paths {
     readonly patch?: never;
     readonly trace?: never;
   };
+  readonly "/api/reasoning-labs/preview": {
+    readonly parameters: {
+      readonly query?: never;
+      readonly header?: never;
+      readonly path?: never;
+      readonly cookie?: never;
+    };
+    readonly get?: never;
+    readonly put?: never;
+    /** Preview Lab */
+    readonly post: operations["preview_lab_api_reasoning_labs_preview_post"];
+    readonly delete?: never;
+    readonly options?: never;
+    readonly head?: never;
+    readonly patch?: never;
+    readonly trace?: never;
+  };
   readonly "/api/sessions": {
     readonly parameters: {
       readonly query?: never;
@@ -11581,6 +11598,42 @@ export interface components {
       /** Server Url */
       readonly server_url: string;
     };
+    /**
+     * CourseLabRequest
+     * @description A learner's one-turn pack selection. Authority and run IDs belong to the host.
+     */
+    readonly CourseLabRequest: {
+      /**
+       * Change
+       * @enum {string}
+       */
+      readonly change:
+        | "home"
+        | "equal_time"
+        | "grow_blue"
+        | "swap_given"
+        | "stay_out"
+        | "enter_without_badge";
+      /**
+       * Locale
+       * @enum {string}
+       */
+      readonly locale: "en" | "zh-CN";
+      readonly origin: components["schemas"]["LabPackOrigin"];
+      /** Rule */
+      readonly rule:
+        | (
+            | "simple_mean"
+            | "fixed_time"
+            | "total_rate"
+            | "reverse"
+            | "given"
+            | "converse"
+            | "necessary"
+            | "iff"
+          )
+        | null;
+    };
     /** CreateCard */
     readonly CreateCard: {
       /**
@@ -13086,6 +13139,373 @@ export interface components {
        * @default
        */
       readonly target_workspace_id: string;
+    };
+    /** LabClozeView */
+    readonly LabClozeView: {
+      /**
+       * @description discriminator enum property added by openapi-typescript
+       * @enum {string}
+       */
+      readonly kind: "cloze";
+      /** Left */
+      readonly left: string;
+      /** Page */
+      readonly page: number;
+      /**
+       * Page Kind
+       * @enum {string}
+       */
+      readonly page_kind: "page" | "slide" | "block";
+      /** Right */
+      readonly right: string;
+    };
+    /** LabGridDetails */
+    readonly LabGridDetails: {
+      /** Cells After */
+      readonly cells_after: readonly number[];
+      /** Cells Before */
+      readonly cells_before: readonly number[];
+      /** Denominator */
+      readonly denominator: number;
+      /** Numerator */
+      readonly numerator: number;
+    };
+    /** LabGridView */
+    readonly LabGridView: {
+      /** Blueafter */
+      readonly blueAfter: number;
+      /** Bluebefore */
+      readonly blueBefore: number;
+      /** Both */
+      readonly both: number;
+      /**
+       * @description discriminator enum property added by openapi-typescript
+       * @enum {string}
+       */
+      readonly kind: "grid";
+      /** Starred */
+      readonly starred: number;
+      /** Total */
+      readonly total: number;
+    };
+    /** LabLogicDetails */
+    readonly LabLogicDetails: {
+      /** Rows */
+      readonly rows: readonly components["schemas"]["LabLogicRow"][];
+    };
+    /** LabLogicRow */
+    readonly LabLogicRow: {
+      /** Badge */
+      readonly badge: boolean;
+      /** Converse */
+      readonly converse: boolean;
+      /** Entered */
+      readonly entered: boolean;
+      /** Iff */
+      readonly iff: boolean;
+      /** Necessary */
+      readonly necessary: boolean;
+    };
+    /** LabLogicView */
+    readonly LabLogicView: {
+      /** Badge */
+      readonly badge: boolean;
+      /** Entered */
+      readonly entered: boolean;
+      /** Event */
+      readonly event: string;
+      /**
+       * @description discriminator enum property added by openapi-typescript
+       * @enum {string}
+       */
+      readonly kind: "logic";
+      /** Required */
+      readonly required: string;
+    };
+    /** LabPackComparison */
+    readonly LabPackComparison: {
+      /** After */
+      readonly after: readonly (string | boolean)[];
+      /** Before */
+      readonly before: readonly (string | boolean)[];
+      /** Derived */
+      readonly derived:
+        | components["schemas"]["LabTripDetails"]
+        | components["schemas"]["LabGridDetails"]
+        | components["schemas"]["LabLogicDetails"];
+      /** First Diff */
+      readonly first_diff: string | null;
+      /** Oracle */
+      readonly oracle: string;
+    };
+    /** LabPackOrigin */
+    readonly LabPackOrigin: {
+      /**
+       * Lab pack ID
+       * @enum {string}
+       */
+      readonly id: "ride.home" | "books.blue" | "logic.badge";
+      /**
+       * @description discriminator enum property added by openapi-typescript
+       * @enum {string}
+       */
+      readonly kind: "pack";
+      /** Rev */
+      readonly rev: number;
+    };
+    /** LabPageOrigin */
+    readonly LabPageOrigin: {
+      /** Course Id */
+      readonly course_id: string;
+      /** End */
+      readonly end: number;
+      /**
+       * @description discriminator enum property added by openapi-typescript
+       * @enum {string}
+       */
+      readonly kind: "page";
+      /** Material Id */
+      readonly material_id: string;
+      /** Page */
+      readonly page: number;
+      /** Quote Digest */
+      readonly quote_digest: string;
+      /** Start */
+      readonly start: number;
+      /** Version */
+      readonly version: string;
+    };
+    /** LabPrediction */
+    readonly LabPrediction: {
+      /** Allowed */
+      readonly allowed: readonly ("predict" | "reveal" | "dismiss")[];
+      /** Binding Ref */
+      readonly binding_ref: string;
+      /** Change */
+      readonly change:
+        | (
+            | "home"
+            | "equal_time"
+            | "grow_blue"
+            | "swap_given"
+            | "stay_out"
+            | "enter_without_badge"
+          )
+        | "cloze";
+      /**
+       * Mode
+       * @constant
+       */
+      readonly mode: "teaching";
+      /** Origin */
+      readonly origin:
+        | components["schemas"]["LabPackOrigin"]
+        | components["schemas"]["LabPageOrigin"];
+      /** Profile */
+      readonly profile:
+        ("trip.home.v1" | "cond_prob.grid.v1" | "logic.necessity.v1") | null;
+      /** Prompt */
+      readonly prompt: string;
+      /** Request Id */
+      readonly request_id: string;
+      readonly response: components["schemas"]["LabResponseKind"];
+      /** Rev */
+      readonly rev: number;
+      /** Rule Ref */
+      readonly rule_ref:
+        | (
+            | "simple_mean"
+            | "fixed_time"
+            | "total_rate"
+            | "reverse"
+            | "given"
+            | "converse"
+            | "necessary"
+            | "iff"
+          )
+        | null;
+      /** Run Id */
+      readonly run_id: string;
+      /**
+       * Schema
+       * @constant
+       */
+      readonly schema: "lab-artifact.v1";
+      /**
+       * @description discriminator enum property added by openapi-typescript
+       * @enum {string}
+       */
+      readonly state: "await_prediction";
+      /** View */
+      readonly view:
+        | components["schemas"]["LabTripView"]
+        | components["schemas"]["LabGridView"]
+        | components["schemas"]["LabLogicView"]
+        | components["schemas"]["LabClozeView"];
+    };
+    /** LabResponseKind */
+    readonly LabResponseKind: {
+      /**
+       * Kind
+       * @enum {string}
+       */
+      readonly kind: "rational" | "boolean" | "self_check";
+      /** Unit */
+      readonly unit?: "km/h" | null;
+    };
+    /** LabReveal */
+    readonly LabReveal: {
+      /** Allowed */
+      readonly allowed: readonly ("revise" | "undo" | "dismiss")[];
+      /** Binding Ref */
+      readonly binding_ref: string;
+      /** Change */
+      readonly change:
+        | (
+            | "home"
+            | "equal_time"
+            | "grow_blue"
+            | "swap_given"
+            | "stay_out"
+            | "enter_without_badge"
+          )
+        | "cloze";
+      /** Comparison */
+      readonly comparison:
+        | components["schemas"]["LabPackComparison"]
+        | components["schemas"]["LabSourceComparison"];
+      /**
+       * Mode
+       * @constant
+       */
+      readonly mode: "teaching";
+      /** Origin */
+      readonly origin:
+        | components["schemas"]["LabPackOrigin"]
+        | components["schemas"]["LabPageOrigin"];
+      /** Profile */
+      readonly profile:
+        ("trip.home.v1" | "cond_prob.grid.v1" | "logic.necessity.v1") | null;
+      /** Prompt */
+      readonly prompt: string;
+      /** Request Id */
+      readonly request_id: string;
+      readonly response: components["schemas"]["LabResponseKind"];
+      /** Rev */
+      readonly rev: number;
+      /** Rule Ref */
+      readonly rule_ref:
+        | (
+            | "simple_mean"
+            | "fixed_time"
+            | "total_rate"
+            | "reverse"
+            | "given"
+            | "converse"
+            | "necessary"
+            | "iff"
+          )
+        | null;
+      /** Run Id */
+      readonly run_id: string;
+      /**
+       * Schema
+       * @constant
+       */
+      readonly schema: "lab-artifact.v1";
+      /**
+       * @description discriminator enum property added by openapi-typescript
+       * @enum {string}
+       */
+      readonly state: "await_acceptance";
+      /** View */
+      readonly view:
+        | components["schemas"]["LabTripView"]
+        | components["schemas"]["LabGridView"]
+        | components["schemas"]["LabLogicView"]
+        | components["schemas"]["LabClozeView"];
+    };
+    /** LabSourceComparison */
+    readonly LabSourceComparison: {
+      /** Original */
+      readonly original: string;
+      /**
+       * Source Verified
+       * @constant
+       */
+      readonly source_verified: true;
+    };
+    /** LabTripDetails */
+    readonly LabTripDetails: {
+      /** Hours */
+      readonly hours: readonly string[];
+      /** Km */
+      readonly km: readonly string[];
+      /** Total H */
+      readonly total_h: string;
+      /** Total Km */
+      readonly total_km: string;
+    };
+    /** LabTripView */
+    readonly LabTripView: {
+      /** Backkmh */
+      readonly backKmh: number;
+      /**
+       * @description discriminator enum property added by openapi-typescript
+       * @enum {string}
+       */
+      readonly kind: "trip";
+      /** Outhours */
+      readonly outHours: number;
+      /** Outkmh */
+      readonly outKmh: number;
+    };
+    /** LabUnavailable */
+    readonly LabUnavailable: {
+      /** Allowed */
+      readonly allowed: readonly (
+        "reselect" | "source" | "dismiss" | "revise"
+      )[];
+      /** Change */
+      readonly change:
+        | (
+            | "home"
+            | "equal_time"
+            | "grow_blue"
+            | "swap_given"
+            | "stay_out"
+            | "enter_without_badge"
+          )
+        | "cloze";
+      /** Checked Count */
+      readonly checked_count?: number | null;
+      /**
+       * Mode
+       * @constant
+       */
+      readonly mode: "teaching";
+      /** Origin */
+      readonly origin:
+        | components["schemas"]["LabPackOrigin"]
+        | components["schemas"]["LabPageOrigin"];
+      /** Reason Code */
+      readonly reason_code: string;
+      /** Request Id */
+      readonly request_id: string;
+      /** Rev */
+      readonly rev: number;
+      /** Run Id */
+      readonly run_id: string;
+      /**
+       * Schema
+       * @constant
+       */
+      readonly schema: "lab-artifact.v1";
+      /**
+       * @description discriminator enum property added by openapi-typescript
+       * @enum {string}
+       */
+      readonly state: "needs_binding" | "no_witness" | "source_only";
     };
     /** LanguageUpdate */
     readonly LanguageUpdate: {
@@ -15160,6 +15580,63 @@ export interface components {
       readonly reason:
         "concept" | "condition" | "calculation" | "unit" | "interpretation";
     };
+    /** ReasoningLabPreviewRequest */
+    readonly ReasoningLabPreviewRequest: {
+      /** Binding Ref */
+      readonly binding_ref?: string | null;
+      /** Change */
+      readonly change:
+        | (
+            | "home"
+            | "equal_time"
+            | "grow_blue"
+            | "swap_given"
+            | "stay_out"
+            | "enter_without_badge"
+          )
+        | "cloze";
+      /**
+       * Locale
+       * @enum {string}
+       */
+      readonly locale: "en" | "zh-CN";
+      /**
+       * Op
+       * @enum {string}
+       */
+      readonly op: "prepare" | "reveal";
+      /** Origin */
+      readonly origin:
+        | components["schemas"]["LabPackOrigin"]
+        | components["schemas"]["LabPageOrigin"];
+      /** Request Id */
+      readonly request_id: string;
+      /** Rev */
+      readonly rev: number;
+      /** Rule */
+      readonly rule:
+        | (
+            | "simple_mean"
+            | "fixed_time"
+            | "total_rate"
+            | "reverse"
+            | "given"
+            | "converse"
+            | "necessary"
+            | "iff"
+          )
+        | null;
+      /** Run Id */
+      readonly run_id: string;
+    };
+    /**
+     * ReasoningLabPreviewResponse
+     * @description Question, verified comparison, or a reason to reselect the source.
+     */
+    readonly ReasoningLabPreviewResponse:
+      | components["schemas"]["LabPrediction"]
+      | components["schemas"]["LabReveal"]
+      | components["schemas"]["LabUnavailable"];
     /** ReflectionEvidence */
     readonly ReflectionEvidence: {
       /** Count */
@@ -16851,6 +17328,8 @@ export interface components {
     readonly ToolsListResponse: {
       /** Enabled Optional Tools */
       readonly enabled_optional_tools: readonly string[];
+      /** Reasoning Labs Enabled */
+      readonly reasoning_labs_enabled?: boolean;
       /** Tools */
       readonly tools: readonly components["schemas"]["BuiltinToolPayload"][];
     };
@@ -16956,6 +17435,7 @@ export interface components {
        * @default null
        */
       readonly course_id: string | null;
+      readonly course_lab?: components["schemas"]["CourseLabRequest"] | null;
       /**
        * Followup Question Context
        * @default null
@@ -18417,6 +18897,7 @@ export type SchemaConnectObsidianRequest =
   components["schemas"]["ConnectObsidianRequest"];
 export type SchemaConnectWeKnoraRequest =
   components["schemas"]["ConnectWeKnoraRequest"];
+export type SchemaCourseLabRequest = components["schemas"]["CourseLabRequest"];
 export type SchemaCreateCard = components["schemas"]["CreateCard"];
 export type SchemaCreateCourseRequest =
   components["schemas"]["CreateCourseRequest"];
@@ -18572,6 +19053,24 @@ export type SchemaKnowledgeBaseInfo =
   components["schemas"]["KnowledgeBaseInfo"];
 export type SchemaKnowledgeMovePayload =
   components["schemas"]["KnowledgeMovePayload"];
+export type SchemaLabClozeView = components["schemas"]["LabClozeView"];
+export type SchemaLabGridDetails = components["schemas"]["LabGridDetails"];
+export type SchemaLabGridView = components["schemas"]["LabGridView"];
+export type SchemaLabLogicDetails = components["schemas"]["LabLogicDetails"];
+export type SchemaLabLogicRow = components["schemas"]["LabLogicRow"];
+export type SchemaLabLogicView = components["schemas"]["LabLogicView"];
+export type SchemaLabPackComparison =
+  components["schemas"]["LabPackComparison"];
+export type SchemaLabPackOrigin = components["schemas"]["LabPackOrigin"];
+export type SchemaLabPageOrigin = components["schemas"]["LabPageOrigin"];
+export type SchemaLabPrediction = components["schemas"]["LabPrediction"];
+export type SchemaLabResponseKind = components["schemas"]["LabResponseKind"];
+export type SchemaLabReveal = components["schemas"]["LabReveal"];
+export type SchemaLabSourceComparison =
+  components["schemas"]["LabSourceComparison"];
+export type SchemaLabTripDetails = components["schemas"]["LabTripDetails"];
+export type SchemaLabTripView = components["schemas"]["LabTripView"];
+export type SchemaLabUnavailable = components["schemas"]["LabUnavailable"];
 export type SchemaLanguageUpdate = components["schemas"]["LanguageUpdate"];
 export type SchemaLayoutMeasurementMode =
   components["schemas"]["LayoutMeasurementMode"];
@@ -18753,6 +19252,10 @@ export type SchemaReadWritingProjectResponse =
   components["schemas"]["ReadWritingProjectResponse"];
 export type SchemaRealignRequest = components["schemas"]["RealignRequest"];
 export type SchemaReasonCount = components["schemas"]["ReasonCount"];
+export type SchemaReasoningLabPreviewRequest =
+  components["schemas"]["ReasoningLabPreviewRequest"];
+export type SchemaReasoningLabPreviewResponse =
+  components["schemas"]["ReasoningLabPreviewResponse"];
 export type SchemaReflectionEvidence =
   components["schemas"]["ReflectionEvidence"];
 export type SchemaReflectOnWeek = components["schemas"]["ReflectOnWeek"];
@@ -32673,6 +33176,43 @@ export interface operations {
           readonly "application/json": {
             readonly [key: string]: unknown;
           };
+        };
+      };
+      /** @description Validation Error */
+      readonly 422: {
+        headers: {
+          readonly [name: string]: unknown;
+        };
+        content: {
+          readonly "application/json": components["schemas"]["HTTPValidationError"];
+        };
+      };
+    };
+  };
+  readonly preview_lab_api_reasoning_labs_preview_post: {
+    readonly parameters: {
+      readonly query?: never;
+      readonly header?: {
+        readonly Authorization?: string | null;
+      };
+      readonly path?: never;
+      readonly cookie?: {
+        readonly dt_token?: string | null;
+      };
+    };
+    readonly requestBody: {
+      readonly content: {
+        readonly "application/json": components["schemas"]["ReasoningLabPreviewRequest"];
+      };
+    };
+    readonly responses: {
+      /** @description Successful Response */
+      readonly 200: {
+        headers: {
+          readonly [name: string]: unknown;
+        };
+        content: {
+          readonly "application/json": components["schemas"]["ReasoningLabPreviewResponse"];
         };
       };
       /** @description Validation Error */

@@ -1,3 +1,4 @@
+import { IMPORT_INTENT_KEY, readImportIntent } from "@/lib/workbench-entry";
 import fc from "fast-check";
 import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { beforeEach, expect, it, vi } from "vitest";
@@ -68,6 +69,10 @@ it("stays on the picker after an accepted upload fails parsing, then opens the n
   expect(fixture.deleteCourse).not.toHaveBeenCalled();
   fireEvent.click(screen.getByRole("button", { name: "import" }));
   await waitFor(() => expect(fixture.navigate).toHaveBeenCalledExactlyOnceWith("/courses/new-course?material=new-material"));
+  const raw = sessionStorage.getItem(IMPORT_INTENT_KEY);
+  const scope = { principalEpoch: 0, workspace: "study", courseId: "new-course", materialId: "new-material" };
+  expect(readImportIntent(raw, scope, Date.now())?.requestId).toBe(fixture.importCourseWithMaterial.mock.calls[1][2]);
+  expect(readImportIntent(raw, scope, Date.now() + 60_001)).toBeNull();
   expect(fixture.createCourse).not.toHaveBeenCalled();
 });
 
@@ -98,6 +103,7 @@ it("creates only one course for eight originals and adds the other seven to it",
   fireEvent.change(picker, { target: { files } });
   await waitFor(() => expect(fixture.navigate).toHaveBeenCalledExactlyOnceWith("/courses/one?material=first"));
   expect(fixture.importCourseWithMaterial).toHaveBeenCalledTimes(1);
+  expect(sessionStorage.getItem(IMPORT_INTENT_KEY)).toBeNull();
   expect(fixture.uploadCourseMaterial.mock.calls.map(([id, file]) => [id, file])).toEqual(files.slice(1).map(file => ["one", file]));
 });
 

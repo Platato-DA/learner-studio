@@ -2,6 +2,10 @@
 
 Learner Studio is a modified distribution of DeepTutor v1.6.15. This index lists every file that remains modified relative to that upstream tag and where its prominent modification notice lives. Notices for binary and generated public web assets are kept with the source in `docs/legal/web-public/`.
 
+## Run Your Reasoning and conversation recovery
+
+This revision adds three offline Study Pack examples, a verified preview service and an opt-in course tool. Chat displays the observed turn activity and keeps an experiment or source open alongside the conversation. Exact course links now open the authorized Study Desk conversation, preserve its draft and wait for the server to confirm cancellation. The source checkout includes the pack checks and cold acceptance suite.
+
 | File | Notice location | Format reason |
 |---|---|---|
 | `.dockerignore` | inline source comment | hash comment |
@@ -21,6 +25,7 @@ Learner Studio is a modified distribution of DeepTutor v1.6.15. This index lists
 | `CODE_OF_CONDUCT.md` | inline source comment | markdown/html comment |
 | `CONTRIBUTING.md` | inline source comment | markdown/html comment |
 | `LICENSE` | `LICENSE.modification.md` | unknown or unsafe format |
+| `MANIFEST.in` | inline source comment | hash comment |
 | `README.md` | inline source comment | markdown/html comment |
 | `THIRD_PARTY_NOTICES.md` | inline source comment | markdown/html comment |
 | `deeptutor/__version__.py` | inline source comment | hash comment |
@@ -62,6 +67,7 @@ Learner Studio is a modified distribution of DeepTutor v1.6.15. This index lists
 | `deeptutor/api/routers/settings.py` | inline source comment | hash comment |
 | `deeptutor/api/routers/system.py` | inline source comment | hash comment |
 | `deeptutor/api/routers/task_board.py` | inline source comment | hash comment |
+| `deeptutor/api/routers/tools.py` | inline source comment | hash comment |
 | `deeptutor/api/routers/unified_ws.py` | inline source comment | hash comment |
 | `deeptutor/api/routers/workspace.py` | inline source comment | hash comment |
 | `deeptutor/api/run_server.py` | inline source comment | hash comment |
@@ -458,10 +464,12 @@ Learner Studio is a modified distribution of DeepTutor v1.6.15. This index lists
 | `web/features/capabilities/presentation.tsx` | inline source comment | slash comment |
 | `web/features/chat/ChatStateAdapter.tsx` | inline source comment | slash comment |
 | `web/features/chat/components/ChatWorkspace.tsx` | inline source comment | slash comment |
+| `web/features/chat/controllers/buildStartTurnInput.ts` | inline source comment | slash comment |
 | `web/features/chat/controllers/reply-language-save.ts` | inline source comment | slash comment |
 | `web/features/chat/controllers/useChatRouteSession.ts` | inline source comment | slash comment |
 | `web/features/chat/messages/ChatMessageList.tsx` | inline source comment | slash comment |
 | `web/features/chat/messages/UsageFooter.tsx` | inline source comment | slash comment |
+| `web/features/chat/model/start-turn.ts` | inline source comment | slash comment |
 | `web/features/chat/trace/ActivityOrb.tsx` | inline source comment | slash comment |
 | `web/features/chat/trace/TracePresentation.tsx` | inline source comment | slash comment |
 | `web/features/chat/trace/memory.ts` | inline source comment | slash comment |

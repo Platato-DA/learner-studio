@@ -89,6 +89,7 @@ BUILTIN_TOOL_SPECS: tuple[BuiltinToolSpec, ...] = (
     BuiltinToolSpec("exec", "deeptutor.tools.exec_tool:ExecTool"),
     BuiltinToolSpec("learner_task", "deeptutor.tools.learner_task:LearnerTaskTool"),
     BuiltinToolSpec("course_lookup", "deeptutor.tools.course_lookup:CourseLookupTool"),
+    BuiltinToolSpec("run_reasoning_lab", "deeptutor.tools.reasoning_lab:RunReasoningLabTool"),
     BuiltinToolSpec("math_check", "deeptutor.tools.math_check:MathCheckTool"),
     *_specs(
         "deeptutor.tools.workspace",

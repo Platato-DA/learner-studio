@@ -1,2 +1,7 @@
+# Modified for Learner Studio (upstream DeepTutor v1.6.15); see NOTICE and MODIFICATIONS.md.
 recursive-include deeptutor_web *
 recursive-include deeptutor_web/.next *
+include packs/study-pack.v1.schema.json
+include packs/examples/ride.home.json
+include packs/examples/books.blue.json
+include packs/examples/logic.badge.json

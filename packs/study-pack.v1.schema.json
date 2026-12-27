@@ -1,0 +1,81 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Learner Studio public Study Pack v1",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["schema","id","rev","locale","title","profile","source","facts","expect","split"],
+  "properties": {
+    "schema": {"const": 1},
+    "id": {"type":"string","pattern":"^[a-z][a-z0-9-]*(\\.[a-z][a-z0-9-]*)+$","maxLength":64},
+    "rev": {"$ref":"#/$defs/positive"},
+    "locale": {"enum":["en","zh-CN"]},
+    "title": {"$ref":"#/$defs/short"},
+    "profile": {"type":"string"},
+    "source": {"$ref":"#/$defs/source"},
+    "facts": {"type":"object"},
+    "expect": {"type":"object"},
+    "split": {"const":"public_training"}
+  },
+  "oneOf": [
+    {"properties":{
+      "profile":{"const":"trip.home.v1"},
+      "facts":{"$ref":"#/$defs/trip"},"expect":{"$ref":"#/$defs/numeric"}
+    }},
+    {"properties":{
+      "profile":{"const":"cond_prob.grid.v1"},
+      "facts":{"$ref":"#/$defs/counts"},"expect":{"$ref":"#/$defs/numeric"}
+    }},
+    {"properties":{
+      "profile":{"const":"logic.necessity.v1"},
+      "facts":{"$ref":"#/$defs/condition"},"expect":{"$ref":"#/$defs/logical"}
+    }}
+  ],
+  "$defs": {
+    "short":{"type":"string","minLength":1,"maxLength":96,"pattern":"\\S"},
+    "positive":{"type":"integer","minimum":1,"maximum":10000},
+    "source":{
+      "type":"object","additionalProperties":false,
+      "required":["origin","credit","licenseRef","line"],
+      "properties":{
+        "origin":{"const":"original"},"credit":{"$ref":"#/$defs/short"},
+        "licenseRef":{"const":"repo"},
+        "line":{"type":"string","minLength":1,"maxLength":320,"pattern":"\\S"}
+      }
+    },
+    "trip":{
+      "type":"object","additionalProperties":false,
+      "required":["outKmh","backKmh","outHours"],
+      "properties":{
+        "outKmh":{"$ref":"#/$defs/positive"},"backKmh":{"$ref":"#/$defs/positive"},
+        "outHours":{"$ref":"#/$defs/positive"}
+      }
+    },
+    "counts":{
+      "type":"object","additionalProperties":false,
+      "required":["total","starred","both","blueAfter"],
+      "properties":{
+        "total":{"const":100},"starred":{"$ref":"#/$defs/count"},
+        "both":{"$ref":"#/$defs/count"},"blueAfter":{"$ref":"#/$defs/count"}
+      }
+    },
+    "count":{"type":"integer","minimum":1,"maximum":100},
+    "condition":{
+      "type":"object","additionalProperties":false,
+      "required":["event","required"],
+      "properties":{"event":{"$ref":"#/$defs/short"},"required":{"$ref":"#/$defs/short"}}
+    },
+    "numPair":{
+      "type":"array","minItems":2,"maxItems":2,
+      "items":{"type":"string","pattern":"^(0|[1-9][0-9]{0,15})(/[1-9][0-9]{0,15})?$"}
+    },
+    "boolPair":{"type":"array","minItems":2,"maxItems":2,"items":{"type":"boolean"}},
+    "numeric":{
+      "type":"object","additionalProperties":false,"required":["before","after"],
+      "properties":{"before":{"$ref":"#/$defs/numPair"},"after":{"$ref":"#/$defs/numPair"}}
+    },
+    "logical":{
+      "type":"object","additionalProperties":false,"required":["before","after"],
+      "properties":{"before":{"$ref":"#/$defs/boolPair"},"after":{"$ref":"#/$defs/boolPair"}}
+    }
+  }
+}

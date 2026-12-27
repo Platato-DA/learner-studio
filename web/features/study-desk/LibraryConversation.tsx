@@ -17,7 +17,8 @@ import { buildVisiblePath } from '@/lib/message-branches'
 import { readWorkspaceDraft, saveWorkspaceDraft } from '@/lib/workspace-drafts'
 import { recoveryPrincipalEpoch } from '@/lib/recovery-principal'
 import { knowledgeBaseRoute } from '@/lib/resource-routes'
-import { scopedUrl } from '@/lib/workspace-scope'
+import { deskDraftSlot, positiveParam } from '@/lib/workbench-routes'
+import { activeWorkspaceId, scopedUrl } from '@/lib/workspace-scope'
 import { type LibraryCitation, type LibrarySource } from './api'
 import { OutputActions } from './OutputActions'
 import { studyOutcome } from '@/lib/chat-outcome'
@@ -42,7 +43,41 @@ export function libraryAnswer(events: StreamEvent[] | undefined, library: string
   }
 }
 
-export function LibraryConversation({ library, session, workspace, deviceKey, selected, refreshing, openCitation, onSave, prompt, onSources }: {
+export function useDeskSession(library: string, workspace: string, session: string, binding: 'course' | 'study_library') {
+  const { state, loadSession } = useChatStateAdapter()
+  const { setActiveSessionId } = useAppShell()
+  const [ready, setReady] = useState(false)
+  const [slow, setSlow] = useState(false)
+  const [loadError, setLoadError] = useState(false)
+  const [retry, setRetry] = useState(0)
+  const active = state.sessionId === session && (state.workspaceId || '') === workspace &&
+    (binding === 'study_library' ? !state.courseId : 'course:' + state.courseId === library)
+  useEffect(() => {
+    const controller = new AbortController()
+    const epoch = recoveryPrincipalEpoch()
+    const current = () => !controller.signal.aborted && epoch === recoveryPrincipalEpoch() && activeWorkspaceId() === workspace
+    const timer = window.setTimeout(() => setSlow(true), 5000)
+    void loadSession(session, { signal: controller.signal, expected: { library, workspace, binding } })
+      .then(messages => {
+        if (!current()) return
+        if (!messages) { setLoadError(true); return }
+        setActiveSessionId(session)
+        setReady(true)
+      })
+      .catch(() => { if (current()) setLoadError(true) })
+      .finally(() => clearTimeout(timer))
+    return () => { controller.abort(); clearTimeout(timer) }
+  }, [binding, library, loadSession, retry, session, setActiveSessionId, workspace])
+  function retryLoad() {
+    setReady(false)
+    setSlow(false)
+    setLoadError(false)
+    setRetry(value => value + 1)
+  }
+  return { ready, active, slow, loadError, retryLoad }
+}
+
+export function LibraryConversation({ library, session, workspace, deviceKey, selected, refreshing, openCitation, onSave, prompt, onPromptHandled, onSources }: {
   library: string
   session: string
   workspace: string
@@ -53,26 +88,23 @@ export function LibraryConversation({ library, session, workspace, deviceKey, se
   onSave: (messageId: number) => void
   onSources?: () => void
   prompt?: { text: string }
+  onPromptHandled?: () => void
 }) {
   const { copy } = useSpaceCopy()
   const online = useOnlineStatus()
   const { isComposingRef, onCompositionStart, onCompositionEnd } = useImeComposing()
   const { has } = useCapabilityAccess()
-  const { setActiveSessionId } = useAppShell()
+  const { ready, active, slow, loadError, retryLoad } = useDeskSession(library, workspace, session, 'study_library')
   const search = useSearchParams()
-  const { state, loadSession, showCachedSession, sendMessage, cancelStreamingTurn, retryFailedSubmission, resendLastMessage } = useChatStateAdapter()
-  const [ready, setReady] = useState(false)
-  const [slow, setSlow] = useState(false)
-  const [loadError, setLoadError] = useState('')
+  const { state, sendMessage, cancelStreamingTurn, retryFailedSubmission, resendLastMessage } = useChatStateAdapter()
   const [draftError, setDraftError] = useState(false)
   const [draftReady, setDraftReady] = useState(false)
-  const [retry, setRetry] = useState(0)
   const [draft, setDraft] = useState('')
   const [web, setWeb] = useState(false)
   const [sending, setSending] = useState(false)
-  const active = state.sessionId === session && (state.workspaceId || '') === workspace
   const busy = active && (state.isStreaming || sending)
-  const draftSlot = `study-desk:${library}:${session}`
+  const draftSlot = deskDraftSlot(library, session, search.get('draft'))
+  const [incompatible, setIncompatible] = useState(false)
   const scrollKey = `${deviceKey}:scroll:${session}`
   const root = useRef<HTMLDivElement>(null)
   const textarea = useRef<HTMLTextAreaElement>(null)
@@ -84,26 +116,35 @@ export function LibraryConversation({ library, session, workspace, deviceKey, se
   const [initialPosition] = useState(() => readDeskState(scrollKey, -1))
 
   useEffect(() => {
-    const controller = new AbortController()
-    setActiveSessionId(session)
-    setSlow(false)
-    const slowTimer = window.setTimeout(() => setSlow(true), 5000)
-    setReady(false)
-    if (showCachedSession(session)) setReady(true)
-    void loadSession(session, { signal: controller.signal })
-      .then(() => { if (!controller.signal.aborted) setReady(true) })
-      .catch(error => { if (!controller.signal.aborted) setLoadError(error.message || String(error)) })
-    return () => { controller.abort(); clearTimeout(slowTimer) }
-  }, [loadSession, retry, session, setActiveSessionId, showCachedSession])
-
-  useEffect(() => {
     let active = true
+    setDraftReady(false)
     void readWorkspaceDraft(workspace, draftSlot)
-      .then(saved => { if (active) setDraft(saved?.text ?? '') })
+      .then(saved => {
+        if (!active) return
+        setIncompatible(Boolean(saved?.attachments.length))
+        setDraft(saved?.text ?? '')
+      })
       .catch(() => { if (active) setDraftError(true) })
       .finally(() => { if (active) setDraftReady(true) })
     return () => { active = false }
   }, [draftSlot, workspace])
+
+  useEffect(() => {
+    const flush = (event: Event) => {
+      const pending = draftWrites.current.then(async () => {
+        if (!textarea.current?.value || !navigator.storage?.estimate) return
+        // Browsers can acknowledge a small IndexedDB write from reserved space
+        // even after the origin has exceeded its quota. Keep the editor open.
+        const space = await navigator.storage.estimate().catch(() => undefined)
+        if (space?.quota !== undefined && space.usage !== undefined && space.usage > space.quota)
+          throw new DOMException('Draft storage full', 'QuotaExceededError')
+      })
+      const writes = (event as CustomEvent<Promise<void>[]>).detail
+      writes.push(pending)
+    }
+    window.addEventListener('deeptutor:before-workspace-switch', flush)
+    return () => window.removeEventListener('deeptutor:before-workspace-switch', flush)
+  }, [])
 
   function changeDraft(text: string) {
     setDraft(text)
@@ -115,18 +156,19 @@ export function LibraryConversation({ library, session, workspace, deviceKey, se
         },
       }),
     )
-    void draftWrites.current.catch(() => setDraftError(true))
+    void draftWrites.current.then(() => setDraftError(false), () => setDraftError(true))
   }
 
   const seenPrompt = useRef<typeof prompt>(undefined)
   useEffect(() => {
-    if (!draftReady || !prompt || seenPrompt.current === prompt) return
+    if (!active || !ready || !draftReady || draftError || incompatible || !prompt || seenPrompt.current === prompt || draft.trim()) return
     seenPrompt.current = prompt
-    if (!draft.trim()) changeDraft(prompt.text)
+    changeDraft(prompt.text)
+    onPromptHandled?.()
     textarea.current?.focus()
     // The prompt is handled once. Editing the draft must not append it again.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [draftReady, prompt])
+  }, [active, ready, draftReady, draftError, incompatible, prompt])
 
   useLayoutEffect(() => {
     const node = root.current
@@ -151,19 +193,20 @@ export function LibraryConversation({ library, session, workspace, deviceKey, se
     return () => observer.disconnect()
   }, [active, initialPosition, ready])
 
+  const messages = active && ready ? buildVisiblePath(state.messages, state.selectedBranches).messages.filter(message => message.role !== 'system') : []
+  const answerId = positiveParam(search, 'answer')
+  const message = answerId && messages.find(row => row.id === answerId && row.role === 'assistant')
+  const citationId = search.get('source')
   useEffect(() => {
-    const messageId = search.get('answer')
-    const citationId = search.get('source')
-    const key = `${messageId}:${citationId}`
-    if (!active || !ready || !messageId || !citationId || openedCitation.current === key) return
-    const message = state.messages.find(row => String(row.id) === messageId)
-    const citation = libraryAnswer(message?.events, library).citations.find(row => row.id === citationId)
-    if (citation) {
-      openedCitation.current = key
-      root.current?.querySelector(`[data-answer="${message?.id}"]`)?.scrollIntoView({ block: 'nearest', behavior: 'instant' })
-      openCitation(citation)
+    const key = `${answerId}:${citationId}`
+    if (!message || openedCitation.current === key) return
+    openedCitation.current = key
+    root.current?.querySelector(`[data-answer="${answerId}"]`)?.scrollIntoView({ block: 'nearest', behavior: 'instant' })
+    if (citationId) {
+      const citation = libraryAnswer(message.events, library).citations.find(row => row.id === citationId)
+      if (citation) openCitation(citation)
     }
-  }, [active, library, openCitation, ready, search, state.messages])
+  }, [answerId, citationId, library, message, openCitation])
 
   async function send() {
     const question = draft.trim()
@@ -189,7 +232,8 @@ export function LibraryConversation({ library, session, workspace, deviceKey, se
     }
   }
 
-  const messages = active && ready ? buildVisiblePath(state.messages, state.selectedBranches).messages.filter(message => message.role !== 'system') : []
+  const canEdit = ready && active && draftReady && !incompatible
+  const modelSettings = !has('llm') && <Link href={scopedUrl('/settings/llm', workspace)} className="text-sm underline">{copy('模型设置', 'Model settings')}</Link>
   const lastMessage = messages.at(-1)
   const showFailedTurnRetry = ready && active && !busy && state.lastTurnFailed &&
     !(lastMessage?.role === 'assistant' && studyOutcome(lastMessage.events ?? [])) && !messages.some(message => message.failedSubmission)
@@ -202,10 +246,13 @@ export function LibraryConversation({ library, session, workspace, deviceKey, se
     }}>
       <div className="mx-auto max-w-3xl space-y-5">
         {loadError ? <div role="alert" className="text-sm"><p>{copy('无法打开对话，请重试。', 'The conversation could not be opened. Try again.')}</p>
-          <button className={secondaryClass} onClick={() => { setLoadError(''); setRetry(value => value + 1) }}>{copy('重试', 'Try again')}</button>
+          <button className={secondaryClass} onClick={retryLoad}>{copy('重试', 'Try again')}</button>
         </div> : !ready || !active ? <div role="status">{copy('正在打开对话…', 'Opening conversation…')}
-          {slow && <button type="button" className={secondaryClass} onClick={() => setRetry(value => value + 1)}>{copy('重试', 'Try again')}</button>}
+          {slow && <button type="button" className={secondaryClass} onClick={retryLoad}>{copy('重试', 'Try again')}</button>}
         </div> : null}
+        {ready && active && search.has('answer') && !message && <p role="status" className="text-sm">
+          {copy('这条回答在当前对话分支中不可用。', 'This answer is unavailable in the current branch.')}
+        </p>}
         {messages.map((message, index) => {
           const answer = libraryAnswer(message.events, library)
           const assistant = message.role === 'assistant'
@@ -262,16 +309,33 @@ export function LibraryConversation({ library, session, workspace, deviceKey, se
           </div>}
       </div>
     </div>
-    <form className="shrink-0 border-t border-[var(--border)] bg-[var(--background)] px-4 py-3" onSubmit={event => { event.preventDefault(); void send() }}>
+    {prompt && !canEdit && <div className="p-4 text-sm">
+      {prompt.text} <button type="button" className={secondaryClass} onClick={onPromptHandled}>{copy('放弃问题', 'Dismiss question')}</button>
+    </div>}
+    {ready && active && incompatible && <p role="alert" className="p-4">
+      {copy('本库对话不支持图片附件。原稿已保留，请返回原页。', 'Library chat cannot accept images. Your draft is saved. Return to the source page.')}
+    </p>}
+    {!canEdit && modelSettings && <div className="px-4 py-2">{modelSettings}</div>}
+    {canEdit && <form className="shrink-0 border-t border-[var(--border)] bg-[var(--background)] px-4 py-3" onSubmit={event => { event.preventDefault(); void send() }}>
       <div className="mx-auto max-w-3xl space-y-2">
         <div className="flex flex-wrap items-center justify-between gap-1 text-xs text-[var(--muted-foreground)]">
           <span aria-live="polite">{copy(`已选 ${selected.length} 项资料`, `${selected.length} sources selected`)}</span>
           <label className="inline-flex min-h-9 items-center gap-2"><input type="checkbox" checked={web} disabled={busy}
             className="accent-[var(--studio-accent)]" onChange={event => setWeb(event.target.checked)} />{copy('补充网页', 'Supplement with web')}</label>
         </div>
+        {prompt && <div className="flex flex-wrap items-center gap-2 text-sm">
+          <span>{prompt.text}</span>
+          <button type="button" className={secondaryClass} disabled={sending || draft.length + prompt.text.length + 2 > 12000}
+            onClick={() => {
+              changeDraft([draft, prompt.text].filter(Boolean).join('\n\n'))
+              onPromptHandled?.()
+              textarea.current?.focus()
+            }}>{copy('插入问题', 'Insert question')}</button>
+          <button type="button" className={secondaryClass} onClick={onPromptHandled}>{copy('放弃问题', 'Dismiss question')}</button>
+        </div>}
         <textarea ref={textarea} className={fieldClass} rows={2} maxLength={12000} value={draft}
           aria-label={copy('输入问题', 'Question')} placeholder={copy('问问这本资料库…', 'Ask this library…')}
-          disabled={!draftReady || sending} onChange={event => changeDraft(event.target.value)}
+          disabled={!ready || !active || !draftReady || sending} onChange={event => changeDraft(event.target.value)}
           onCompositionStart={onCompositionStart} onCompositionEnd={onCompositionEnd}
           onKeyDown={event => {
             if (shouldSubmitOnEnter(event, isComposingRef.current) && has('llm')) {
@@ -280,11 +344,11 @@ export function LibraryConversation({ library, session, workspace, deviceKey, se
           }} />
         <div className="flex flex-wrap items-center justify-end gap-2">
           {draftError && <span role="alert" className="text-xs text-[var(--destructive)]">{copy('草稿存储不可用。', 'Draft storage is unavailable.')}</span>}
-          {!has('llm') && <Link href={scopedUrl('/settings/llm', workspace)} className="text-sm underline">{copy('模型设置', 'Model settings')}</Link>}
+          {modelSettings}
           {busy ? <button type="button" className={secondaryClass} disabled={!state.isStreaming} onClick={() => void cancelStreamingTurn()}>{copy('停止', 'Stop')}</button>
             : <button className={primaryClass} disabled={!online || !!loadError || !ready || !active || refreshing || !draft.trim() || !has('llm')}>{copy('发送', 'Send')}</button>}
         </div>
       </div>
-    </form>
+    </form>}
   </div>
 }

@@ -17,6 +17,8 @@ import type { StudyCourse } from '@/lib/courses-api'
 import type { SessionSummary } from '@/lib/session-api'
 import { fieldClass, primaryClass, secondaryClass } from './shared'
 import { useWorkbenchCopy } from './workbench-copy'
+import { useCourseSource } from './reasoning/WorkbenchEntry'
+import { railCopy } from './launch/rail-copy'
 import { useSpaceCopy } from './space-copy'
 
 const RECENT_CHATS_SHOWN = 5
@@ -36,7 +38,8 @@ export function CourseChatRail({
 }) {
   const { t } = useTranslation()
   const copy = useWorkbenchCopy()
-  const { copy: ux } = useSpaceCopy()
+  const { copy: ux, language } = useSpaceCopy()
+  const labels = railCopy[language]
   const router = useRouter()
   const workspace = activeWorkspaceId()
   const draftKey = courseRecoveryKey(workspace, course.id, 'question')
@@ -53,6 +56,7 @@ export function CourseChatRail({
     .slice(0, RECENT_CHATS_SHOWN)
   const scope = courseScope(course.id)
   const returnTo = `/courses/${encodeURIComponent(course.id)}${section ? `#${section}` : ''}`
+  const directUrl = useCourseSource(course.id, workspace) ?? studioConversationHref({ workspace, scope, returnTo })
   const chatUrl = studioConversationHref({ workspace, scope, sessionId: recent[0]?.session_id, returnTo })
 
   const ask = async () => {
@@ -99,6 +103,13 @@ export function CourseChatRail({
           </p>
         </div>
       </div>
+
+      <Link href={directUrl} prefetch={false} className={`${primaryClass} mt-3 w-full`}
+        onClick={event => {
+          if (staging || (question.trim() && !window.confirm(labels.leaveDraft))) event.preventDefault()
+        }}>
+        {labels.direct}<ArrowUpRight size={14} aria-hidden />
+      </Link>
 
       {recent.length > 0 ? (
         <div className="mt-3">
@@ -156,7 +167,7 @@ export function CourseChatRail({
           </p>
         ) : null}
         {question.trim() ? (
-          <button type="button" onClick={() => void ask()} disabled={staging} className={`${primaryClass} mt-2 w-full`}>
+          <button type="button" onClick={() => void ask()} disabled={staging} className={`${secondaryClass} mt-2 w-full`}>
             {ux('带草稿进入对话', 'Open chat with draft')}
             <SendHorizonal size={14} aria-hidden />
           </button>

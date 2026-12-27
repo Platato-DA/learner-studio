@@ -3,6 +3,12 @@
 
 [简体中文](#贡献指南) · [Quick start](docs-for-user/QUICKSTART.md) · [Security reports](SECURITY.md)
 
+## Contribute a Study Pack
+
+Show two methods that agree until you change one condition. You can describe an original example in the [counterexample form](.github/ISSUE_TEMPLATE/counterexample.yml) without installing anything. Leave private course materials and personal data out of public issues.
+
+For a file contribution, run `python -m deeptutor.packs check` from this checkout. The checker uses only Python's standard library. Follow the [one-file guide](packs/SCHEMA.md) to reproduce `E_EXPECT /expect/after/1` and fix it, then check your own `packs/examples/<id>.json` by passing its path. Include the original sentence, credit and an independent derivation. Reviewers check the meaning, rights and visibility of each example before it can become a built-in lab.
+
 ## Report a problem
 
 Use a repository issue template for installation, learning quality, documentation or feature ideas. Share the app version, operating system and exact step where you got stuck. For a citation issue, include the expected source location and a short example you have permission to share. An original sample or a small invented file makes a good reproduction. Use the [private reporting process](SECURITY.md) for security and privacy problems.
@@ -40,6 +46,8 @@ Learner Studio distributes the project, including contributions, under [AGPL-3.0
 
 ## 贡献指南
 
+- **贡献一条反例。** 写出两种算法原本何时同答，只改一个条件，让它们分开。无需安装即可用[反例表单](.github/ISSUE_TEMPLATE/counterexample.yml)描述原创例子。请勿上传私有讲义或个人信息。
+- **离线试算。** 在仓根运行 `python -m deeptutor.packs check`。按[单文件指南](packs/SCHEMA.md)复制骑行题，将副本的 `"15"` 改为 `"20"`，在命令末尾加上副本路径。看到 `E_EXPECT /expect/after/1` 后改回重跑。新例只需一份 `packs/examples/<id>.json`，附上署名、原句和独立推导。题意、授权和题前提示须另行复核。
 - 安装问题、课内引用、教学反馈或文档问题可用仓库模板。写清版本、系统、复现步骤、期望与实际结果。尽量用原创示例或自编资料，保护私人课件、账号和密钥。[安全问题请私下报告](SECURITY.md#安全问题报告)。
 - 源码开发使用 Python 3.12 和 Node.js 22。先按上方命令安装依赖，再用 `learner-studio start --dev` 启动。测试时可通过 `--home` 指定独立数据目录。
 - 提交请求应说明解决的学习者问题、改了什么以及实际通过的检查。说明模型是真实调用还是替身，安装环境是实机还是模拟。界面截图请清除私人信息。

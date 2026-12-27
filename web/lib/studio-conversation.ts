@@ -150,6 +150,8 @@ export function shouldWriteStudioSessionUrl({
   currentRouteDraft: boolean;
 }): boolean {
   if (!stateSessionId || routeSessionId || stateSessionId === entrySessionId) return false;
+  // Embedded course history on the desk is owned by its conversation query.
+  if (typeof window !== "undefined" && window.location.pathname.startsWith("/study-desk/")) return false;
   if (!studioChat) return true;
   return currentRouteDraft || stateScope === requestedScope;
 }
@@ -171,7 +173,7 @@ export function studioReturnPath(value: string | null, allowConversation = false
 }
 
 export function studioConversationHref({
-  workspace, scope, sessionId, embedded = false, taskId, card, returnTo,
+  workspace, scope, sessionId, embedded = false, taskId, card, returnTo, answer,
 }: {
   workspace: string;
   scope?: string;
@@ -180,6 +182,7 @@ export function studioConversationHref({
   taskId?: string;
   card?: string | null;
   returnTo?: string;
+  answer?: number;
 }): string {
   const query = new URLSearchParams();
   if (scope) {
@@ -190,6 +193,7 @@ export function studioConversationHref({
   if (taskId) query.set("task", taskId);
   if (card) query.set("card", card);
   if (returnTo) query.set("return", returnTo);
+  if (sessionId && answer && Number.isSafeInteger(answer) && answer > 0) query.set("answer", String(answer));
   if (embedded && sessionId) query.set("conversation", sessionId);
   if (!embedded) query.set("from", "studio");
   const path = embedded ? "/studio" : sessionId ? `/chat/${encodeURIComponent(sessionId)}` : "/chat";

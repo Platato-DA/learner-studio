@@ -521,3 +521,14 @@ describe('CourseCitationCards', () => {
   })
 
 })
+
+it('opens only the settled source in an active workbench without a dialog', () => {
+  const open = vi.fn()
+  render(<CourseCitationCards courseId="statistics"
+    events={[...events([source('old', { title: 'Draft source' })]), settled({ citations: [source('kp_1')] })]}
+    studyNavigation={{ workspace: 'study', conversationHref: '/chat/S', navigate: vi.fn(), onOpenCitation: open }} />)
+  expect(screen.queryByText('Draft source')).toBeNull()
+  fireEvent.click(screen.getByRole('button', { name: /Confidence intervals/ }))
+  expect(open).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ pointId: 'kp_1', page: 12 }))
+  expect(screen.queryByRole('dialog')).toBeNull()
+})

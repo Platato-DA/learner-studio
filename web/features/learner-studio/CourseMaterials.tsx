@@ -1,6 +1,7 @@
 'use client'
 
 import { useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from 'react'
+import dynamic from 'next/dynamic'
 import { useTranslation } from 'react-i18next'
 import { AlertTriangle, Check, FileText, PencilLine, RefreshCw, Trash2, Undo2 } from 'lucide-react'
 import { courseRecoveryKey, readCourseValue, storeCourseValue } from '@/lib/course-recovery'
@@ -32,6 +33,11 @@ import {
   type SameBytesConfirmationDetails,
 } from '@/lib/course-materials-api'
 import { importMaterialBatch, materialDropHandlers } from '@/lib/course-material-batch'
+import { IMPORT_INTENT_KEY, readImportIntent, usePublishSource, type StudyTarget } from '@/lib/workbench-entry'
+import { courseSourceHref } from '@/lib/workbench-routes'
+import { browserStorage } from '@/shared/storage'
+import { recoveryPrincipalEpoch } from '@/lib/recovery-principal'
+import { railCopy } from './launch/rail-copy'
 import { captureClientBoundary } from '@/lib/client-cache'
 import { ImportPrivacy } from './ImportPrivacy'
 import { CitationOcrWarning } from './CitationOcrWarning'
@@ -46,12 +52,23 @@ import { pickFirstCitation } from './first-citation'
 import { ApiError } from '@/shared/api/errors'
 import { fieldClass, primaryClass, useAccountEpoch, secondaryClass } from './shared'
 import { useStudioCopy, type StudioCopy } from './copy'
-import { SourceConversationAction } from './SourceConversationAction'
 import { CourseGlossary } from './CourseGlossary'
-import { CoursePractice } from './CoursePractice'
-import { CourseHumanitiesAnalysis, StudyFromSource } from './CourseHumanitiesAnalysis'
+
+const WorkbenchEntry = dynamic(() => import('./reasoning/WorkbenchEntry').then(m => m.WorkbenchEntry), {
+  ssr: false,
+  loading: function LoadingWorkbench() { return <p role="status">{railCopy[useSpaceCopy().language].loading}</p> },
+})
+const SourceConversationAction = dynamic(() => import('./SourceConversationAction').then(m => m.SourceConversationAction))
+const CourseHumanitiesAnalysis = dynamic(() => import('./CourseHumanitiesAnalysis').then(m => m.CourseHumanitiesAnalysis))
+const StudyFromSource = dynamic(() => import('./CourseHumanitiesAnalysis').then(m => m.StudyFromSource))
 
 type MaterialsCopy = StudioCopy['courseware']
+
+// The graded practice dialog and a local source check are independent entry points.
+const CoursePractice = dynamic(() => import('./CoursePractice').then(module => module.CoursePractice), {
+  ssr: false,
+  loading: function LoadingPractice() { return <p role="status">{useStudioCopy().copy.courseware.loading}</p> },
+})
 
 export type CourseMaterialsReadiness = {
   courseId: string
@@ -265,7 +282,8 @@ function pagePrompt(text: string, visualText: string | undefined, ux: SpaceCopy,
  * points. The first readable page is discovered from the server's page rows;
  * knowledge points are intentionally not part of this path.
  */
-function MaterialPageActions({ courseId, material, workspace, copy, ux }: {
+function MaterialPageActions({ courseId, material, workspace, copy, ux, denied }: {
+  denied: (error: unknown) => boolean
   courseId: string
   material: CourseMaterial
   workspace: string
@@ -287,9 +305,9 @@ function MaterialPageActions({ courseId, material, workspace, copy, ux }: {
         return { page: row.number, text: page.text, visualText: page.visual_text }
       })
       .then(result => { if (current && result) setTarget(result) })
-      .catch(() => undefined)
+      .catch(error => { if (current) denied(error) })
     return () => { current = false }
-  }, [courseId, material.id, material.version, material.updated_at])
+  }, [courseId, material.id, material.version, material.updated_at, denied])
   if (!target) return null
   const reference = copy.pageRef(material.page_kind, target.page)
   const excerpt = pagePrompt(target.text, target.visualText, ux)
@@ -332,6 +350,7 @@ interface PagePanel {
 
 type CourseMaterialsProps = {
   courseId: string
+  onAccessDenied?: () => void
   active?: boolean
   visible?: boolean
   humanities?: boolean
@@ -357,7 +376,16 @@ type CourseMaterialsProps = {
 export function CourseMaterials(props: CourseMaterialsProps) {
   const accountEpoch = useAccountEpoch()
   const workspace = activeWorkspaceId()
-  return <CourseMaterialsView key={JSON.stringify([accountEpoch, workspace, props.courseId])} {...props} workspace={workspace} />
+  const scope = JSON.stringify([accountEpoch, workspace, props.courseId])
+  const [blocked, setBlocked] = useState<string>()
+  const { copy } = useSpaceCopy()
+  const { onAccessDenied } = props
+  const deny = useCallback(() => {
+    setBlocked(scope)
+    onAccessDenied?.()
+  }, [scope, onAccessDenied])
+  if (blocked === scope) return <p role="alert">{copy('无权限或课程不存在', 'Access denied or course not found.')}</p>
+  return <CourseMaterialsView key={scope} {...props} workspace={workspace} onAccessDenied={deny} />
 }
 
 function CourseMaterialsView({
@@ -365,12 +393,13 @@ function CourseMaterialsView({
   active = true,
   humanities = false,
   renderPractice,
+  onAccessDenied,
   onReadinessChange,
   view = 'all',
   action: headerAction,
   visible = true,
   workspace,
-}: CourseMaterialsProps & { workspace: string }) {
+}: CourseMaterialsProps & { workspace: string; onAccessDenied: () => void }) {
   const { copy, locale } = useStudioCopy()
   const { copy: ux } = useSpaceCopy()
   const { t } = useTranslation()
@@ -407,6 +436,8 @@ function CourseMaterialsView({
   const [removeFailed, setRemoveFailed] = useState(false)
   const [confirming, setConfirming] = useState<{ materialId: string; pointId: string } | null>(null)
   const [panel, setPanel] = useState<PagePanel | null>(null)
+  const [quiz, setQuiz] = useState<{ target: Extract<StudyTarget, { kind: 'page' }>; scan: boolean } | null>(null)
+  const quizLabel = railCopy[locale.startsWith('zh') ? 'zh' : 'en'].quiz
   const [viewedPages, setViewedPages] = useState<Record<string, { version: string; number: number }>>({})
   const [humanitiesLocation, setHumanitiesLocation] = useState<{ materialId: string; page: number } | null>(null)
   const [choosePractice, setChoosePractice] = useState(false)
@@ -420,6 +451,12 @@ function CourseMaterialsView({
   const headingRef = useRef<HTMLHeadingElement | null>(null)
   const requestRef = useRef(0)
   const selectionRevision = useRef(0)
+
+  const denied = useCallback((error: unknown) => {
+    if (!(error instanceof ApiError) || ![401, 403, 404].includes(error.status ?? 0)) return false
+    onAccessDenied()
+    return true
+  }, [onAccessDenied])
 
   async function selectMaterial(id: string, userChoice = true) {
     if (userChoice) selectionRevision.current++
@@ -459,12 +496,12 @@ function CourseMaterialsView({
         file.id === previous.materialId && file.version === previous.version) ? previous : null)
       setLoadFailed(false)
       return payload.materials
-    } catch {
-      if (isCurrent()) setLoadFailed(true)
+    } catch (error) {
+      if (isCurrent() && !denied(error)) setLoadFailed(true)
     } finally {
       if (isCurrent()) setLoading(false)
     }
-  }, [courseId])
+  }, [courseId, denied])
 
   const refreshMaterials = useCallback(() => { void load(undefined, true) }, [load])
 
@@ -499,6 +536,7 @@ function CourseMaterialsView({
       void Promise.allSettled(pending.map(material => getCourseMaterial(courseId, material.id)))
         .then(outcomes => {
           if (!active) return
+          if (outcomes.some(result => result.status === 'rejected' && denied(result.reason))) return
           const results = outcomes.flatMap(outcome => outcome.status === 'fulfilled' ? [outcome.value] : [])
           if (!results.length) return
           setJobs(current => {
@@ -519,7 +557,7 @@ function CourseMaterialsView({
       active = false
       window.clearInterval(timer)
     }
-  }, [materials, courseId])
+  }, [materials, courseId, denied])
 
   const linked = link && linkedOriginal(link, materials)
   const selectedId = linked?.id ?? chosenId
@@ -577,6 +615,33 @@ function CourseMaterialsView({
     .map(option => option.point.id)), [practiceOptions, selected?.id])
   const knowledgePointCount = practiceOptions.length
   const readingMaterial = selected && hasReadablePages(selected) ? selected : undefined
+  const explicitPage = lastPage?.version === selected?.version ? lastPage?.number : undefined
+  const sourcePage = explicitPage ?? (action?.materialId === selected?.id ? action?.page : undefined)
+  usePublishSource(courseId, workspace, readingMaterial?.version ? courseSourceHref({
+    kind: 'page', courseId, materialId: readingMaterial.id, version: readingMaterial.version, page: sourcePage ?? selectedPage,
+  }, workspace) : undefined)
+  const startQuiz = useCallback((material: CourseMaterial, page?: number) => {
+    setQuiz({
+      target: { kind: 'page', courseId, materialId: material.id, version: material.version, page: page ?? 1 },
+      scan: !page,
+    })
+  }, [courseId])
+  useEffect(() => {
+    const raw = browserStorage.readRaw('session', IMPORT_INTENT_KEY)
+    if (!raw) return
+    const query = new URLSearchParams(window.location.search)
+    const explicit = ['citation', 'conversation', 'point', 'page', 'version'].some(key => query.has(key))
+    // An explicit destination wins even while a new file is being parsed.
+    if (!explicit && (loading || (selected && waitingForFirstPages(selected)))) return
+    browserStorage.removeRaw('session', IMPORT_INTENT_KEY)
+    if (explicit || !visible || !active || view === 'points' || !readingMaterial || loadFailed || invalidLink ||
+        headerAction || selectionRevision.current || readingMaterial.course_id !== courseId) return
+    if (readImportIntent(raw, {
+      principalEpoch: recoveryPrincipalEpoch(), workspace, courseId, materialId: readingMaterial.id,
+    }, Date.now())) startQuiz(readingMaterial)
+  }, [active, visible, view, loading, selected, readingMaterial, workspace, courseId, headerAction, invalidLink, loadFailed, startQuiz])
+  const quizMaterial = quiz && materials.find(item => item.id === quiz.target.materialId && item.version === quiz.target.version)
+  const quizOpen = Boolean(quizMaterial && visible)
   const readableWithoutPoints = !loading && !firstCitation && knowledgePointCount === 0
     && readable.length > 0
   const glossaryRevision = materials.filter(material => !inFlight(material))
@@ -616,11 +681,12 @@ function CourseMaterialsView({
       .then(payload => {
         if (active && payload.version === version) setPageRows(current => ({ ...current, [materialId]: { version, rows: payload.pages } }))
       })
-      .catch(() => {
+      .catch(error => {
+        if (active && denied(error)) return
         if (active) setPageRows(current => ({ ...current, [materialId]: { version, rows: null } }))
       })
     return () => { active = false }
-  }, [selected, pageRows, courseId, humanities, view])
+  }, [selected, pageRows, courseId, humanities, view, denied])
 
   // The first-citation card can belong to a material other than the selected
   // one. Its page row carries the low-confidence reason, so load that small
@@ -635,11 +701,12 @@ function CourseMaterialsView({
       .then(payload => {
         if (active && payload.version === version) setPageRows(current => ({ ...current, [materialId]: { version, rows: payload.pages } }))
       })
-      .catch(() => {
+      .catch(error => {
+        if (active && denied(error)) return
         if (active) setPageRows(current => ({ ...current, [materialId]: { version, rows: null } }))
       })
     return () => { active = false }
-  }, [firstCitation, selected?.id, pageRows, courseId, humanities, view])
+  }, [firstCitation, selected?.id, pageRows, courseId, humanities, view, denied])
 
   const selectedPageRows = selected ? pageRows[selected.id] : undefined
   const selectedRows = selectedPageRows?.version === selected?.version ? selectedPageRows?.rows : undefined
@@ -708,6 +775,7 @@ function CourseMaterialsView({
       if (selectionRevision.current === selection) selectMaterial(payload.material.id, false)
       setSameBytesUpload(null)
     } catch (uploadError) {
+      if (denied(uploadError)) return
       const confirmation = courseMaterialConfirmationFromError(uploadError)
       if (!confirmReplace && confirmation) {
         setSameBytesUpload({ file, details: confirmation })
@@ -737,12 +805,16 @@ function CourseMaterialsView({
     setUploading(true)
     setFileProblem(null)
     try {
-      const failures = await importMaterialBatch(files, file => uploadCourseMaterial(courseId, file, capability?.max_bytes), receipt => {
+      let blocked = false
+      const failures = await importMaterialBatch(files, file => uploadCourseMaterial(courseId, file, capability?.max_bytes).catch(error => {
+        if (boundary.isCurrent() && denied(error)) blocked = true
+        throw error
+      }), receipt => {
         applyFileReceipt(receipt)
         if (selectionRevision.current === selection) selectMaterial(receipt.material.id, false)
         setBatchProgress(previous => ({ ...previous, ids: [...previous.ids, receipt.material.id] }))
-      }, boundary.isCurrent)
-      if (boundary.isCurrent()) setBatchProblems(failures.map(({ file, error }) => ({
+      }, () => !blocked && boundary.isCurrent())
+      if (!blocked && boundary.isCurrent()) setBatchProblems(failures.map(({ file, error }) => ({
         file, message: courseMaterialConfirmationFromError(error)
           ? ux('原件已存在。请确认是否重新读取。', 'An identical original exists. Confirm whether to read it again.')
           : describeCourseFileError(error, ux) ?? copy.courseware.uploadFailure,
@@ -763,6 +835,7 @@ function CourseMaterialsView({
         courseId, target.material.id, target.file, target.material.version, capability?.max_bytes,
       ))
     } catch (replacementError) {
+      if (denied(replacementError)) return
       const rejectionCopy = describeCourseFileError(replacementError, ux)
       if (rejectionCopy) {
         setFileProblem({ text: `${target.file.name} · ${rejectionCopy}` })
@@ -776,7 +849,8 @@ function CourseMaterialsView({
         setFileProblem({
           text: `${detail} ${ux('已从服务器刷新当前原件。', 'The current file has been refreshed from the server.')}`,
         })
-      } catch {
+      } catch (error) {
+        if (denied(error)) return
         setFileProblem({
           text: `${detail} ${ux('请重试读取当前原件。', 'Try reading the current file again.')}`,
           retry: { kind: 'readback', materialId: target.material.id },
@@ -801,8 +875,9 @@ function CourseMaterialsView({
     try {
       applyFileReceipt(await getCourseMaterial(courseId, retry.materialId))
       setFileProblem(null)
-    } catch {
+    } catch (error) {
       // Re-reading a lost receipt must never send the replacement again.
+      denied(error)
     } finally {
       filePending.current = false
       setReplacing(false)
@@ -820,6 +895,7 @@ function CourseMaterialsView({
         : await retryCourseMaterial(courseId, material.id)
       applyFileReceipt(payload)
     } catch (error) {
+      if (denied(error)) return
       if (recipient && error instanceof ApiError && error.code === 'vision_recipient_changed') {
         setVisionTarget({ material, changed: true })
       } else if (recipient && error instanceof ApiError && error.status === 409) {
@@ -843,8 +919,8 @@ function CourseMaterialsView({
       setPanel(current => current?.materialId === material.id ? null : current)
       setRemoval(null)
       requestAnimationFrame(() => headingRef.current?.focus({ preventScroll: true }))
-    } catch {
-      setRemoveFailed(true)
+    } catch (error) {
+      if (!denied(error)) setRemoveFailed(true)
     } finally {
       setRemoving(false)
     }
@@ -866,12 +942,12 @@ function CourseMaterialsView({
         const { text, visual_text, visual_read, images, reason } = payload.page
         return { ...current, text, visualText: visual_text, visualRead: visual_read, images, reason, loading: false }
       })
-    } catch {
-      if (request === pageRequest.current) {
+    } catch (error) {
+      if (request === pageRequest.current && !denied(error)) {
         setPanel(current => current ? { ...current, failed: true, loading: false } : current)
       }
     }
-  }, [courseId])
+  }, [courseId, denied])
 
   useEffect(() => {
     if (!action || handledAction.current === action || loading || invalidLink) return
@@ -919,7 +995,7 @@ function CourseMaterialsView({
       const first = pages.find(page => page.status === 'available' || page.status === 'partial')
       if (first) read(first.number)
       else setActionError(copy.courseware.noPoints)
-    }).catch(() => { if (activeRequest && request === pageRequest.current) setActionError(copy.courseware.loadFailure) })
+    }).catch(error => { if (activeRequest && request === pageRequest.current && !denied(error)) setActionError(copy.courseware.loadFailure) })
     return () => { activeRequest = false }
   // The request is new only when dispatched by the course header. Material
   // metadata updates during parsing must not consume or cancel the click.
@@ -938,7 +1014,7 @@ function CourseMaterialsView({
         setPanel({ materialId: material.id, version: material.version, page: point.page, text: '', loading: false, title: point.title, stale: true })
         return
       }
-      const page = await getMaterialPage(courseId, material.id, reading.page).catch(() => null)
+      const page = await getMaterialPage(courseId, material.id, reading.page)
       if (request !== pageRequest.current) return
       const evidence = Array.isArray(reading.evidence) && reading.evidence.length ? reading.evidence : point.evidence
       setPanel({
@@ -955,11 +1031,11 @@ function CourseMaterialsView({
         evidenceOcr: evidence.some(item => item.ocr),
         stale: reading.stale || reading.reason !== 'ok' || !page || page.version !== reading.version || page.page.number !== point.page,
       })
-    } catch {
-      if (request !== pageRequest.current) return
+    } catch (error) {
+      if (request !== pageRequest.current || denied(error)) return
       setPanel({ materialId: material.id, version: material.version, page: point.page, text: '', loading: false, title: point.title, stale: true })
     }
-  }, [courseId])
+  }, [courseId, denied])
 
   async function onConfirm(material: CourseMaterial, point: KnowledgePoint) {
     if (confirming || point.status === 'stale') return
@@ -971,8 +1047,8 @@ function CourseMaterialsView({
         alignmentVersion: material.alignment_version,
       })
       setMaterials(current => current.map(item => (item.id === material.id ? updated : item)))
-    } catch {
-      setActionError(copy.courseware.confirmFailure)
+    } catch (error) {
+      if (!denied(error)) setActionError(copy.courseware.confirmFailure)
     } finally {
       setConfirming(null)
     }
@@ -1000,7 +1076,7 @@ function CourseMaterialsView({
         })
       }
     } catch (error) {
-      if (request !== pageRequest.current) return
+      if (request !== pageRequest.current || denied(error)) return
       const code = error instanceof ApiError ? error.code : ''
       if (code === 'vision_recipient_changed') {
         setPanel({ ...target, reading: false, visionError: code })
@@ -1044,10 +1120,18 @@ function CourseMaterialsView({
   const reading = batch.filter(inFlight).length
   const practiceSource = selected ?? (missingSelection ? { id: selectedId } : null)
   return <>
+  {quiz && quizMaterial && visible && <WorkbenchEntry {...quiz} filename={quizMaterial.filename} onAccessDenied={onAccessDenied}
+    onReload={() => { setQuiz(null); void load() }}
+    onClose={page => {
+      setQuiz(null)
+      if (page) void openPage(quizMaterial, page)
+    }} />}
   {!humanities && practiceSource && renderPractice?.(practiceSource, !selected, refreshMaterials, materials.map(file => file.filename))}
-  <section hidden={!visible} {...(view !== 'points' && materialDropHandlers(files => { void onBatchUpload(files) }, fileBusy))} className="rounded-2xl border border-[var(--border)] bg-[var(--card)] p-4 sm:p-5">
+  <section hidden={!visible} inert={quizOpen} aria-hidden={quizOpen || undefined} style={quizOpen ? { visibility: 'hidden' } : undefined} {...(view !== 'points' && materialDropHandlers(files => { void onBatchUpload(files) }, fileBusy))} className="rounded-2xl border border-[var(--border)] bg-[var(--card)] p-4 sm:p-5">
     <div className="mb-3 flex flex-wrap items-center justify-between gap-3">
       <h2 ref={headingRef} tabIndex={-1} className="font-serif text-lg font-semibold outline-none">{view === 'points' ? copy.courseware.points : copy.courseware.title}</h2>
+      {active && view !== 'points' && readingMaterial && <button type="button" className={secondaryClass}
+        onClick={() => startQuiz(readingMaterial, sourcePage)}>{quizLabel}</button>}
       {view !== 'points' && materials.length > 0 && <button type="button" onClick={() => inputRef.current?.click()}
         disabled={fileBusy} aria-busy={uploading} className={secondaryClass}>
         <FileText className="h-4 w-4" aria-hidden />
@@ -1128,7 +1212,7 @@ function CourseMaterialsView({
 
     {readableWithoutPoints && <div role="status" className="mb-3 rounded-xl border border-[var(--border)] bg-[var(--muted)]/20 px-3 py-2 text-sm leading-6">
       <p>{copy.courseware.readableNoPoints}</p>
-      {readingMaterial && <MaterialPageActions key={`${readingMaterial.id}:${readingMaterial.version}`} courseId={courseId} material={readingMaterial} workspace={workspace} copy={copy.courseware} ux={ux} />}
+      {readingMaterial && !quizOpen && <MaterialPageActions key={`${readingMaterial.id}:${readingMaterial.version}`} courseId={courseId} material={readingMaterial} workspace={workspace} copy={copy.courseware} ux={ux} denied={denied} />}
     </div>}
 
     {scanBanner && <div role="note" className="mb-3 flex items-start gap-2 rounded-xl border border-amber-500/30 bg-amber-500/5 px-3 py-2 text-sm leading-6">
@@ -1268,8 +1352,8 @@ function CourseMaterialsView({
       {view !== 'materials' && !inFlight(selected) && (!selected.knowledge_points.length
         ? <div className="text-sm leading-7 text-[var(--muted-foreground)]">
           <p>{copy.courseware.noPoints}</p>
-          {selected.counts.available + selected.counts.partial > 0 && view !== 'points' &&
-            <MaterialPageActions key={`${selected.id}:${selected.version}`} courseId={courseId} material={selected} workspace={workspace} copy={copy.courseware} ux={ux} />}
+          {selected.counts.available + selected.counts.partial > 0 && view !== 'points' && !quizOpen &&
+            <MaterialPageActions key={`${selected.id}:${selected.version}`} courseId={courseId} material={selected} workspace={workspace} copy={copy.courseware} ux={ux} denied={denied} />}
         </div>
         : <ul className="grid gap-3 sm:grid-cols-2">
           {selected.knowledge_points.map(point => {
@@ -1406,7 +1490,7 @@ function CourseMaterialsView({
     {confirmPage && panel && panelMaterial && <VisionReadDialog filename={panelMaterial.filename} page={panel.page}
       recipientChanged={panel.visionError === 'vision_recipient_changed'}
       onCancel={() => setConfirmPage(false)} onConfirm={recipient => void readPage(panel, recipient)} />}
-    <Modal isOpen={Boolean(panel)} title={copy.courseware.originalPage} width="xl" suspended={confirmPage || Boolean(practice) || Boolean(replacement)} onClose={() => {
+    <Modal isOpen={Boolean(panel) && !quizMaterial} title={copy.courseware.originalPage} width="xl" suspended={confirmPage || Boolean(practice) || Boolean(replacement)} onClose={() => {
       pageRequest.current++
       setPanel(null)
       setIncludeFullPage(false)
@@ -1461,6 +1545,8 @@ function CourseMaterialsView({
               prompt={ux(`请解释所附第 ${panel.page} 页画面中的内容。`, `Explain the attached image of page ${panel.page}.`)}
               pageImage={() => materialPageAttachment(courseId, panel.materialId, panel.page, panel.version)} />
           </>}
+          {panelMaterial && panel.text && <button type="button" className={secondaryClass}
+            onClick={() => startQuiz(panelMaterial, panel.page)}>{quizLabel}</button>}
           {panelText && <>
           <SourceConversationAction courseId={courseId} workspace={workspace} returnTo={pageReturnTo}
             label={ux('就这页提问', 'Ask about this page')}

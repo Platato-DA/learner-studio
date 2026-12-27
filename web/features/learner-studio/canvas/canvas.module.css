@@ -4,7 +4,8 @@
 .root {
   --ink: #1c1816;
   --ink2: rgba(28, 24, 22, 0.62);
-  --ink3: rgba(28, 24, 22, 0.42);
+  --ink3: #645e57;
+  font-variant-numeric: tabular-nums lining-nums;
   --card: #ffffff;
   --hover: rgba(28, 24, 22, 0.055);
   --active: rgba(28, 24, 22, 0.1);
@@ -14,13 +15,13 @@
   --primary: #1c1816;
   --on-primary: #faf8f4;
   --primary-hover: #8f421a;
-  --accent: #b0501e;
+  --accent: #994414;
   --bg: #f8f5ee;
   --hero-glow: #f8f5ee;
   --dot-doubt: #d06c6c;
   --dot-review: #bd8f2f;
   --dot-task: #828a9e;
-  --danger: #c2453d;
+  --danger: #ac352e;
   --serif: "Songti SC", "STSong", "Noto Serif SC", "Source Han Serif SC", Georgia, serif;
   --latin-serif: "Iowan Old Style", "Palatino", Georgia, "Songti SC", serif;
   --ease: cubic-bezier(.2, .8, .2, 1);
@@ -42,7 +43,7 @@
 :global(.dark) .root {
   --ink: #e8e4de;
   --ink2: rgba(232, 228, 222, 0.62);
-  --ink3: rgba(232, 228, 222, 0.4);
+  --ink3: #bdb8b0;
   --card: #242220;
   --hover: rgba(232, 228, 222, 0.07);
   --active: rgba(232, 228, 222, 0.12);
@@ -66,7 +67,7 @@
 :global(.theme-snow) .root {
   --ink: #0d0d0d;
   --ink2: rgba(13, 13, 13, 0.64);
-  --ink3: rgba(13, 13, 13, 0.42);
+  --ink3: #595F68;
   --card: #ffffff;
   --hover: rgba(13, 13, 13, 0.055);
   --active: rgba(13, 13, 13, 0.1);
@@ -82,7 +83,7 @@
   --dot-doubt: #d06c6c;
   --dot-review: #bd8f2f;
   --dot-task: #828a9e;
-  --danger: #c2453d;
+  --danger: #ac352e;
   --shadow-soft: 0 1px 2px rgba(13, 13, 13, .06), 0 10px 30px -10px rgba(13, 13, 13, .12), 0 0 0 .5px var(--line);
   --shadow-prominent: 0 2px 4px rgba(13, 13, 13, .08), 0 20px 50px -14px rgba(13, 13, 13, .18), 0 0 0 .5px var(--line);
   color-scheme: light;
@@ -91,7 +92,7 @@
 :global(.theme-glass) .root {
   --ink: #ffffff;
   --ink2: rgba(255, 255, 255, 0.68);
-  --ink3: rgba(255, 255, 255, 0.44);
+  --ink3: #d8d4ec;
   --card: rgba(30, 27, 48, 0.68);
   --hover: rgba(255, 255, 255, 0.08);
   --active: rgba(255, 255, 255, 0.13);
@@ -100,7 +101,7 @@
   --glass: rgba(30, 27, 48, 0.58);
   --primary: #9333ea;
   --on-primary: #ffffff;
-  --primary-hover: #a855f7;
+  --primary-hover: #8022d6;
   --accent: #c084fc;
   --bg: transparent;
   --hero-glow: #121022;
@@ -419,3 +420,50 @@ p.notice { padding-block: 7px; }
 .wallCell[data-captured] .card { outline: 2px solid var(--accent); outline-offset: -2px; }
 
 .heroAnchor::before { content: ""; position: absolute; inset: -20px -16px; z-index: -1; background: radial-gradient(ellipse at center, var(--hero-glow) 48%, transparent 78%); }
+
+.modes, .launch > div { display: flex; gap: 4px; margin-top: 10px; }
+.modes button {
+  min-height: 34px; padding: 0 12px; border-radius: 10px; color: var(--ink2); font-size: 13px;
+}
+.modes button[aria-pressed="true"] {
+  background: var(--card); box-shadow: inset 0 0 0 1px var(--ink3); color: var(--ink); font-weight: 600;
+}
+.modes button:last-child:not([aria-pressed]) { margin-left: auto; text-decoration: underline; }
+.modes + .heroInput { margin-top: 6px; }
+.launch { margin-top: 14px; }
+.launch h2 { font-size: 13px; font-weight: 600; color: var(--ink2); }
+.launch > div { display: grid; gap: 8px; grid-template-columns: repeat(3, minmax(0, 1fr)); margin-top: 5px; }
+.launch button {
+  display: flex; align-items: center; justify-content: center; gap: 5px; flex-direction: column;
+  min-height: 46px; padding: 9px 6px; border-radius: 14px;
+  background: var(--card); box-shadow: var(--shadow-soft); font-size: 13px; font-weight: 500; line-height: 17px;
+  transition: transform 120ms var(--ease), box-shadow 120ms var(--ease);
+}
+.launch svg { color: var(--accent); font-family: var(--latin-serif); }
+.launch button:nth-child(2) svg { color: #276391; }
+.launch button:last-child svg { color: #356a59; }
+:global(.dark) .launch button:nth-child(2) svg,
+:global(.theme-glass) .launch button:nth-child(2) svg { color: #97ceff; }
+:global(.dark) .launch button:last-child svg,
+:global(.theme-glass) .launch button:last-child svg { color: #9adbbf; }
+.launch button:hover, .modes button:hover { box-shadow: inset 0 0 0 1px var(--ink3); }
+:global(.theme-glass) .root :is(.primaryAction, .round.primary, .send:enabled) { border: 1px solid #e3cbff; }
+@media (prefers-reduced-motion: no-preference) {
+  .launch button:active { transform: translateY(2px); }
+}
+@media (max-height: 680px) {
+  .heroAnchor .launch svg { display: none; }
+  .heroAnchor { max-height: calc(100% - 154px); overflow-y: auto; pointer-events: auto; padding: 4px; }
+}
+@media (max-height: 760px) {
+  .heroAnchor .launch svg { height: 24px; }
+  .heroAnchor .launch button { padding-block: 6px; }
+  .heroAnchor .heroLine { font-size: 28px; }
+  .heroAnchor .launch, .heroAnchor .modes, .heroAnchor .heroFacts, .heroAnchor .heroActions { margin-top: 4px; }
+}
+@container studio-canvas (width < 440px) {
+  .launch > div { grid-template-columns: 1fr; }
+  .launch button { flex-direction: row; justify-content: start; gap: 12px; padding-block: 6px; }
+  .heroInput { gap: 4px; padding-left: 8px; }
+  .send { padding-inline: 8px; }
+}

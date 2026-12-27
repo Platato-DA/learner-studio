@@ -2,15 +2,48 @@
 
 [English](README.md) · [快速上手](docs-for-user/QUICKSTART.md#快速上手) · [更新日志](CHANGELOG.md)
 
-**用自己的资料学懂课程，也清楚今天先学什么。** Learner Studio 是面向大学生和成人自学者的本地优先中英双语学习工作台。资料保存在自己的电脑上，模型由你自己选择，课内回答通过出处卡链接回原文核对。
+**运行你的解法，看看它在哪一步失效。**
+
+去程 30 公里/时，原路返回 10 公里/时，各骑一小时，不停车。
+这次平均速率是 20 公里/时。现在继续往回骑，直到家门口。**你猜还是 20 吗？**
+
+<details>
+<summary>我猜好了，展开看两只钟</summary>
+
+去程一小时，回家要三小时。直接平均两个速率，仍是 **20**。
+全程 60 公里，用了四小时。**60 ÷ 4 = 15 公里/时。**
+变的是你用较慢速度骑行的时间。
+
+</details>
+
+Learner Studio 是本地优先的中英双语学习工作台。在[源码版](CONTRIBUTING.md#贡献指南)的「今日学习」里，打开「运行我的解法」下的任意一张卡，先猜答案，再改一个条件重算。公开的 **0.9.0-beta.7** 桌面包尚未包含这些实验。
+
+![今日学习的提问和随手记输入栏下方，有骑行、蓝封书和入场证三张实验卡](docs-for-user/images/reasoning/studio.png)
+
+<details>
+<summary>查看骑行、蓝封书、入场证和讲义自检的实际界面</summary>
+
+![骑回家时，两只钟分别显示去程一小时、回程三小时](docs-for-user/images/reasoning/ride.png)
+
+![给更多书换上蓝封面，带星的蓝封书占比从 8/10 变为 8/40](docs-for-user/images/reasoning/books.png)
+
+![有证但没进场的反例，说明入场需要证件，有证却未必入场](docs-for-user/images/reasoning/badge.png)
+
+![核对第 3 张幻灯片提取的文字，蓝色标出刚才遮住的条件](docs-for-user/images/reasoning/source.png)
+
+</details>
+
+- **不用接模型。** 在仓库根目录运行 `python -m deeptutor.packs check`，离线核验骑行、条件概率和必要条件三个内置实验。
+- **带上讲义。** 遮住一句话里的关键词，试着回忆，再对照 PDF 原页、幻灯片提取文字或原段落。部分文件需要手选词语，自检不打分。
+- **想继续追问。** 连接模型，确认发送范围后再提问。远程服务可能收到问题与随附材料，也可能按量收费。
+
+[看这道题的 JSON](packs/examples/ride.home.json) · [改错一行再复算](packs/SCHEMA.md) · [贡献一条反例](CONTRIBUTING.md#贡献指南)
+
+这条命令在你的电脑上运行。应用内实验由后端计算，远程部署时由对应服务器处理请求。
 
 当前 Beta 还包括结构化论文/报告写作工作台、带签名一键原地更新的离线桌面壳，以及四套全应用一致外观和即时生效的偏好设置。
 
 Learner Studio 采用 **AGPL-3.0-only** 许可证。本项目基于 [DeepTutor v1.6.15](https://github.com/HKUDS/DeepTutor/tree/v1.6.15) 开发；上游 DeepTutor 部分仍适用其 Apache-2.0 许可证，相关许可与声明继续覆盖上游代码。署名与第三方声明见 [NOTICE](NOTICE) 与 [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md)。
-
-![概率论复习课程中，讲义已读取 3 页。点击第一条出处可打开原页，也可继续添加文件。](docs-for-user/images/beta/course-materials.png)
-
-*截图使用虚构课件和示例回答。*
 
 ## 四个入口串起一条学习闭环
 
@@ -31,6 +64,8 @@ Learner Studio 采用 **AGPL-3.0-only** 许可证。本项目基于 [DeepTutor v
 3. **第 3 分钟——核对来源。** 打开 **课程**，等待资料读取完成，对照首条引文与原文。
 4. **第 4 分钟——核验一条回答。** 已连接模型时围绕课程提问并点击出处卡；弹层会在原文上下文中高亮匹配句。未连接模型时，先查看示例并整理资料。
 5. **第 5 分钟——确认学习计划。** 打开 **更多 → 计划与复盘**，查看待确认提案，必要时调整日期，再点 **确认安排** 或导出 `.ics`。确认前不会写入任务。
+
+*以下桌面版截图使用虚构课件和示例回答。*
 
 ![带出处的课程回答已打开原文弹层，支持句在原文上下文中高亮](docs-for-user/images/beta/citation-popup.png)
 

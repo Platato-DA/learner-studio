@@ -215,6 +215,7 @@ class LoopOutcome:
     completed: bool = False
     provider_response_state: dict[str, Any] | None = None
     failure_kind: str = ""
+    learner_action: dict[str, Any] | None = None
 
 
 def _provider_response_state(
@@ -466,9 +467,13 @@ class AgentLoop:
             budget = self.pipeline.measure_context_budget(self._last_request)
             if budget is not None:
                 metadata["context_budget"] = budget
-        report = self._course_citation_report(outcome.final_text, state.sources)
-        if report is not None:
-            metadata["course_citations"] = report
+        if outcome.learner_action is not None:
+            # StreamBus.result wraps this payload once as event.metadata.
+            payload["learner_action"] = outcome.learner_action
+        else:
+            report = self._course_citation_report(outcome.final_text, state.sources)
+            if report is not None:
+                metadata["course_citations"] = report
         if metadata:
             payload["metadata"] = metadata
         if self.pipeline.emit_result:
@@ -1041,6 +1046,14 @@ class AgentLoop:
                 )
 
             tool_names = tuple(str(call.get("name") or "") for call in result.tool_calls)
+            lab_round = any(name.strip() == "run_reasoning_lab" for name in tool_names)
+            if lab_round and (
+                not self._request_tools
+                or not {"run_reasoning_lab", "course_lookup"}.issubset(self.enabled_tools)
+                or not set(tool_names).issubset(self.enabled_tools)
+            ):
+                await self._discard_deferred_output(result)
+                return await self._reject_capability_finish()
             if _finish_was_truncated(result.finish_reason):
                 # A round that hits the cap *while writing a tool call* never
                 # reaches the continuation branch above, so the only thing the
@@ -1068,7 +1081,7 @@ class AgentLoop:
                 self._clean(result.text),
                 tool_names,
             )
-            if output_policy == "discard":
+            if lab_round or output_policy == "discard":
                 await self._discard_deferred_output(result)
             else:
                 # ``publish`` needs no marker any more: a tool round's prose is
@@ -1077,7 +1090,7 @@ class AgentLoop:
                 # from the very round it classifies).
                 await self._release_deferred_output(result)
             assistant = assistant_message_with_tool_calls(
-                result.text,
+                "" if lab_round else result.text,
                 result.tool_calls,
                 reasoning_content=result.reasoning_content or None,
                 thinking_blocks=result.thinking_blocks or None,
@@ -1104,6 +1117,9 @@ class AgentLoop:
                 gate.record_sources(dispatch.sources)
             messages.extend(dispatch.tool_messages)
             extend_transient_model_messages(self._transient_model_messages, dispatch.model_messages)
+
+            if lab_round:
+                return await self._finish_lab(result.tool_calls, dispatch)
 
             if dispatch.pause:
                 resumed = await self.pipeline._await_user_reply_and_resolve(
@@ -1203,6 +1219,46 @@ class AgentLoop:
             prefix.append({"role": "system", "content": state})
         messages[:] = prefix
         return boundary
+
+    async def _finish_lab(self, calls: list[dict], dispatch: DispatchOutcome) -> LoopOutcome:
+        """Only a matching private dispatch receipt can end the turn with a card."""
+        from deeptutor.tools.reasoning_lab import LabTurn
+
+        slot = self.context.extension("reasoning_lab").get("slot")
+        if not isinstance(slot, LabTurn) or slot.artifact is None:
+            return await self._reject_capability_finish()
+        ids = [call.get("id") for call in calls]
+        receipts = {
+            message["tool_call_id"]
+            for message in dispatch.tool_messages
+            if message.get("name") == "run_reasoning_lab"
+            and message.get("content") == "await_prediction"
+            and message.get("tool_call_id")
+        }
+        if not any(
+            call.get("name") == "run_reasoning_lab"
+            and call_id in receipts
+            and ids.count(call_id) == 1
+            and dispatch.tool_metadata_by_id.get(call_id, {}).get("_lab_candidate") is slot
+            for call, call_id in zip(calls, ids, strict=True)
+        ):
+            return await self._reject_capability_finish()
+
+        # Other parallel tools can complete after this lab. Recheck at settlement.
+        action = await asyncio.to_thread(slot.action)
+        if not action:
+            return await self._reject_capability_finish()
+        progress = {k: v for k, v in action.items() if k not in ("ref", "decision")}
+        await self.stream.progress(
+            "", source=self.source, stage=self.stage, metadata={"learner_action": progress}
+        )
+        prompt = (
+            "实验已备好，请先预测"
+            if slot.binding["selection"]["locale"] == "zh-CN"
+            else "The experiment is ready. Make your prediction first."
+        )
+        await self.stream.content(prompt, source=self.source, stage=self.stage)
+        return LoopOutcome(final_text=prompt, completed=True, learner_action=action)
 
     async def _reject_capability_finish(self) -> LoopOutcome:
         """Fail a turn whose required interaction could not be completed."""
@@ -2049,7 +2105,8 @@ class AgentLoop:
         dsml_calls, cleaned_text = extract_dsml_tool_calls(text, self._tool_schema_catalog)
         if dsml_calls:
             if not tool_calls:
-                tool_calls = dsml_calls
+                # A prose fallback cannot issue an authorized lab invocation.
+                tool_calls = [c for c in dsml_calls if c["name"].strip() != "run_reasoning_lab"]
             text = cleaned_text
 
         if forced_tool_choice and tool_choice == "ask_user" and not tool_calls:

@@ -32,6 +32,7 @@ import { useSpaceCopy } from '../space-copy'
 import { useAccountEpoch, useStudioCourses, useTodayAgenda } from '../shared'
 import { sampleShelfState, useCanvasItems, type CanvasItem } from './canvas-store'
 import { IdeaCanvas, type IdeaCanvasApi } from './IdeaCanvas'
+import type { CaseId } from '../launch/entry-copy'
 import { StudioHero, useIdeaCapture } from './StudioHero'
 import { CanvasCard } from './CanvasCard'
 import { CanvasDock, type CanvasFilter, type CanvasMode } from './CanvasDock'
@@ -89,8 +90,8 @@ function CanvasReadNotice({ label, error, pending, retry, hidden, focusRecovered
   )
 }
 
-export function CanvasHome({ scope, wide = true, defaultScatter = wide, onAsk }: {
-  scope: string; wide?: boolean; defaultScatter?: boolean; onAsk?: () => void
+export function CanvasHome({ scope, wide = true, defaultScatter = wide, onAsk, onLaunch }: {
+  scope: string; wide?: boolean; defaultScatter?: boolean; onAsk?: () => void; onLaunch?: (id: CaseId) => void
 }) {
   const router = useRouter()
   const query = useSearchParams()
@@ -453,6 +454,7 @@ export function CanvasHome({ scope, wide = true, defaultScatter = wide, onAsk }:
   }
 
   const focusCapture = () => {
+    capture.setNote(true)
     if (mode === 'scatter') cam.current?.home()
     setTimeout(() => heroInput.current?.focus(), 0)
   }
@@ -648,7 +650,7 @@ export function CanvasHome({ scope, wide = true, defaultScatter = wide, onAsk }:
     </button>
   ) : null
   const hero = (
-    <StudioHero onMistake={() => {
+    <StudioHero onLaunch={onLaunch} onMistake={() => {
       const query = new URLSearchParams({ view: 'practice', kind: 'mistake' })
       if (capture.text.trim()) {
         const owner = recoveryPrincipal()

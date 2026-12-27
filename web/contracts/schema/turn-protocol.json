@@ -180,6 +180,64 @@
       "title": "CommandAckEvent",
       "type": "object"
     },
+    "CourseLabRequest": {
+      "additionalProperties": false,
+      "description": "A learner's one-turn pack selection. Authority and run IDs belong to the host.",
+      "properties": {
+        "change": {
+          "enum": [
+            "home",
+            "equal_time",
+            "grow_blue",
+            "swap_given",
+            "stay_out",
+            "enter_without_badge"
+          ],
+          "title": "Change",
+          "type": "string"
+        },
+        "locale": {
+          "enum": [
+            "en",
+            "zh-CN"
+          ],
+          "title": "Locale",
+          "type": "string"
+        },
+        "origin": {
+          "$ref": "#/$defs/LabPackOrigin"
+        },
+        "rule": {
+          "anyOf": [
+            {
+              "enum": [
+                "simple_mean",
+                "fixed_time",
+                "total_rate",
+                "reverse",
+                "given",
+                "converse",
+                "necessary",
+                "iff"
+              ],
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Rule"
+        }
+      },
+      "required": [
+        "origin",
+        "change",
+        "rule",
+        "locale"
+      ],
+      "title": "CourseLabRequest",
+      "type": "object"
+    },
     "ErrorEnvelope": {
       "additionalProperties": false,
       "properties": {
@@ -233,6 +291,37 @@
         "model_id"
       ],
       "title": "LLMSelection",
+      "type": "object"
+    },
+    "LabPackOrigin": {
+      "additionalProperties": false,
+      "properties": {
+        "id": {
+          "enum": [
+            "ride.home",
+            "books.blue",
+            "logic.badge"
+          ],
+          "title": "Lab pack ID",
+          "type": "string"
+        },
+        "kind": {
+          "const": "pack",
+          "title": "Kind",
+          "type": "string"
+        },
+        "rev": {
+          "minimum": 1,
+          "title": "Rev",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "kind",
+        "id",
+        "rev"
+      ],
+      "title": "LabPackOrigin",
       "type": "object"
     },
     "MasteryCardAnswer": {
@@ -947,6 +1036,16 @@
           ],
           "default": null,
           "title": "Course Id"
+        },
+        "course_lab": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/CourseLabRequest"
+            },
+            {
+              "type": "null"
+            }
+          ]
         },
         "followup_question_context": {
           "anyOf": [

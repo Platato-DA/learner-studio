@@ -92,5 +92,7 @@ class LocalAccessMiddleware:
         if scope["type"] == "websocket":
             await send({"type": "websocket.close", "code": 1008})
             return
-        response = JSONResponse({"detail": "Local access only."}, status_code=403)
+        response = JSONResponse(
+            {"detail": "Local access only."}, status_code=403, headers={"Cache-Control": "no-store"}
+        )
         await response(scope, receive, send)

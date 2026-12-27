@@ -4,7 +4,9 @@
 import { pageActionClass } from '@/components/layout/FeaturePage'
 import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import Link from "next/link";
-import { scopedUrl } from "@/lib/workspace-scope";
+import dynamic from "next/dynamic";
+import { fetchAuthStatus } from "@/lib/auth";
+import { activeWorkspaceId, scopedUrl } from "@/lib/workspace-scope";
 import { useParams, useRouter } from "next/navigation";
 import {
   Archive,
@@ -18,10 +20,11 @@ import {
   Trash2,
 } from "lucide-react";
 import { useTranslation } from "react-i18next";
+import { CourseStudyPlan } from "@/features/learner-studio/CourseStudyPlan";
 import { CourseTasks } from "@/features/learner-studio/CourseTasks";
 import { CourseChatRail } from "@/features/learner-studio/CourseChatRail";
 import { courseScope, studioConversationHref } from "@/lib/studio-conversation";
-import { activeWorkspaceId } from "@/lib/workspace-scope";
+import { courseReturnHref } from "@/lib/workbench-routes";
 import { CourseMaterials, type CourseMaterialAction, type CourseMaterialsReadiness } from "@/features/learner-studio/CourseMaterials";
 import { listCourseMaterials } from "@/lib/course-materials-api";
 import { listSampleSpaces } from "@/lib/sample-spaces-api";
@@ -30,8 +33,6 @@ import { useStudioCopy } from "@/features/learner-studio/copy";
 import { StudioCard, StudioEvidenceBadge, StudioHero, StudioPill } from "@/features/learner-studio/StudioUI";
 import { GoalRoadmap } from "@/features/learner-studio/GoalRoadmap";
 import { useSpaceCopy } from "@/features/learner-studio/space-copy";
-import { CourseStudyPlan } from "@/features/learner-studio/CourseStudyPlan";
-import { CourseReviewPack } from "@/features/learner-studio/CourseReviewPack";
 import CourseConventions from "@/components/courses/CourseConventions";
 import CourseDialog from "@/components/courses/CourseDialog";
 import CourseProgress from "@/components/courses/CourseProgress";
@@ -43,7 +44,6 @@ import { isApiError } from "@/shared/api/errors";
 import Tooltip from "@/shared/ui/Tooltip";
 import {
   RECOVERY_PRINCIPAL_CHANGED,
-  recoveryIdentityResolved,
   recoveryPrincipalEpoch,
 } from "@/lib/recovery-principal";
 import {
@@ -68,16 +68,78 @@ import {
   type SessionSummary,
 } from "@/lib/session-api";
 
+const CourseReviewPack = dynamic(() => import("@/features/learner-studio/CourseReviewPack").then(m => m.CourseReviewPack));
 const panels = ["materials", "points", "roadmap", "tasks", "notes", "chat"] as const;
 type SpacePanel = (typeof panels)[number];
 
+function subscribeRoute(listener: () => void) {
+  window.addEventListener("popstate", listener);
+  return () => window.removeEventListener("popstate", listener);
+}
+
+function CourseResume({ courseId, workspace, search, manual, available, reload }: {
+  courseId: string; workspace: string; search: string; manual: boolean; available: boolean; reload: () => void;
+}) {
+  const { copy } = useSpaceCopy();
+  const { replace } = useRouter();
+  const [attempt, setAttempt] = useState(manual ? 0 : 1);
+  const [failure, setFailure] = useState<"draft" | "conversation">();
+  const request = useRef<AbortController | null>(null);
+  useEffect(() => {
+    if (!attempt || !available) return;
+    const controller = new AbortController();
+    request.current = controller;
+    async function resume() {
+      const { DraftFlushError, resolveCourseConversation } = await import("@/lib/course-resume");
+      try {
+        const { href } = await resolveCourseConversation(courseId, workspace, new URLSearchParams(search), controller.signal);
+        if (!controller.signal.aborted) replace(href);
+      } catch (error) {
+        if (!controller.signal.aborted) setFailure(error instanceof DraftFlushError ? "draft" : "conversation");
+      }
+    }
+    void resume().catch(() => { if (!controller.signal.aborted) setFailure("conversation"); });
+    return () => controller.abort();
+  }, [attempt, available, courseId, replace, search, workspace]);
+
+  const stopped = failure || !available;
+  return <div className="flex flex-wrap items-center gap-2 py-3 text-sm">
+    {stopped ? <span role="alert">{failure === "draft"
+      ? copy("草稿未保存，请检查存储空间后重试。", "Draft not saved. Check your storage and try again.")
+      : copy("未能打开指定对话。请重试或留在课程。", "Could not open this conversation. Try again or stay in the course.")}</span>
+      : attempt > 0 && <span role="status">{copy("正在打开指定对话…", "Opening conversation…")}</span>}
+    {(stopped || !attempt) && <button type="button" className={pageActionClass()} onClick={() => {
+      if (!available) return reload();
+      setFailure(undefined);
+      setAttempt(value => value + 1);
+    }}>{stopped ? copy("重试", "Try again") : copy("打开指定对话", "Open conversation")}</button>}
+    <button type="button" className={pageActionClass("secondary")} onClick={() => {
+      request.current?.abort();
+      replace(courseReturnHref(courseId, workspace, new URLSearchParams(search), window.location.hash), { scroll: false });
+    }}>{copy("留在课程", "Stay in course")}</button>
+  </div>;
+}
+
 export default function CourseDetailPage() {
+  const { courseId } = useParams<{ courseId: string }>();
+  const identityEpoch = useSyncExternalStore(subscribeIdentity, recoveryPrincipalEpoch, () => 0);
+  const workspace = activeWorkspaceId();
+  // Discard every panel, portal and draft together, before the new owner's first paint.
+  return <main><CourseDetail key={JSON.stringify([identityEpoch, workspace, courseId])}
+    courseId={courseId} workspace={workspace} identityEpoch={identityEpoch} /></main>;
+}
+
+function CourseDetail({ courseId, workspace, identityEpoch }: {
+  courseId: string; workspace: string; identityEpoch: number;
+}) {
   const { t } = useTranslation();
   const { copy } = useStudioCopy();
   const { copy: ux } = useSpaceCopy();
   const router = useRouter();
-  const params = useParams<{ courseId: string }>();
-  const courseId = String(params.courseId || "");
+  const search = useSyncExternalStore(subscribeRoute, () => window.location.search, () => "");
+  const query = new URLSearchParams(search);
+  const resuming = query.has("conversation");
+  const materialLink = query.has("material") || query.has("page");
   const openCourseConversation = (sessionId: string) => {
     const query = new URLSearchParams({ scope: `course:${courseId}` });
     router.push(scopedUrl(`/chat/${encodeURIComponent(sessionId)}?${query}`));
@@ -87,8 +149,7 @@ export default function CourseDetailPage() {
   const [sessions, setSessions] = useState<SessionSummary[]>([]);
   const [state, setState] = useState<CourseState | null>(null);
   const [loading, setLoading] = useState(true);
-  // Three independent loads, three independent failures: only the course's own
-  // aggregate may say it is gone, and each supporting panel reports its own.
+  // Session and shelf failures remain independent of course access.
   const [loadError, setLoadError] = useState(false);
   const [missing, setMissing] = useState(false);
   const [sessionsError, setSessionsError] = useState(false);
@@ -105,7 +166,7 @@ export default function CourseDetailPage() {
   const [materialsReadiness, setMaterialsReadiness] =
     useState<CourseMaterialsReadiness | null>(null);
 
-  const requestRef = useRef(0);
+  const requestRef = useRef<symbol | null>(null);
 
   useEffect(() => {
     const fromHash = () => {
@@ -123,16 +184,25 @@ export default function CourseDetailPage() {
     window.history.replaceState(window.history.state, "", `#${panel}`);
   }
 
-  // A new course must not inherit the previous course's readable material.
-  useEffect(() => {
+  const denyAccess = useCallback(() => {
+    requestRef.current = null;
+    setCourse(null);
+    setCourses([]);
+    setState(null);
+    setSessions([]);
+    setMaterialAction(null);
     setMaterialsReadiness(null);
-  }, [courseId]);
+    setEditOpen(false);
+    setDeleteOpen(false);
+    setMissing(true);
+    setLoading(false);
+  }, []);
 
   const load = useCallback(async () => {
-    const requestId = ++requestRef.current;
-    const isCurrent = () => requestRef.current === requestId;
-    let stateCourse: StudyCourse | null = null;
-    let missingNow = false;
+    const requestId = Symbol();
+    requestRef.current = requestId;
+    const isCurrent = () => requestRef.current === requestId && activeWorkspaceId() === workspace &&
+      recoveryPrincipalEpoch() === identityEpoch;
 
     setLoading(true);
     setLoadError(false);
@@ -158,7 +228,7 @@ export default function CourseDetailPage() {
         // is not a statement about this course.
         return null;
       });
-    const sessionsRequest = listAllSessions({ force: true })
+    if (!resuming) void listAllSessions({ force: true })
       .then((nextSessions) => {
         if (!isCurrent()) return;
         setSessions(nextSessions);
@@ -171,56 +241,63 @@ export default function CourseDetailPage() {
 
     try {
       const nextState = await getCourseState(courseId, { force: true });
-      if (isCurrent() && nextState) {
-        stateCourse = nextState.course;
+      if (!isCurrent()) return;
+      if (!nextState) {
+        // Older runtimes can return an empty aggregate. A rejected read never takes this path.
+        const listed = await coursesRequest;
+        if (isCurrent()) setCourse(listed?.find(item => item.id === courseId) ?? null);
+      } else if (nextState.course.id === courseId) {
         setState(nextState);
         setCourse(nextState.course);
         setCourses((previous) => upsertCourse(previous, nextState.course));
-      }
+      } else denyAccess();
     } catch (error) {
       if (!isCurrent()) return;
       setState(null);
-      // A 404 is the only authoritative "this course is not here"; every other
-      // failure is a page-level error the learner can retry.
-      if (isApiError(error) && error.status === 404) {
-        missingNow = true;
-        setMissing(true);
+      if (accessDenied(error)) {
+        denyAccess();
       } else {
         setLoadError(true);
       }
     } finally {
       if (isCurrent()) setLoading(false);
     }
-
-    const listed = await coursesRequest;
-    if (isCurrent() && !stateCourse && !missingNow) {
-      const match = listed?.find((item) => item.id === courseId) ?? null;
-      if (match) setCourse(match);
-    }
-    await sessionsRequest;
-  }, [courseId]);
+  }, [courseId, resuming, workspace, identityEpoch, denyAccess]);
 
   useEffect(() => {
     void load();
+    return () => { requestRef.current = null; };
   }, [load]);
 
-  // A real account switch invalidates what this page already read. The first
-  // identity resolution is not a switch — it names the session that issued the
-  // requests above — so it must not trigger a second load.
-  const identityEpoch = useSyncExternalStore(
-    subscribeIdentity,
-    recoveryPrincipalEpoch,
-    () => 0,
-  );
-  const settledAtMount = useRef({
-    epoch: recoveryPrincipalEpoch(),
-    resolved: recoveryIdentityResolved(),
-  });
+  // A cookie can change outside this tab. Even a navigation to the same
+  // fragment can reuse the document, so verify access without dropping a live draft.
   useEffect(() => {
-    if (!settledAtMount.current.resolved) return;
-    if (identityEpoch === settledAtMount.current.epoch) return;
-    void load();
-  }, [identityEpoch, load]);
+    if (!course || missing) return;
+    let current = true;
+    const recheck = () => {
+      void fetchAuthStatus();
+      const request = requestRef.current;
+      void getCourseState(courseId, { force: true }).catch(error => {
+        if (current && request === requestRef.current && accessDenied(error)) denyAccess();
+      });
+    };
+    const navigate = (event: Event) => {
+      const next = event as Event & { hashChange?: boolean; destination?: { url: string } };
+      if (next.hashChange || next.destination?.url === window.location.href) recheck();
+    };
+    const navigation = (window as Window & { navigation?: EventTarget }).navigation;
+    navigation?.addEventListener("navigate", navigate);
+    window.addEventListener("focus", recheck);
+    window.addEventListener("pageshow", recheck);
+    window.addEventListener("popstate", recheck);
+    return () => {
+      current = false;
+      navigation?.removeEventListener("navigate", navigate);
+      window.removeEventListener("focus", recheck);
+      window.removeEventListener("pageshow", recheck);
+      window.removeEventListener("popstate", recheck);
+    };
+  }, [course, courseId, denyAccess, missing]);
 
   useEffect(() => {
     let current = true;
@@ -243,11 +320,12 @@ export default function CourseDetailPage() {
     setDeleteMaterials(false);
     void listCourseMaterials(courseId).then(({ materials }) => {
       if (current) setMaterialsCount(materials.length);
-    }).catch(() => {
+    }).catch(error => {
+      if (current && accessDenied(error)) return denyAccess();
       if (current) setMaterialsCount(null);
     });
     return () => { current = false; };
-  }, [courseId, identityEpoch, deleteOpen, liveCount]);
+  }, [courseId, identityEpoch, deleteOpen, liveCount, denyAccess]);
 
   const courseSessions = useMemo(
     () =>
@@ -279,58 +357,63 @@ export default function CourseDetailPage() {
     [load],
   );
 
+  const courseFailure = useCallback((error: unknown): never => {
+    if (accessDenied(error)) denyAccess();
+    throw error;
+  }, [denyAccess]);
+
   const attachResource = useCallback(
     async (input: {
       kind: CourseResourceKind;
       ref_id: string;
       label: string;
     }) => {
-      await attachCourseResource(courseId, input);
+      await attachCourseResource(courseId, input).catch(courseFailure);
       await load();
     },
-    [courseId, load],
+    [courseId, courseFailure, load],
   );
 
   const detachResource = useCallback(
     async (resourceId: string) => {
-      await detachCourseResource(courseId, resourceId);
+      await detachCourseResource(courseId, resourceId).catch(courseFailure);
       await load();
     },
-    [courseId, load],
+    [courseId, courseFailure, load],
   );
 
   const saveInstructions = useCallback(
     async (instructions: string) => {
-      const updated = await updateCourse(courseId, { instructions });
+      const updated = await updateCourse(courseId, { instructions }).catch(courseFailure);
       setCourse(updated);
     },
-    [courseId],
+    [courseId, courseFailure],
   );
 
   const saveSyllabus = useCallback(
     async (units: { id?: string; title: string; topics: string[] }[]) => {
-      await setCourseSyllabus(courseId, units);
+      await setCourseSyllabus(courseId, units).catch(courseFailure);
       await load();
     },
-    [courseId, load],
+    [courseId, courseFailure, load],
   );
 
   const toggleUnit = useCallback(
     async (unitId: string, covered: boolean) => {
-      await setSyllabusUnitCovered(courseId, unitId, covered);
+      await setSyllabusUnitCovered(courseId, unitId, covered).catch(courseFailure);
       await load();
     },
-    [courseId, load],
+    [courseId, courseFailure, load],
   );
 
   const setArchived = useCallback(
     async (archived: boolean) => {
       const updated = await updateCourse(courseId, {
         status: archived ? "archived" : "active",
-      });
+      }).catch(courseFailure);
       setCourse(updated);
     },
-    [courseId],
+    [courseId, courseFailure],
   );
 
   const removeSession = useCallback(
@@ -349,6 +432,7 @@ export default function CourseDetailPage() {
       await deleteCourse(course.id, { deleteMaterials });
       router.push(scopedUrl("/courses"));
     } catch (error) {
+      if (accessDenied(error)) return denyAccess();
       setDeleteError(
         error instanceof Error && error.message
           ? error.message
@@ -357,7 +441,7 @@ export default function CourseDetailPage() {
     } finally {
       setDeleteBusy(false);
     }
-  }, [course, deleteMaterials, router, t]);
+  }, [course, deleteMaterials, router, t, denyAccess]);
 
   const materialsPath = state?.materials?.path || (course ? `course-materials/${course.id}/` : "");
 
@@ -377,6 +461,8 @@ export default function CourseDetailPage() {
         <h1 className="mt-4 font-serif text-xl font-semibold">
           {t("Course not found")}
         </h1>
+        <p role="alert">{ux("无权限或课程不存在", "You may not have access to this course.")}</p>
+        {resuming && <button type="button" className={pageActionClass("secondary")} onClick={() => void load()}>{t("Try again")}</button>}
         <Link
           href={scopedUrl("/courses")}
           className="mt-3 inline-block text-sm text-[var(--primary)]"
@@ -410,8 +496,13 @@ export default function CourseDetailPage() {
     );
   }
 
+  const resume = resuming && <CourseResume key={JSON.stringify([identityEpoch, workspace, courseId, search])}
+    courseId={courseId} workspace={workspace} search={search} manual={materialLink}
+    available={course.status === "active" && !!query.get("conversation")?.trim()} reload={load} />;
+  if (resuming && !materialLink) return resume;
+
   const isGoal = course.kind === "goal";
-  const selectedPanel = chosenPanel ?? (isGoal ? "roadmap" : "materials");
+  const selectedPanel = chosenPanel ?? (isGoal && !materialLink ? "roadmap" : "materials");
   const panelLabels: Record<SpacePanel, string> = {
     materials: ux("资料", "Materials"),
     points: ux("知识点", "Knowledge points"),
@@ -447,7 +538,7 @@ export default function CourseDetailPage() {
     showPanel("materials");
     document.querySelector<HTMLInputElement>(`[data-course-material-upload="${CSS.escape(course.id)}"]`)?.click();
   };
-  const askLink = (
+  const askLink = resuming ? null : (
     <Link
       href={studioConversationHref({ workspace: activeWorkspaceId(), scope: courseScope(course.id), sessionId: activeSessions[0]?.session_id, returnTo: `/courses/${encodeURIComponent(course.id)}#${selectedPanel}` })}
       className={pageActionClass("secondary")}
@@ -491,7 +582,7 @@ export default function CourseDetailPage() {
                 {state?.syllabus?.total ? ux("继续学习路线", "Continue roadmap") : ux("规划学习路线", "Plan a learning roadmap")}
               </button> : course.status === "active" ? <button type="button" className={pageActionClass()}
                 onClick={uploadCourseware}>{ux("导入课件", "Import courseware")}</button> : null}
-            {askIsGeneral && !requiresSelection && !isGoal ? (
+            {askLink && askIsGeneral && !requiresSelection && !isGoal ? (
               <Tooltip label={t("No readable course material yet — answers can't cite this course.")}>
                 {askLink}
               </Tooltip>
@@ -571,6 +662,7 @@ export default function CourseDetailPage() {
           {course.goal.weekly_minutes != null && <span>{ux(`每周 ${course.goal.weekly_minutes} 分钟`, `${course.goal.weekly_minutes} minutes per week`)}</span>}
         </p>}
       </StudioHero>
+      {resume}
       {!courseStudyReady && !requiresSelection && (
         <p
           role="status"
@@ -591,14 +683,14 @@ export default function CourseDetailPage() {
           className="studio-pill">{ux("记录疑问", "Record a question")}</Link>}
       </nav>
 
-      <div className="dt-course-layout">
+      <div className={resuming ? "min-w-0" : "dt-course-layout"}>
         <div className="min-w-0 space-y-4">
           {/* Keep the parser/reporting state alive across section changes. */}
           <div>
             <CourseMaterials key={courseId} courseId={courseId} view={selectedPanel === "points" ? "points" : "materials"}
               visible={selectedPanel === "materials" || selectedPanel === "points"}
               action={materialAction} active={selectedPanel === "materials"} humanities={course.subject_family === "humanities"}
-              onReadinessChange={setMaterialsReadiness}
+              onReadinessChange={setMaterialsReadiness} onAccessDenied={denyAccess}
               renderPractice={(material, removed, refreshMaterials, filenames) => (
                 <ProbabilityPilot
                   key={JSON.stringify([material.id, material.version, material.status, removed])}
@@ -654,7 +746,7 @@ export default function CourseDetailPage() {
             <CourseConventions instructions={course.instructions} agentNotes={course.agent_notes} onSave={saveInstructions} />
           </>}
 
-          {selectedPanel === "chat" && <>
+          {!resuming && selectedPanel === "chat" && <>
           <StudioCard className="p-4">
             <div className="flex items-center justify-between px-2 pb-2">
               <div>
@@ -707,7 +799,7 @@ export default function CourseDetailPage() {
           </>}
         </div>
 
-        <CourseChatRail key={JSON.stringify([identityEpoch, activeWorkspaceId(), course.id])} course={course} sessions={activeSessions} section={selectedPanel} />
+        {!resuming && <CourseChatRail key={JSON.stringify([identityEpoch, activeWorkspaceId(), course.id])} course={course} sessions={activeSessions} section={selectedPanel} />}
       </div>
 
       <CourseDialog
@@ -715,7 +807,7 @@ export default function CourseDetailPage() {
         course={course}
         onClose={() => setEditOpen(false)}
         onSave={async (input) => {
-          const updated = await updateCourse(course.id, input);
+          const updated = await updateCourse(course.id, input).catch(courseFailure);
           setCourse(updated);
           setCourses((previous) =>
             previous.map((item) => (item.id === updated.id ? updated : item)),
@@ -789,6 +881,10 @@ function upsertCourse(list: StudyCourse[], course: StudyCourse): StudyCourse[] {
   const next = [...list];
   next[index] = course;
   return next;
+}
+
+function accessDenied(error: unknown) {
+  return isApiError(error) && (error.status === 401 || error.status === 403 || error.status === 404);
 }
 
 function subscribeIdentity(listener: () => void): () => void {

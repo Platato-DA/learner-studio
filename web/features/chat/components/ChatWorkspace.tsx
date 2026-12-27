@@ -13,7 +13,15 @@ import {
   flushConversationDraft, planStudioScopeSwitch, recentStudySessions, shouldWriteStudioSessionUrl, studioConversationHref, studioDraftSlot, studioReturnPath, studioStateScope,
   type AgendaView,
 } from "@/lib/studio-conversation";
+import { apiFetch, apiUrl } from "@/lib/api";
 import { canonicalSessionScope } from "@/lib/studio-conversation";
+import { buildVisiblePath } from "@/lib/message-branches";
+import type { CourseCitation } from "@/lib/course-citations";
+import { shouldSubmitOnEnter } from "@/lib/composer-keyboard";
+import type { AskPort } from "@/lib/workbench-entry";
+import type { ChatBench } from "./ActivityRail";
+import type { CourseLabInput } from "../model/start-turn";
+import { deskDraftSlot, firstSessionHref, positiveParam } from "@/lib/workbench-routes";
 import { courseWorkbenchHref } from "@/lib/study-desk-routes";
 import { questionDraftSlot } from "@/lib/learner-composer";
 import { saveWorkspaceDraft } from "@/lib/workspace-drafts";
@@ -279,7 +287,10 @@ function subscribePrefillAccount(listener: () => void) {
 /*  Chat page                                                         */
 /* ------------------------------------------------------------------ */
 
-export default function ChatWorkspace({ embedded = false, onClose }: { embedded?: boolean; onClose?: () => void } = {}) {
+const ChatActivity = dynamic(() => import("./ActivityRail").then(m => m.ChatActivity), { ssr: false });
+const ChatWorkbench = dynamic(() => import("./ActivityRail").then(m => m.ChatWorkbench), { ssr: false });
+
+export default function ChatWorkspace({ embedded = false, onClose, deskLibrary, onAskPort }: { embedded?: boolean; onClose?: () => void; deskLibrary?: string; onAskPort?: (port: AskPort | null) => void } = {}) {
   const { router, sessionId: routeSessionId } = useChatRouteSession();
   const searchParams = useSearchParams();
   const sessionIdParam = embedded ? searchParams.get("conversation")?.trim() || null : routeSessionId;
@@ -289,7 +300,7 @@ export default function ChatWorkspace({ embedded = false, onClose }: { embedded?
   const requestedTaskId = searchParams.get("task")?.trim() || null;
   const cardRef = fromStudio ? searchParams.get("card") : null;
   const returnTo = fromStudio ? studioReturnPath(searchParams.get("return")) : undefined;
-  const returnAnswerId = Number(searchParams.get("answer"));
+  const returnAnswerId = positiveParam(searchParams, "answer") ?? 0;
   const requestedScope = searchParams.get("scope") || "";
   const requestedCourseId = requestedTaskId ? null
     : searchParams.get("course")?.trim() || scopedCourseId(requestedScope) || null;
@@ -397,7 +408,8 @@ export default function ChatWorkspace({ embedded = false, onClose }: { embedded?
   const studyScope = composerScope({ requested: requestedStudyScope, task: Boolean(requestedTaskId),
     course: courseId, agenda: agendaChat, selected: workspaceMatchesRoute ? state.sessionId : null, route: sessionIdParam });
   const stagedDraft = searchParams.get("draft");
-  const draftSlot = questionDraftSlot(stagedDraft) ?? (studioChat ? studioDraftSlot(studyScope, cardRef) : undefined);
+  const draftSlot = deskLibrary && sessionIdParam ? deskDraftSlot(deskLibrary, sessionIdParam, stagedDraft)
+    : questionDraftSlot(stagedDraft) ?? (studioChat ? studioDraftSlot(studyScope, cardRef) : undefined);
   const workbenchCopy = useWorkbenchCopy();
   const [teachingChoice, setTeachingChoice] = useState<{ courseId: string; mode: TeachingMode | null } | null>(null);
   const teachingMode = teachingChoice?.courseId === courseId ? teachingChoice.mode : null;
@@ -484,11 +496,12 @@ export default function ChatWorkspace({ embedded = false, onClose }: { embedded?
   const courseUnavailable =
     coursesResolved && Boolean(courseId) && !courses.some((c) => c.id === courseId);
   const openingCourseLink = !sessionIdParam && Boolean(requestedCourseId);
+  const originKey = state.originDraftKey ?? state.sessionKey;
   const selectedCourseExplicitly = courseSelectionOverride?.routeKey === draftRouteKey
-    && courseSelectionOverride.sessionKey === state.sessionKey;
+    && courseSelectionOverride.sessionKey === originKey;
   const waitingForCourseDraft = openingCourseLink && (
     openedDraft?.routeKey !== draftRouteKey
-    || openedDraft?.sessionKey !== state.sessionKey
+    || openedDraft?.sessionKey !== originKey
     || (!selectedCourseExplicitly && courseId !== requestedCourseId)
   );
   const checkingCourseLink = openingCourseLink && Boolean(courseId);
@@ -539,7 +552,7 @@ export default function ChatWorkspace({ embedded = false, onClose }: { embedded?
   const sampleCitationOpeningRef = useRef(false);
   const studioOpening = studioChat && (sessionIdParam
     ? sessionIdParam !== state.sessionId
-    : openedDraft?.routeKey !== draftRouteKey || openedDraft.sessionKey !== state.sessionKey && !state.sessionId);
+    : openedDraft?.routeKey !== draftRouteKey || openedDraft.sessionKey !== originKey && !state.sessionId);
   // User-toggleable tools the user has enabled in /settings#tools. This is
   // the single source of truth for which optional tools the chat agent may
   // use; the chat composer no longer exposes a picker.
@@ -745,7 +758,7 @@ export default function ChatWorkspace({ embedded = false, onClose }: { embedded?
   const capBtnRef = useRef<HTMLButtonElement>(null);
   const spaceMenuRef = useRef<HTMLDivElement>(null);
   const spaceBtnRef = useRef<HTMLButtonElement>(null);
-  const initialLoadRef = useRef(false);
+  const loadEpoch = useRef(0);
   // Session-loading overlay: shown while navigating from chat-history →
   // session detail. Holds an AbortController so the user can cancel.
   const [sessionLoading, setSessionLoading] = useState(false);
@@ -1292,6 +1305,7 @@ export default function ChatWorkspace({ embedded = false, onClose }: { embedded?
    */
   const startSessionLoad = useCallback(
     (sid: string) => {
+      const epoch = ++loadEpoch.current;
       loadAbortRef.current?.abort();
       const ctrl = new AbortController();
       loadAbortRef.current = ctrl;
@@ -1312,7 +1326,7 @@ export default function ChatWorkspace({ embedded = false, onClose }: { embedded?
       void loadSession(sid, { signal: ctrl.signal, revalidate: cached })
         .then(() => {
           clearTimeout(timeout);
-          if (!ctrl.signal.aborted) {
+          if (!ctrl.signal.aborted && epoch === loadEpoch.current) {
             loadAbortRef.current = null;
             setSessionLoading(false);
             // Settle at the bottom once the transcript is really laid out.
@@ -1347,7 +1361,7 @@ export default function ChatWorkspace({ embedded = false, onClose }: { embedded?
           });
           // A newer load (or the user's ✕) owns the state from here, and a
           // failed background refresh leaves the cached copy on screen.
-          if (!surface) return;
+          if (!surface || epoch !== loadEpoch.current) return;
           loadAbortRef.current = null;
           setSessionLoading(false);
           setSessionLoadFailed(true);
@@ -1360,22 +1374,14 @@ export default function ChatWorkspace({ embedded = false, onClose }: { embedded?
     if (sessionIdParam) startSessionLoad(sessionIdParam);
   }, [sessionIdParam, startSessionLoad]);
 
-  // Initial mount — load the session from the URL.
-  // Uses a ref-based flag so Strict Mode double-mount doesn't break the flow:
-  // when React tears down + re-mounts in dev, we reset initialLoadRef in
-  // cleanup so the second mount restarts the load cleanly. The abort is
-  // deliberately OMITTED from cleanup — cancelSessionLoad handles
-  // user-initiated cancellation.
+  // A desk entry is mounted only after its adapter load has verified the binding.
   useEffect(() => {
-    if (initialLoadRef.current) return;
-    initialLoadRef.current = true;
-    if (sessionIdParam) {
-      startSessionLoad(sessionIdParam);
-    } else {
-      openDraft();
+    if (!deskLibrary) {
+      if (sessionIdParam) startSessionLoad(sessionIdParam);
+      else openDraft();
     }
     return () => {
-      initialLoadRef.current = false;
+      loadAbortRef.current?.abort();
     };
   }, []); // eslint-disable-line react-hooks/exhaustive-deps
 
@@ -1419,7 +1425,7 @@ export default function ChatWorkspace({ embedded = false, onClose }: { embedded?
   // When a new session_id is assigned by the server, update the URL
   useEffect(() => {
     const currentRouteDraft = openedDraft?.routeKey === draftRouteKey
-      && openedDraft.sessionKey === state.sessionKey;
+      && openedDraft.sessionKey === originKey;
     if (shouldWriteStudioSessionUrl({
       studioChat,
       stateSessionId: state.sessionId,
@@ -1430,16 +1436,14 @@ export default function ChatWorkspace({ embedded = false, onClose }: { embedded?
       currentRouteDraft,
     })) {
       const href = studioChat
-        ? studioConversationHref({
-            workspace: state.workspaceId ?? "", embedded, sessionId: state.sessionId, taskId: requestedTaskId ?? undefined, card: cardRef, returnTo,
-            scope: state.courseId ? courseScope(state.courseId) : agendaChat ? AGENDA_SCOPE : GENERAL_SCOPE,
-          })
+        ? firstSessionHref(window.location.href, state.workspaceId ?? "", studioStateScope(state.courseId, agendaChat), state.sessionId!)
         : scopedUrl(`/chat/${encodeURIComponent(state.sessionId ?? "")}`, state.workspaceId || "");
+      if (!href) return;
       const url = new URL(href, window.location.origin);
       if (questionDraftSlot(stagedDraft)) url.searchParams.set("draft", stagedDraft!);
-      window.history.replaceState(null, "", url.pathname + url.search);
+      window.history.replaceState(window.history.state, "", url.pathname + url.search + url.hash);
     }
-  }, [state.sessionId, state.sessionKey, state.workspaceId, state.courseId, sessionIdParam, studioChat, agendaChat, embedded, requestedTaskId, cardRef, returnTo, stagedDraft, openedDraft, draftRouteKey, requestedStudyScope]);
+  }, [state.sessionId, originKey, state.workspaceId, state.courseId, sessionIdParam, studioChat, agendaChat, embedded, requestedTaskId, cardRef, returnTo, stagedDraft, openedDraft, draftRouteKey, requestedStudyScope]);
 
   useEffect(() => {
     setActiveSessionId(state.sessionId || sessionIdParam || null);
@@ -1507,21 +1511,44 @@ export default function ChatWorkspace({ embedded = false, onClose }: { embedded?
     if (pruned.length !== selected.length) setKBs(pruned);
   }, [availableKbNames, knowledgeBasesLoaded, state.knowledgeBases, setKBs]);
 
+  const toolScope = workbenchCourse ? JSON.stringify([prefillAccountEpoch, courseWorkspaceId, courseId]) : null;
+  const [labScope, setLabScope] = useState<string | null>(null);
+  const toolsRequest = useRef<symbol | null>(null);
   const refreshUserEnabledTools = useCallback(
     async (options?: { force?: boolean }) => {
+      const request = Symbol();
+      toolsRequest.current = request;
       try {
-        const list = await getEnabledOptionalTools({ force: options?.force });
-        setUserEnabledTools(list);
+        if (!toolScope) {
+          const list = await getEnabledOptionalTools({ force: options?.force });
+          if (request === toolsRequest.current) setUserEnabledTools(list);
+          return false;
+        }
+        const response = await apiFetch(apiUrl("/api/tools"), { cache: "no-store" });
+        if (!response.ok) throw new Error("Tools unavailable");
+        const data = await response.json();
+        if (request !== toolsRequest.current) return false;
+        setUserEnabledTools(Array.isArray(data.enabled_optional_tools) ? data.enabled_optional_tools : []);
+        // Older catalogs list run_reasoning_lab even when the runtime gate is off.
+        const enabled = data.reasoning_labs_enabled === true;
+        setLabScope(enabled ? toolScope : null);
+        return enabled;
       } catch {
-        setUserEnabledTools([]);
+        if (request === toolsRequest.current) {
+          setUserEnabledTools([]);
+          setLabScope(null);
+        }
+        return false;
       }
     },
-    [],
+    [toolScope],
   );
 
   /* Load user tool prefs */
   useEffect(() => {
+    setLabScope(null);
     void refreshUserEnabledTools();
+    return () => { toolsRequest.current = null; };
   }, [refreshUserEnabledTools]);
 
   useEffect(() => {
@@ -1694,6 +1721,46 @@ export default function ChatWorkspace({ embedded = false, onClose }: { embedded?
       notify(t("Could not save the draft. Free browser storage before switching workspaces."), { tone: "error" });
     }
   }, [router, t]);
+  const benchScope = JSON.stringify([prefillAccountEpoch, courseWorkspaceId, courseId, originKey, appLanguage]);
+  const [pinned, setPinned] = useState<(ChatBench & { scope: string; answer?: number }) | null>(null);
+  const [dismissed, setDismissed] = useState<string>();
+  const [choice, setChoice] = useState<{ scope: string; input: CourseLabInput }>();
+  const visible = useMemo(() => buildVisiblePath(state.messages, state.selectedBranches).messages,
+    [state.messages, state.selectedBranches]);
+  const tail = visible.at(-1);
+  const frames = tail?.role === "assistant" ? tail.events ?? [] : [];
+  const turnId = state.isStreaming ? state.activeTurnId ?? null :
+    frames.findLast(frame => frame.turn_id)?.turn_id ?? null;
+  const labEnabled = workbenchCourse && !courseUnavailable && !courseLaunchMessage && !requestedTaskId &&
+    !selectedAgentSessions.length && !agendaChat && !awaitingUserReply &&
+    (!state.activeCapability || state.activeCapability === "chat");
+  const labInput = choice?.scope === benchScope ? choice.input : undefined;
+  const labAvailable = labEnabled && toolScope !== null && labScope === toolScope;
+  useEffect(() => {
+    if (choice?.scope !== benchScope || state.isStreaming) setChoice(undefined);
+  }, [benchScope, choice?.scope, state.isStreaming]);
+  const bench = workbenchCourse && pinned?.scope === benchScope &&
+    (!pinned.answer || visible.some(message => message.id === pinned.answer)) ? pinned : null;
+  const showLab = useCallback((lab: NonNullable<ChatBench["lab"]>) => {
+    setPinned({ scope: benchScope, lab, answer: tail?.id });
+  }, [benchScope, tail?.id]);
+  const openSource = useCallback((source: CourseCitation) => {
+    setPinned(previous => ({ ...(previous?.scope === benchScope ? previous : {}), scope: benchScope, source }));
+  }, [benchScope]);
+  const sourceMaterial = searchParams.get("material");
+  const sourceVersion = searchParams.get("version");
+  const sourcePage = positiveParam(searchParams, "page");
+  const sourceEntry = searchParams.get("bench") === "source" && requestedCourseId === courseId &&
+    sourceMaterial && sourceVersion && sourcePage && workbenchCourse;
+  const sourceKey = sourceEntry ? JSON.stringify([benchScope, sourceMaterial, sourceVersion, sourcePage]) : "";
+  const initialSource = useRef("");
+  useEffect(() => {
+    if (!sourceKey || initialSource.current === sourceKey) return;
+    initialSource.current = sourceKey;
+    openSource({ materialId: sourceMaterial!, version: sourceVersion!, page: sourcePage!,
+      pointId: "", title: workbenchCopy.card, pageKind: "page" });
+  }, [openSource, sourceKey, sourceMaterial, sourcePage, sourceVersion, workbenchCopy.card]);
+
   const studyNavigation = useMemo(() => {
     if (!courseId) return undefined;
     const workspace = courseWorkspaceId;
@@ -1701,8 +1768,10 @@ export default function ChatWorkspace({ embedded = false, onClose }: { embedded?
     const conversationHref = !sessionId ? "" : studioChat
       ? studioConversationHref({ workspace, scope: courseScope(courseId), sessionId, embedded, taskId: requestedTaskId ?? undefined, card: cardRef, returnTo })
       : scopedUrl(`/chat/${encodeURIComponent(sessionId)}`, workspace);
-    return { workspace, conversationHref, navigate: navigateWithinStudio };
-  }, [courseId, courseWorkspaceId, state.sessionId, studioChat, embedded, requestedTaskId, cardRef, returnTo, navigateWithinStudio]);
+    return { workspace, conversationHref, navigate: navigateWithinStudio,
+      onOpenCitation: bench ? openSource : undefined };
+
+  }, [courseId, courseWorkspaceId, state.sessionId, studioChat, embedded, requestedTaskId, cardRef, returnTo, navigateWithinStudio, bench, openSource]);
   const changeStudyScope = useCallback(async (nextScope: string) => {
     if (nextScope === studyScope && studioChat) return;
     const revision = ++studioNavigationRef.current;
@@ -2162,14 +2231,14 @@ export default function ChatWorkspace({ embedded = false, onClose }: { embedded?
 
 
   const sendTarget = JSON.stringify([state.sessionKey, sessionIdParam, state.workspaceId, studyScope]);
-  const liveSendState = useRef<{ target: string; streaming: boolean } | null>(null);
+  const liveSendState = useRef<{ target: string; streaming: boolean; lab?: CourseLabInput } | null>(null);
   useLayoutEffect(() => {
-    liveSendState.current = { target: sendTarget, streaming: state.isStreaming };
+    liveSendState.current = { target: sendTarget, streaming: state.isStreaming, lab: labInput };
     return () => { liveSendState.current = null; };
-  }, [sendTarget, state.isStreaming]);
+  }, [sendTarget, state.isStreaming, labInput]);
 
   const handleSend = useCallback(
-    async (content: string, agendaView?: AgendaView) => {
+    async (content: string, agendaView?: AgendaView, courseLab?: CourseLabInput) => {
       if (offline || studioOpening || studioModelMissing || cardUnavailable || courseUnavailable || state.isStreaming && !awaitingUserReplyRef.current) return false;
       if (modelSetupV1 && modelConnectedNotice) setModelConnectedNotice(false);
       const launchMessage = courseLaunchMessage || taskLaunchMessage;
@@ -2338,6 +2407,7 @@ export default function ChatWorkspace({ embedded = false, onClose }: { embedded?
         historyReferencesPayload,
         {
           resolveOnAdmission: true,
+          ...(courseLab ? { courseLab } : {}),
           bookReferences: bookReferencesPayload,
           readingReferences: readingReferencesPayload,
         },
@@ -2715,17 +2785,44 @@ export default function ChatWorkspace({ embedded = false, onClose }: { embedded?
     ...(courses.length ? [["progress", studioLabel("哪些知识点待确认？", "Which topics need confirmation?")]] : []),
   ] as [AgendaView, string][]) : [];
 
-  return (
-    <ResourceReuseContext.Provider value={resourceReuse}>
-    <QuizFollowupProvider>
-      <GeogebraTabProvider>
-        <QuizFollowupBridge viewerPanelRef={viewerPanelRef} />
-        <GeogebraTabBridge viewerPanelRef={viewerPanelRef} />
-        <SubagentTabWatcher
-          messages={state.messages}
-          viewerPanelRef={viewerPanelRef}
-        />
-        <div className="relative flex h-full min-w-0 flex-col overflow-hidden" data-studio-chat={studioChat || undefined}>
+  const canSend = !(waitingForSessionBinding || sessionLoading || sessionLoadFailed || offline || courseLaunchMessage ||
+    courseUnavailable || taskLaunchMessage || studioOpening || studioModelMissing || cardUnavailable);
+  const registeredPort = useRef<AskPort | null>(null);
+  const askPort = useMemo<AskPort>(() => ({
+    focus() {
+      if (registeredPort.current === askPort && liveSendState.current?.target === sendTarget) composerRef.current?.querySelector("textarea")?.focus();
+    },
+    stage(text) {
+      const editor = composerRef.current?.querySelector("textarea");
+      if (registeredPort.current !== askPort || !editor || editor.value || !text.trim() || !prefillInputRef.current ||
+          sessionLoading || sessionLoadFailed || waitingForSessionBinding || studioOpening || awaitingUserReply || attachments.length ||
+          liveSendState.current?.target !== sendTarget || liveSendState.current.streaming ||
+          recoveryPrincipalEpoch() !== prefillAccountEpoch || activeWorkspaceId() !== scopedChatWorkspace) return false;
+      prefillInputRef.current(text);
+      return true;
+    },
+  }), [sessionLoading, sessionLoadFailed, waitingForSessionBinding, studioOpening, awaitingUserReply,
+    attachments.length, sendTarget, composerRef, prefillAccountEpoch, scopedChatWorkspace]);
+  useLayoutEffect(() => {
+    registeredPort.current = askPort;
+    onAskPort?.(askPort);
+    return () => { registeredPort.current = null; onAskPort?.(null); };
+  }, [askPort, onAskPort]);
+  const focusedDraft = useRef<string | null>(null);
+  useEffect(() => {
+    if (questionDraftSlot(stagedDraft) && !sessionLoading && !waitingForSessionBinding && focusedDraft.current !== stagedDraft) {
+      focusedDraft.current = stagedDraft;
+      askPort.focus();
+    }
+  }, [askPort, sessionLoading, stagedDraft, waitingForSessionBinding]);
+
+  const ChatSurface = embedded ? "div" : "main";
+  const conversation = (
+        <ChatSurface className="relative flex h-full min-w-0 flex-col overflow-hidden" data-studio-chat={studioChat || undefined}
+          onKeyDownCapture={labInput ? event => {
+            // The explicit Send control owns lab consent. Enter in the editor adds a line.
+            if (event.target instanceof HTMLTextAreaElement && shouldSubmitOnEnter(event)) event.stopPropagation();
+          } : undefined}>
           {studioChat && !scopeUnknown ? (
             <StudioChatControls
               embedded={embedded}
@@ -2810,7 +2907,7 @@ export default function ChatWorkspace({ embedded = false, onClose }: { embedded?
             data-viewer-open={viewerPanelOpen ? "true" : "false"}
             className={`chat-preview-shell flex min-h-0 flex-1 flex-col overflow-hidden ${embedded ? "bg-[var(--studio-surface)]" : "bg-[var(--background)]"}`}
           >
-            {workbenchCourse && (
+            {workbenchCourse && !bench && (
               <div role="group" aria-label={workbenchCopy.card} className="flex shrink-0 items-center gap-1 border-b border-[var(--border)] px-4 py-1">
                 {(["dialog", "card"] as const).map((tab) => {
                   const active = (tab === "card") === showCardOnMobile;
@@ -2824,12 +2921,18 @@ export default function ChatWorkspace({ embedded = false, onClose }: { embedded?
                     </button>
                   </Tooltip>
                 )}
-                <Link prefetch={false} href={courseWorkbenchHref(workbenchCourse.id, courseWorkspaceId)} className="ml-auto inline-flex min-h-10 items-center rounded-lg px-3 text-sm font-medium hover:bg-[var(--muted)]">{studioLabel("学习工作台", "Study workbench")}</Link>
+                <Link prefetch={false} href={courseWorkbenchHref(workbenchCourse.id, courseWorkspaceId,
+                  state.courseId === workbenchCourse.id && workspaceMatchesRoute ? state.sessionId ?? undefined : undefined)}
+                  onClick={event => {
+                    if (event.button || event.metaKey || event.ctrlKey || event.altKey || event.shiftKey) return;
+                    event.preventDefault();
+                    void navigateWithinStudio(event.currentTarget.getAttribute("href")!);
+                  }} className="ml-auto inline-flex min-h-10 items-center rounded-lg px-3 text-sm font-medium hover:bg-[var(--muted)]">{studioLabel("学习工作台", "Study workbench")}</Link>
               </div>
             )}
-            <div className={workbenchCourse ? "grid min-h-0 flex-1 grid-cols-1 grid-rows-[minmax(0,1fr)] xl:grid-cols-[minmax(0,1.5fr)_minmax(280px,0.8fr)]" : "flex min-h-0 flex-1 flex-col"}>
-            <div className={`min-h-0 min-w-0 flex-1 flex-col ${workbenchCourse && showCardOnMobile ? "hidden xl:flex" : "flex"}`}>
-            {!embedded && <div className={`mx-auto w-full max-w-[960px] flex-wrap items-center justify-between gap-x-3 gap-y-1.5 px-6 pt-3 pb-0 ${studioChat ? "hidden sm:flex" : "flex"}`}>
+            <div className={workbenchCourse && !bench ? "grid min-h-0 flex-1 grid-cols-1 grid-rows-[minmax(0,1fr)] xl:grid-cols-[minmax(0,1.5fr)_minmax(280px,0.8fr)]" : "flex min-h-0 flex-1 flex-col"}>
+            <div className={`min-h-0 min-w-0 flex-1 flex-col ${workbenchCourse && !bench && showCardOnMobile ? "hidden xl:flex" : "flex"}`}>
+            {!embedded && !bench && <div className={`mx-auto w-full max-w-[960px] flex-wrap items-center justify-between gap-x-3 gap-y-1.5 px-6 pt-3 pb-0 ${studioChat ? "hidden sm:flex" : "flex"}`}>
               <div className="group/title min-w-0 flex flex-1 items-center gap-2">
                 {/* Where this conversation lives, ahead of its title — the same
                     breadcrumb the composer pill writes, so an opened
@@ -3096,7 +3199,7 @@ export default function ChatWorkspace({ embedded = false, onClose }: { embedded?
                       {t("Ask Little Tutor")}
                     </button>
                   ) : null}
-                  {!embedded && <TurnNavigator
+                  {!embedded && !bench && <TurnNavigator
                     entries={chatOutline}
                     scrollRootRef={messagesContainerRef}
                     onJump={jumpToTurn}
@@ -3174,10 +3277,25 @@ export default function ChatWorkspace({ embedded = false, onClose }: { embedded?
                   </button>
                 </div>
               )}
+              {!waitingForSessionBinding && !sessionLoading && !sessionLoadFailed && (workbenchCourse || turnId || state.isStreaming || state.stopState) && (
+                <ChatActivity key={benchScope} events={frames} turnId={turnId}
+                  scope={{ principalEpoch: prefillAccountEpoch, workspaceId: scopedChatWorkspace, sessionId: state.sessionId, branchKey: String(tail?.id ?? "") }}
+                  runtime={state.stopState ?? (state.isStreaming ? (turnId ? "running" : "submitting") : state.lastTurnFailed ? "failed" : "idle")}
+                  onStop={cancelStreamingTurn} onExpand={ensureActivityPanelOpen}
+                  onSource={source => {
+                    if (workbenchCourse) openSource(source);
+                    else if (courseId) void navigateWithinStudio(scopedUrl(`/courses/${encodeURIComponent(courseId)}?` +
+                      new URLSearchParams({ material: source.materialId, version: source.version, page: String(source.page) }) + "#materials", scopedChatWorkspace));
+                  }}
+                  course={(labAvailable || labInput) && !state.isStreaming ? workbenchCourse?.name : undefined}
+                  unavailable={!labAvailable}
+                  compact={Boolean(bench)} selection={labInput} select={input => setChoice(input && { scope: benchScope, input })}
+                  onLab={workbenchCourse && turnId && turnId !== dismissed && turnId !== bench?.lab?.turnId ? showLab : undefined} />
+              )}
               {!scopeUnknown && <ChatComposer
                 key={draftSlot}
                 draftSlot={draftSlot}
-                compact={embedded}
+                compact={embedded || Boolean(bench)}
                 agendaOnly={agendaChat}
                 composerRef={composerRef}
                 capMenuRef={capMenuRef}
@@ -3189,7 +3307,7 @@ export default function ChatWorkspace({ embedded = false, onClose }: { embedded?
                 capMenuOpen={capMenuOpen}
                 courses={courses}
                 courseId={waitingForSessionBinding ? requestedCourseId ?? "" : courseId}
-                sendDisabled={Boolean(waitingForSessionBinding || sessionLoading || sessionLoadFailed || offline || courseLaunchMessage || courseUnavailable || taskLaunchMessage || studioOpening || studioModelMissing || cardUnavailable)}
+                sendDisabled={!canSend}
                 onSendBlocked={offline ? handleOfflineSendBlocked : studioModelMissing ? nudgeModelNotice : undefined}
                 sendBlockedHint={offline && (modelSetupV1 || !studioModelMissing) ? studioLabel("当前离线，联网后即可发送。", "You are offline. You can send once reconnected.") : studioModelMissing ? studioLabel("先配置模型才能发送。", "Set up a model before sending.") : undefined}
                 // Immersive modes own their own material; a course binding
@@ -3216,7 +3334,7 @@ export default function ChatWorkspace({ embedded = false, onClose }: { embedded?
                 // picker that fixes it in place); bound ones get follow-up
                 // chips that prefill and never send.
                 inputHeader={
-                  waitingForSessionBinding ? null : !agendaChat && modelSetupV1 && modelConnectedNotice ? (
+                  waitingForSessionBinding || bench ? null : !agendaChat && modelSetupV1 && modelConnectedNotice ? (
                     <div
                       role="status"
                       data-model-connected-notice=""
@@ -3379,7 +3497,18 @@ export default function ChatWorkspace({ embedded = false, onClose }: { embedded?
                 resourceSelection={state.resourceSelection}
                 onResourceSelectionChange={setResourceSelection}
                 onToggleMemoryFile={handleToggleMemoryFile}
-                onSend={handleSend}
+                onSend={labInput ? async content => {
+                  const available = labEnabled && await refreshUserEnabledTools({ force: true });
+                  if (liveSendState.current?.target !== sendTarget || liveSendState.current.lab !== labInput ||
+                      recoveryPrincipalEpoch() !== prefillAccountEpoch) return false;
+                  if (!available) {
+                    notify(studioLabel("课内实验暂不可用，草稿已保留。请重试或移除实验。", "Course experiments are unavailable. Your draft is kept. Retry or remove the selection."), { tone: "error" });
+                    return false;
+                  }
+                  const admitted = await handleSend(content, undefined, labInput);
+                  if (admitted) setChoice(current => current === choice ? undefined : current);
+                  return admitted;
+                } : handleSend}
                 awaitingUserReply={awaitingUserReply}
                 onRemoveAttachment={removeAttachment}
                 onPreviewAttachment={handlePreviewPendingAttachment}
@@ -3402,7 +3531,7 @@ export default function ChatWorkspace({ embedded = false, onClose }: { embedded?
               />}
             </div>
             </div>
-            {workbenchCourse && (
+            {workbenchCourse && !bench && (
               <div className={`min-h-0 min-w-0 border-[var(--border)] xl:block xl:border-l ${showCardOnMobile ? "block" : "hidden"}`}>
                 <CourseLearningPanel
                   course={workbenchCourse}
@@ -3477,7 +3606,10 @@ export default function ChatWorkspace({ embedded = false, onClose }: { embedded?
                 onClose={handleClosePreview}
               />
             )}
-            <SessionViewerPanel
+            {/* A blank embedded sidebar has no trace to warm. This also keeps the
+                idle import out of the canvas's offline note-taking path. */}
+            {(!embedded || viewerPanelOpen || capabilityNeedsConfig || state.sessionId ||
+              state.messages.length > 0 || attachments.length > 0) && <SessionViewerPanel
               taskDraftIds={draftTaskIds}
               onTaskDraftChange={ids => setDraftTaskSelections(value => ({ ...value, [state.sessionKey]: ids }))}
               ref={viewerPanelRef}
@@ -3487,7 +3619,7 @@ export default function ChatWorkspace({ embedded = false, onClose }: { embedded?
               configSection={capabilityConfigSection}
               onClose={() => setViewerOpen(false)}
               onAutoOpen={() => setViewerOpen(true)}
-            />
+            />}
             {modelConnectOpen && <OnDemandModelConnection
               onClose={() => setModelConnectOpen(false)}
               onConnected={(result) => {
@@ -3499,11 +3631,35 @@ export default function ChatWorkspace({ embedded = false, onClose }: { embedded?
               }}
             />}
           </div>
-        </div>
+        </ChatSurface>
+  );
+
+  return <ResourceReuseContext.Provider value={resourceReuse}>
+    <QuizFollowupProvider>
+      <GeogebraTabProvider>
+        <QuizFollowupBridge viewerPanelRef={viewerPanelRef} />
+        <GeogebraTabBridge viewerPanelRef={viewerPanelRef} />
+        <SubagentTabWatcher messages={state.messages} viewerPanelRef={viewerPanelRef} />
+        {bench ? <ChatWorkbench bench={bench} course={courseId} workspace={scopedChatWorkspace}
+          right={conversation} restore={() => setPinned({ ...bench, source: undefined })}
+          close={() => {
+            void flushConversationDraft().then(() => {
+              if (bench.lab) setDismissed(bench.lab.turnId);
+              setPinned(null);
+            }).catch(() => notify(t("Could not save the draft. Free browser storage before switching workspaces."), { tone: "error" }));
+          }}
+          ask={text => {
+            const editor = composerRef.current?.querySelector("textarea");
+            if (!editor || editor.value.trim() || attachments.length || awaitingUserReply) {
+              notify(studioLabel("请先处理当前草稿。", "Finish your draft first."));
+              return;
+            }
+            handlePrefillComposer(text);
+            askPort.focus();
+          }} /> : conversation}
       </GeogebraTabProvider>
     </QuizFollowupProvider>
-    </ResourceReuseContext.Provider>
-  );
+    </ResourceReuseContext.Provider>;
 }
 
 /**

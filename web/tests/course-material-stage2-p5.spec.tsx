@@ -5,6 +5,8 @@ import { ApiError } from '@/shared/api/errors'
 import { CourseMaterials } from '@/features/learner-studio/CourseMaterials'
 import { MaterialOriginalPdfViewer } from '@/features/learner-studio/MaterialOriginalPdfViewer'
 import type { CourseMaterial, KnowledgePoint } from '@/lib/course-materials-api'
+import { IMPORT_INTENT_KEY } from '@/lib/workbench-entry'
+import { recoveryPrincipalEpoch } from '@/lib/recovery-principal'
 import { mockMaterialPdf } from './setup/material-pdf'
 
 const fixture = vi.hoisted(() => ({
@@ -24,6 +26,7 @@ const recipient = {
     is_local: true, credential_configured: true, supports_vision: true, vision_recipient: 'a'.repeat(64),
   }],
 }
+vi.mock('next/navigation', () => ({ useRouter: () => ({ replace: vi.fn() }) }))
 vi.mock('@/lib/llm-options', () => ({ listLLMOptions: fixture.options }))
 vi.mock('react-i18next', () => ({
   useTranslation: () => ({
@@ -646,4 +649,76 @@ describe('Stage 2 course-material evidence guidance', () => {
     expect(guidance.textContent).toContain('文字版')
     expect(document.body.textContent).not.toContain('ocr_low_confidence')
   })
+})
+
+function singleImport(extra = '', overrides = {}) {
+  const file = material({ filename: 'new.md', page_kind: 'block' })
+  fixture.list.mockResolvedValue({ materials: [file] })
+  const page = { number: 1, status: 'available', reason: 'text_layer', ocr: false, text: '演示课开放，周末除外。' }
+  fixture.pages.mockResolvedValue({ version: file.version, pages: [page] })
+  fixture.page.mockResolvedValue({ version: file.version, page })
+  window.history.replaceState({}, '', '/courses/course-1?material=material-1' + extra)
+  sessionStorage.setItem(IMPORT_INTENT_KEY, JSON.stringify({
+    workspace: '', principalEpoch: recoveryPrincipalEpoch(), courseId: file.course_id,
+    materialId: file.id, requestId: 'single', createdAt: Date.now(), ...overrides,
+  }))
+  pdf.fetch.mockImplementation(async (_url, init) => {
+    const { op, request_id, run_id, rev, origin, change } = JSON.parse(String(init?.body))
+    const reveal = op === 'reveal'
+    return Response.json({
+      schema: 'lab-artifact.v1', request_id, run_id, rev, origin, change, mode: 'teaching',
+      binding_ref: 'b'.repeat(64), rule_ref: null, prompt: '补全这句话。', profile: null,
+      response: { kind: 'self_check' }, view: { kind: 'cloze', page: 1, page_kind: 'block', left: '演示课开放，周末', right: '。' },
+      state: reveal ? 'await_acceptance' : 'await_prediction',
+      allowed: reveal ? ['dismiss'] : ['predict', 'reveal', 'dismiss'],
+      ...(reveal ? { comparison: { original: '除外', source_verified: true } } : {}),
+    })
+  })
+  return render(<CourseMaterials courseId={file.course_id} view="materials" />)
+}
+
+it('automatically masks a newly imported text, verifies against its source and consumes the marker once', async () => {
+  const view = singleImport()
+  const dialog = await screen.findByRole('dialog', { name: '学习工作台' })
+  const blank = await within(dialog).findByRole('img', { name: '已遮住的词' })
+  expect(blank.parentElement).toHaveTextContent('。')
+  expect(dialog).toHaveTextContent('new.md')
+  expect(dialog).not.toHaveTextContent('除外')
+  expect(sessionStorage.getItem(IMPORT_INTENT_KEY)).toBeNull()
+  fireEvent.click(within(dialog).getByRole('button', { name: '对照原句' }))
+  await within(dialog).findByText(/已核对原文/)
+  expect(dialog).toHaveTextContent('演示课开放，周末除外。')
+  expect(fixture.vision).not.toHaveBeenCalled()
+  expect(pdf.fetch.mock.calls.map(([url, init]) => [url, init?.method, JSON.parse(String(init?.body)).op]))
+    .toEqual(['prepare', 'reveal'].map(op => ['/api/reasoning-labs/preview', 'POST', op]))
+  fireEvent(window, new PopStateEvent('popstate'))
+  expect(screen.queryByRole('dialog')).toBeNull()
+  expect(screen.getByRole('button', { name: '拿这句考我' })).toBeVisible()
+  view.unmount()
+  render(<CourseMaterials courseId="course-1" view="materials" />)
+  await screen.findByRole('button', { name: '拿这句考我' })
+  expect(screen.queryByRole('dialog')).toBeNull()
+  expect(pdf.fetch).toHaveBeenCalledTimes(2)
+})
+
+it.each([
+  ['&conversation=S', {}], ['&citation=P', {}], ['', { principalEpoch: -1 }],
+  ['', { workspace: 'other' }], ['', { courseId: 'other' }], ['', { materialId: 'other' }], ['', { createdAt: 1 }],
+] as const)('does not launch a conflicting or stale import %s %o', async (query, overrides) => {
+  singleImport(query, overrides)
+  await waitFor(() => expect(sessionStorage.getItem(IMPORT_INTENT_KEY)).toBeNull())
+  await waitFor(() => expect(fixture.list).toHaveBeenCalled())
+  expect(screen.queryByRole('dialog', { name: '学习工作台' })).toBeNull()
+  expect(pdf.fetch).not.toHaveBeenCalled()
+})
+
+it.each([401, 403, 404])('discards the open self-check and material on a background HTTP %i', async status => {
+  singleImport()
+  await screen.findByRole('img', { name: '已遮住的词' })
+  fixture.list.mockRejectedValue(new ApiError({ status, code: 'denied', message: 'denied', scope: 'network', retryable: false }))
+  fireEvent(window, new Event('focus'))
+  await screen.findByText('无权限或课程不存在')
+  expect(screen.queryByRole('dialog')).toBeNull()
+  expect(document.body.textContent).not.toContain('new.md')
+  expect(document.body.textContent).not.toContain('演示课')
 })

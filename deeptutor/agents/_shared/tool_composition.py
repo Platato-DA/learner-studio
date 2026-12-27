@@ -59,6 +59,7 @@ _CONDITIONAL_MOUNT_FLAGS: dict[str, str] = {
     "question_bank": "has_question_bank",
     "learner_task": "has_learner_task",
     "course_lookup": "has_course",
+    "run_reasoning_lab": "include_reasoning_lab",
     "math_check": "has_stem_space",
     "read_skill": "has_skills",
     "load_tools": "has_deferred_tools",
@@ -178,6 +179,7 @@ class ToolMountFlags:
     #: The conversation is bound to one course, so its imported courseware can
     #: be searched. Nothing else about the course is readable through it.
     has_course: bool = False
+    include_reasoning_lab: bool = False
     has_stem_space: bool = False
 
 
@@ -269,6 +271,8 @@ def compose_enabled_tools(
         if tool.name in optional_whitelist
     ]
     for tool_name, flag in _CONDITIONAL_MOUNT_FLAGS.items():
+        if tool_name == "run_reasoning_lab" and "course_lookup" not in composed:
+            continue
         if getattr(mount_flags, flag) and _builtin_allowed(tool_name):
             composed.append(tool_name)
     composed.extend(str(name) for name in capability_owned if str(name).strip())

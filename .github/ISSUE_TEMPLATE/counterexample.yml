@@ -1,0 +1,59 @@
+name: Submit a Counterexample Study Pack
+description: Show when a plausible rule stops working after one change. / 只改一个条件，展示规则何时失效。
+title: "[Study Pack] "
+body:
+  - type: markdown
+    attributes:
+      value: |
+        One original counterexample is enough. No installation needed. Please keep private course materials out of this public form.
+        可以只写一条原创反例，无需安装。请勿上传私有讲义。提交的内容不会自动导入应用。
+  - type: dropdown
+    id: profile
+    attributes:
+      label: Which rule fits? / 适用判据
+      options:
+        - trip.home.v1
+        - cond_prob.grid.v1
+        - logic.necessity.v1
+        - I need a different rule / 需要新判据
+      description: For a new rule, describe it in words only. / 新判据只需文字提案。
+    validations:
+      required: true
+  - type: textarea
+    id: claim
+    attributes:
+      label: Original statement and proposed rule / 原创原句与待检规则
+      description: When does the rule give the right answer? / 它在什么情形下恰好算对？
+    validations:
+      required: true
+  - type: textarea
+    id: change
+    attributes:
+      label: Change one condition / 只改一个条件
+      description: What follows from that change? What stays fixed? / 什么随之改变？什么必须保持？
+    validations:
+      required: true
+  - type: textarea
+    id: evidence
+    attributes:
+      label: Results and independent reasoning / 结果与独立推导
+      description: |
+        Give both methods' results before and after. How can another person check them?
+        For a new rule, give a checkable example. / 写出前后两种算法的结果和复核方法。新判据请给可核查的反例。
+    validations:
+      required: true
+  - type: textarea
+    id: repro
+    attributes:
+      label: Minimal JSON, command and sanitized output (optional) / 最小 JSON、命令与脱敏输出（可选）
+      description: Omit accounts, full paths, class details, keys and private notes. / 隐去账号、完整路径、班级信息、密钥及原讲义。
+  - type: checkboxes
+    id: rights
+    attributes:
+      label: Permission and privacy / 权利与隐私
+      description: Maintainers review licensing separately. / 合入前仍须独立审核许可。
+      options:
+        - label: I have the right to submit this original content. / 我有权提交这些原创内容。
+          required: true
+        - label: I removed personal and private course information. / 我已清除个人与课程私密信息。
+          required: true

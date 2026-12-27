@@ -154,6 +154,7 @@ describe('student workspace', () => {
   it('shows the canvas home — hero capture, dock, and a task card that opens its page', async () => {
     fixture.board = board([card()])
     await renderStudio()
+    fireEvent.click(screen.getByRole('button', { name: 'Note' }))
     expect(await screen.findByLabelText('Capture an idea')).toBeVisible()
     const dock = screen.getByRole('toolbar', { name: 'Canvas view' })
     expect(within(dock).queryByRole('button', { name: 'Scatter' })).toBeNull()
@@ -167,6 +168,7 @@ describe('student workspace', () => {
   it('carries a missed question into its saved draft on an HTTP phone without randomUUID', async () => {
     vi.stubGlobal('crypto', { getRandomValues: crypto.getRandomValues.bind(crypto) })
     await renderStudio()
+    fireEvent.click(screen.getByRole('button', { name: 'Note' }))
     const input = screen.getByRole('textbox', { name: 'Capture an idea' })
     const question = 'Why did I use the wrong denominator?'
     fireEvent.change(input, { target: { value: question } })
@@ -190,6 +192,7 @@ describe('student workspace', () => {
 
   it('keeps the question and reports an ID generation failure before navigating', async () => {
     await renderStudio()
+    fireEvent.click(screen.getByRole('button', { name: 'Note' }))
     const input = screen.getByRole('textbox', { name: 'Capture an idea' })
     fireEvent.change(input, { target: { value: 'Which sign is correct?' } })
     vi.stubGlobal('crypto', { getRandomValues: () => { throw new Error('randomness unavailable') } })
@@ -527,6 +530,7 @@ describe('student workspace', () => {
   it('captures an idea through the hero input and keeps the text on failure', async () => {
     fixture.create.mockRejectedValueOnce(new Error('offline'))
     await renderStudio()
+    fireEvent.click(screen.getByRole('button', { name: 'Note' }))
     const input = await screen.findByLabelText('Capture an idea')
     fireEvent.change(input, { target: { value: 'A thought worth keeping' } })
     fireEvent.click(screen.getByRole('button', { name: 'Save idea' }))
@@ -538,6 +542,7 @@ describe('student workspace', () => {
 
   it('stores a pasted link as the idea card note', async () => {
     await renderStudio()
+    fireEvent.click(screen.getByRole('button', { name: 'Note' }))
     fireEvent.change(await screen.findByLabelText('Capture an idea'), { target: { value: 'https://example.com/read' } })
     fireEvent.click(screen.getByRole('button', { name: 'Save idea' }))
     await waitFor(() => expect(fixture.create).toHaveBeenCalledWith(
@@ -662,8 +667,10 @@ describe('student workspace', () => {
 
   it('clears the unsent capture text immediately on an account boundary', async () => {
     await renderStudio()
+    fireEvent.click(screen.getByRole('button', { name: 'Note' }))
     fireEvent.change(await screen.findByLabelText('Capture an idea'), { target: { value: 'Private unsent idea' } })
     await act(async () => { updateRecoveryPrincipal({ enabled: true, authenticated: true, user_id: 'another' }) })
+    fireEvent.click(screen.getByRole('button', { name: 'Note' }))
     expect(screen.getByLabelText('Capture an idea')).toHaveValue('')
     await settleStudioReads()
   })

@@ -1,0 +1,20 @@
+{
+  "schema": 1,
+  "id": "ride.home",
+  "rev": 1,
+  "locale": "en",
+  "title": "Still 20?",
+  "profile": "trip.home.v1",
+  "source": {
+    "origin": "original",
+    "credit": "Learner Studio",
+    "licenseRef": "repo",
+    "line": "Keep both speeds. Turn around and ride all the way home without stopping."
+  },
+  "facts": {"outKmh":30,"backKmh":10,"outHours":1},
+  "expect": {
+    "before": ["20","20"],
+    "after": ["20","15"]
+  },
+  "split": "public_training"
+}

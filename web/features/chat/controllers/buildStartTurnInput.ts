@@ -1,14 +1,19 @@
+// Modified for Learner Studio (upstream DeepTutor v1.6.15); see NOTICE and MODIFICATIONS.md.
 import type { StartTurnCommand } from "@/contracts/generated/turn-protocol";
 import { buildStartTurn } from "@/contracts/parse/turn-command";
 import { ApiError } from "@/shared/api/errors";
 
-import type {
-  LegacySendMessageArguments,
-  StartTurnInput,
+import {
+  isCourseLabInput,
+  type CourseLabInput,
+  type LegacySendMessageArguments,
+  type StartTurnInput,
 } from "../model/start-turn";
 
 const RUNTIME_ONLY_CONFIG_KEYS = new Set([
   "_course_id",
+  "course_lab",
+  "courseLab",
   "_persist_user_message",
   "_regenerate",
   "_regenerated_from_message_id",
@@ -46,6 +51,12 @@ function capabilityConfig(input: StartTurnInput): Record<string, unknown> {
     }
   }
   return { ...config };
+}
+
+function courseLab(input: CourseLabInput): CourseLabInput {
+  if (!isCourseLabInput(input)) invalid("Invalid course lab");
+  const { origin: { kind, id, rev }, change, rule, locale } = input;
+  return { origin: { kind, id, rev }, change, rule, locale };
 }
 
 export function buildStartTurnInput(input: StartTurnInput): StartTurnCommand {
@@ -110,6 +121,7 @@ export function buildStartTurnInput(input: StartTurnInput): StartTurnCommand {
       ? { parent_message_id: input.parentMessageId }
       : {}),
     course_id: input.courseId ?? null,
+    ...(input.courseLab !== undefined ? { course_lab: courseLab(input.courseLab) } : {}),
     persist_user_message: input.persistUserMessage ?? true,
     regenerate: input.regenerate ?? false,
     regenerated_from_message_id: input.regeneratedFromMessageId ?? null,

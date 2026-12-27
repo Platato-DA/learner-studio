@@ -1,0 +1,20 @@
+{
+  "schema": 1,
+  "id": "logic.badge",
+  "rev": 1,
+  "locale": "en",
+  "title": "Did every badge holder enter?",
+  "profile": "logic.necessity.v1",
+  "source": {
+    "origin": "original",
+    "credit": "Learner Studio",
+    "licenseRef": "repo",
+    "line": "Only students with badges entered."
+  },
+  "facts": {"event":"entered","required":"wore a badge"},
+  "expect": {
+    "before": [true,true],
+    "after": [false,true]
+  },
+  "split": "public_training"
+}

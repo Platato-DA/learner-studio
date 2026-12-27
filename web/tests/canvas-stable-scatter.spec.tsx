@@ -188,6 +188,7 @@ it('submits consecutive captures through the home form, highlighting related car
   }))
   board.items.push({ ...item('review:due', '2026-11-01T00:00:00Z'), entity: 'review', payload: { due: 2 } })
   const { container } = render(<CanvasHome scope="" />)
+  fireEvent.click(screen.getByRole('button', { name: 'Note' }))
   const capture = screen.getByRole('textbox')
   const save = async (title: string) => {
     const before = positionsOf(container)
@@ -224,6 +225,7 @@ it('fits zoom, recenter, and further captures to the screen and restores the sam
   board.items = samples
   const view = render(<CanvasHome scope="" />)
   const { container } = view
+  fireEvent.click(screen.getByRole('button', { name: 'Note' }))
   const capture = screen.getByRole('textbox')
   const save = async (index: number) => {
     const before = positionsOf(container)

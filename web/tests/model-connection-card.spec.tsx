@@ -458,7 +458,7 @@ describe('ModelConnectionCard', () => {
     render(<ModelConnectionDialog open onClose={() => {}} />)
     expect(await screen.findByRole('dialog')).toHaveTextContent('连接学习助手')
     expect(
-      screen.getByText('讲解这道题需要连接 AI。你也可以继续看讲义、做示例题。')
+      await screen.findByText('讲解这道题需要连接 AI。你也可以继续看讲义、做示例题。')
     ).toBeInTheDocument()
     expect(screen.getByRole('button', { name: '测试并连接' })).toBeInTheDocument()
     expect(screen.getByRole('button', { name: '稍后再说' })).toBeInTheDocument()

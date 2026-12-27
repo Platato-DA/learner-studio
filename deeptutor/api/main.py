@@ -535,6 +535,10 @@ async def selective_access_log(request, call_next):
         )
     if response.status_code != 200:
         route = request.scope.get("route")
+        # Pre-body authentication and request screening can deny a preview
+        # before its NoStoreAPIRoute runs.
+        if route is None and request.url.path == "/api/reasoning-labs/preview":
+            response.headers["Cache-Control"] = "no-store"
         _access_logger.info(
             '%s - "%s %s HTTP/%s" %d',
             request.client.host if request.client else "-",
@@ -603,6 +607,7 @@ from deeptutor.api.routers import (
     question_notebook,
     reading,
     reading_extensions,
+    reasoning_labs,
     review_pack,
     sample_course,
     sessions,
@@ -696,6 +701,9 @@ app.include_router(
 )
 app.include_router(sessions.router, prefix="/api/sessions", tags=["sessions"], dependencies=_auth)
 app.include_router(courses.router, prefix="/api/courses", tags=["courses"], dependencies=_auth)
+app.include_router(
+    reasoning_labs.router, prefix="/api", tags=["reasoning-labs"], dependencies=_auth
+)
 app.include_router(
     course_materials.router,
     prefix="/api/courses",

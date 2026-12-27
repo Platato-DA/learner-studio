@@ -14,6 +14,8 @@ import {
   uploadCourseMaterial,
 } from '@/lib/course-materials-api'
 import { importMaterialBatch, materialDropHandlers } from '@/lib/course-material-batch'
+import { IMPORT_INTENT_KEY } from '@/lib/workbench-entry'
+import { browserStorage } from '@/shared/storage'
 import { randomUuid } from '@/lib/random-uuid'
 import { ImportPrivacy } from './ImportPrivacy'
 import { recoveryPrincipalEpoch } from '@/lib/recovery-principal'
@@ -87,8 +89,16 @@ export function useFileFirstCourseImport({
     const failed = skipped.map(item => ({ ...item, retryable: false }))
     let course = destination
     let firstMaterial = ''
-    const received = (receipt: { material: { id: string } }) => {
-      firstMaterial ||= receipt.material.id
+    const received = (receipt: { material: { id: string; status?: string } }) => {
+      if (!firstMaterial && course && current()) {
+        firstMaterial = receipt.material.id
+        if (files.length === 1 && !skipped.length && receipt.material.status !== 'failed') {
+          browserStorage.writeRaw('session', IMPORT_INTENT_KEY, JSON.stringify({
+            requestId, principalEpoch: epoch, workspace: scope, courseId: course.id,
+            materialId: firstMaterial, createdAt: Date.now(),
+          }))
+        }
+      }
       setProgress(previous => ({ ...previous, imported: previous.imported + 1 }))
     }
     try {

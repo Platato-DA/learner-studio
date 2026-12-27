@@ -186,6 +186,8 @@ class TurnRequestPreparer:
         payload = TurnRequest.model_validate(
             {key: value for key, value in payload.items() if key != "type"}
         ).to_payload()
+        # Never inherit a lab from preferences, a replay snapshot or tool/config text.
+        course_lab = payload.pop("course_lab", None)
         persona_explicit = "persona" in payload
         if not payload.get("language"):
             from deeptutor.services.settings.interface_settings import (
@@ -821,6 +823,30 @@ class TurnRequestPreparer:
                     ],
                 }
         payload = {**payload, "llm_selection": llm_selection}
+        if (
+            course_lab
+            and payload.get("_course_tutor")
+            and capability == "chat"
+            and not workspace_mode
+            and not payload.get("selection_tutor_context")
+            and preferences.get("session_kind") != "selection_tutor"
+            and not payload.get("consult_partner_id")
+            and not payload.get("partner_discussion_group_id")
+            and not is_partner_user_id(get_current_user().id)
+        ):
+            from deeptutor.services.reasoning_labs.binding import (
+                bind_course_lab,
+                course_labs_enabled,
+            )
+
+            # Check native support against the activated model in the executor.
+            if course_labs_enabled():
+                try:
+                    payload["_course_lab"] = await asyncio.to_thread(
+                        bind_course_lab, requested_course_id, course_lab
+                    )
+                except (CourseNotFoundError, PermissionError, ValueError, OSError) as exc:
+                    raise RuntimeError("This lab is unavailable in the current course.") from exc
         if linked_task_ids is not None:
             from deeptutor.services.task_board import LinkTasks, get_task_board_store
             from deeptutor.services.workspace.context import current_workspace_id

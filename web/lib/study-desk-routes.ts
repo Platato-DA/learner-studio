@@ -43,6 +43,9 @@ export function studyLibraryHref(id: string, workspace = activeWorkspaceId(), co
 }
 
 /** Explicit workbench links preserve the original course-detail URLs and bookmarks. */
-export function courseWorkbenchHref(courseId: string, workspace = activeWorkspaceId()) {
-  return scopedUrl(`${STUDY_DESK}/${encodeURIComponent(COURSE_LIBRARY_PREFIX + courseId)}?view=desk`, workspace)
+export function courseWorkbenchHref(courseId: string, workspace = activeWorkspaceId(), sessionId?: string, answer?: number) {
+  const query = new URLSearchParams({ view: 'desk' })
+  if (sessionId) query.set('conversation', sessionId)
+  if (sessionId && answer && Number.isSafeInteger(answer) && answer > 0) query.set('answer', String(answer))
+  return scopedUrl(`${STUDY_DESK}/${encodeURIComponent(COURSE_LIBRARY_PREFIX + courseId)}?${query}`, workspace)
 }

@@ -1,0 +1,314 @@
+"""Preview through the mounted application, including its normal account guard."""
+
+import hashlib
+import json
+
+from fastapi.testclient import TestClient
+import pytest
+
+from deeptutor.services.course_materials import CourseMaterialService
+from deeptutor.services.courses import get_course_service
+from deeptutor.services.reasoning_labs.contracts import ErrorCode, PackError
+
+PATH = "/api/reasoning-labs/preview"
+PACK = {
+    "request_id": "q1",
+    "run_id": "r1",
+    "rev": 1,
+    "op": "prepare",
+    "locale": "zh-CN",
+    "origin": {"kind": "pack", "id": "ride.home", "rev": 1},
+    "change": "home",
+    "rule": None,
+}
+
+
+@pytest.fixture
+def client(initialized_agent_settings, local_admin_token):
+    from deeptutor.api.main import app
+
+    api = TestClient(
+        app,
+        base_url="http://127.0.0.1:8001",
+        client=("127.0.0.1", 51001),
+        headers={"Authorization": f"Bearer {local_admin_token}"},
+    )
+    yield api
+    api.close()
+
+
+def _post(client, payload, status=200):
+    response = client.post(PATH, json=payload)
+    assert response.headers["cache-control"] == "no-store"
+    assert response.status_code == status, response.text
+    return response.json()
+
+
+def _reveal(payload, artifact):
+    return {
+        **payload,
+        "op": "reveal",
+        "rev": 2,
+        "request_id": "q2",
+        "binding_ref": artifact["binding_ref"],
+    }
+
+
+@pytest.mark.parametrize(
+    ("flag", "policy", "expected"),
+    [(None, None, False), ("0", None, False), ("1", None, True), ("1", {}, False)],
+)
+def test_tools_report_course_lab_availability(client, monkeypatch, flag, policy, expected):
+    if flag is None:
+        monkeypatch.delenv("DEEPTUTOR_REASONING_LABS", raising=False)
+    else:
+        monkeypatch.setenv("DEEPTUTOR_REASONING_LABS", flag)
+    monkeypatch.setattr(
+        "deeptutor.services.reasoning_labs.binding.current_learning_policy", lambda: policy
+    )
+    response = client.get("/api/tools")
+    assert response.status_code == 200
+    assert response.json()["reasoning_labs_enabled"] is expected
+
+
+def test_preview_errors_are_not_cached_and_validation_input_is_redacted(client):
+    denied = client.post(PATH, headers={"Sec-Fetch-Site": "same-site"}, json=PACK)
+    assert denied.status_code == 403
+    assert denied.headers["cache-control"] == "no-store"
+
+    conflict = client.post(
+        PATH, json={**_reveal(PACK, _post(client, PACK)), "binding_ref": "stale"}
+    )
+    assert conflict.status_code == 409
+    assert conflict.headers["cache-control"] == "no-store"
+
+    invalid = client.post(PATH, json={**PACK, "rev": "private-input"})
+    assert invalid.status_code == 422
+    assert invalid.headers["cache-control"] == "no-store"
+    assert "private-input" not in invalid.text
+
+
+@pytest.mark.parametrize(
+    ("name", "change", "kind", "before", "after", "difference"),
+    [
+        ("ride.home", "home", "trip", ["20", "20"], ["20", "15"], "duration_weight"),
+        ("books.blue", "grow_blue", "grid", ["4/5", "4/5"], ["4/5", "1/5"], "denominator"),
+        ("logic.badge", "stay_out", "logic", [True, True], [False, True], "implication_direction"),
+    ],
+)
+def test_pack_only_reveals_verified_comparison_on_request(
+    client, name, change, kind, before, after, difference
+):
+    payload = {**PACK, "change": change, "origin": {**PACK["origin"], "id": name}}
+    question = _post(client, payload)
+    assert question["schema"] == "lab-artifact.v1"
+    assert question["state"] == "await_prediction"
+    assert question["view"]["kind"] == kind
+    assert question["allowed"] == ["predict", "reveal", "dismiss"]
+    assert question["rule_ref"] is None
+    assert len(question["binding_ref"]) == 64
+    for key in ("answer", "comparison", "original", "expect", "derived", "oracle", "first_diff"):
+        assert f'"{key}"' not in json.dumps(question)
+    assert (
+        _post(client, {**payload, "rev": 99, "request_id": "repeat"})["binding_ref"]
+        == question["binding_ref"]
+    )
+    shown = _post(client, _reveal(payload, question))
+    comparison = shown.pop("comparison")
+    assert comparison["before"] == before and comparison["after"] == after
+    assert comparison["first_diff"] == difference
+    assert shown == {
+        **question,
+        "state": "await_acceptance",
+        "allowed": ["revise", "undo", "dismiss"],
+        "request_id": "q2",
+        "rev": 2,
+    }
+
+
+@pytest.mark.parametrize(
+    "mutation",
+    [
+        {"binding_ref": "wrong"},
+        {"change": "equal_time"},
+        {"rule": "total_rate"},
+        {"run_id": "different"},
+        {"locale": "en"},
+        {"origin": {**PACK["origin"], "rev": 2}},
+    ],
+)
+def test_reveal_conflict(client, mutation):
+    payload = _reveal(PACK, _post(client, PACK))
+    _post(client, {**payload, **mutation}, 409)
+
+
+@pytest.mark.parametrize(
+    "mutation",
+    [
+        {"rule": "given"},
+        {"change": "swap_given"},
+        {"change": "cloze"},
+        {"origin": {**PACK["origin"], "id": "unlisted"}},
+        {"origin": {**PACK["origin"], "rev": True}},
+        {"origin": {**PACK["origin"], "page": 1}},
+        {"answer": "15"},
+        {"op": "reveal"},
+        {"op": "score"},
+        {"binding_ref": "precomputed"},
+        {"rev": "1"},
+        {"locale": "fr"},
+    ],
+)
+def test_closed_invalid_requests(client, mutation):
+    _post(client, {**PACK, **mutation}, 422)
+
+
+def test_agreement_is_not_a_counterexample(client):
+    request = {**PACK, "rule": "total_rate"}
+    result = _post(client, _reveal(request, _post(client, request)))
+    assert result["comparison"]["first_diff"] is None
+
+
+def test_route_is_guarded_and_cross_site_request_is_denied(client, monkeypatch):
+    blocked = client.post(PATH, headers={"Origin": "https://other.invalid"}, json=PACK)
+    assert blocked.status_code == 403 and blocked.headers["cache-control"] == "no-store"
+    monkeypatch.setattr(
+        "deeptutor.multi_user.learning_access.current_learning_policy",
+        lambda: {"allowed_surfaces": ["reading", "chat"]},
+    )
+    _post(client, PACK, 403)
+    del client.headers["authorization"]
+    _post(client, PACK, 401)
+
+
+@pytest.fixture
+def page(client):
+    return _page_request("先看这句。🚲骑行需要保持平衡。其他内容不应出现。", "平衡")
+
+
+def _page_request(content, word):
+    course = get_course_service().create(name="合成材料")
+    service = CourseMaterialService(reconcile=False)
+    material = service.import_material(
+        course.id,
+        filename="synthetic.md",
+        data=content.encode(),
+        background=False,
+    )
+    text = service.page_text(course.id, material.id, 1)["page"]["text"]
+    start = text.index(word)
+    origin = {
+        "kind": "page",
+        "page": 1,
+        "course_id": course.id,
+        "material_id": material.id,
+        "version": material.version,
+        "start": start,
+        "end": start + len(word),
+        "quote_digest": hashlib.sha256(word.encode()).hexdigest(),
+    }
+    return {**PACK, "change": "cloze", "origin": origin}
+
+
+@pytest.mark.parametrize(
+    "content, word, reason",
+    [
+        ("氧气不能燃烧。", "不能", "negation_selected"),
+        ("No smoking.", "No", "negation_selected"),
+        ("只有佩证的学生才能", "佩证", "incomplete_sentence"),
+        ("Balance depends on balance.", "balance", "repeated_answer"),
+    ],
+)
+def test_unsafe_cloze_requests_reselection_without_answer(client, content, word, reason):
+    result = _post(client, _page_request(content, word))
+    assert result["state"] == "needs_binding"
+    assert result["reason_code"] == reason
+    assert result["allowed"] == ["reselect", "source", "dismiss"]
+    assert not {"view", "comparison", "binding_ref", "response"} & result.keys()
+
+
+def test_cloze_keeps_negation_visible_in_complete_statement(client):
+    request = _page_request("氧气不能燃烧", "燃烧")
+    prepared = _post(client, request)
+    assert prepared["state"] == "await_prediction"
+    assert prepared["view"]["left"] == "氧气不能"
+    assert _post(client, _reveal(request, prepared))["comparison"]["original"] == "燃烧"
+
+
+def test_page_is_self_check_and_preserves_data(client, page):
+    root = get_course_service().root.parent
+
+    def snapshot():
+        return {p: (p.stat().st_mtime_ns, p.read_bytes()) for p in root.rglob("*") if p.is_file()}
+
+    baseline = snapshot()
+    prepared = _post(client, page)
+    assert prepared["view"] == {
+        "kind": "cloze",
+        "left": "🚲骑行需要保持",
+        "right": "。",
+        "page": 1,
+        "page_kind": "block",
+    }
+    assert prepared["response"] == {"kind": "self_check"} and prepared["profile"] is None
+    assert "平衡" not in json.dumps(prepared, ensure_ascii=False)
+    assert "comparison" not in prepared
+    shown = _post(client, _reveal(page, prepared))
+    assert shown["view"]["page_kind"] == "block"
+    assert shown["comparison"] == {"original": "平衡", "source_verified": True}
+    assert snapshot() == baseline
+
+
+@pytest.mark.parametrize(
+    ("mutation", "status"),
+    [
+        ({"page": 2}, 404),
+        ({"course_id": "unknown"}, 404),
+        ({"material_id": "unknown"}, 404),
+        ({"version": "0" * 64}, 409),
+        ({"quote_digest": "0" * 64}, 409),
+        ({"end": 9000}, 422),
+    ],
+)
+def test_page_coordinates_and_version(client, page, mutation, status):
+    _post(client, {**page, "origin": {**page["origin"], **mutation}}, status)
+
+
+def test_page_permissions_are_rechecked_on_reveal(client, page, monkeypatch):
+    request = _reveal(page, _post(client, page))
+    _post(client, {**page, "rule": "fixed_time"}, 422)
+
+    def deny(*args):
+        raise PermissionError
+
+    with monkeypatch.context() as m:
+        m.setattr("deeptutor.services.reasoning_labs.binding.assert_learning_material", deny)
+        _post(client, request, 403)
+    with monkeypatch.context() as m:
+        m.setattr("deeptutor.services.reasoning_labs.binding.assert_learning_surface", deny)
+        _post(client, request, 403)
+    get_course_service().set_status(page["origin"]["course_id"], "archived")
+    _post(client, request, 404)
+
+
+def test_replaced_original_is_a_conflict_even_with_the_old_index(client, page):
+    request = _reveal(page, _post(client, page))
+    service = CourseMaterialService(reconcile=False)
+    origin = page["origin"]
+    material = service.get_material(origin["course_id"], origin["material_id"])
+    service._validated_original_file(material).write_bytes(b"New synthetic text.")
+    _post(client, request, 409)
+
+
+@pytest.mark.parametrize(
+    ("code", "status"), [(ErrorCode.E_ORACLE, 503), (ErrorCode.E_WITNESS, 200)]
+)
+def test_no_synthetic_answer_on_engine_failure(client, monkeypatch, code, status):
+    def unavailable(*_args):
+        raise PackError(code, "private", "untrusted details")
+
+    monkeypatch.setattr("deeptutor.services.reasoning_labs.preview.evaluate", unavailable)
+    result = _post(client, PACK, status)
+    assert "comparison" not in result and "untrusted" not in str(result)
+    if status == 200:
+        assert result["state"] == "no_witness" and "checked_count" not in result
