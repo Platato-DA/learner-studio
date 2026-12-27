@@ -438,6 +438,12 @@ async function interaction(x, card) {
   const pick = dialog.locator('button[aria-keyshortcuts="' + (card === cards[2] ? 1 : 2) + '"]').first()
   async function predict() {
     await pick.click()
+    await button(dialog, /^(All experiments|全部实验)$/).click()
+    const picker = dialog.locator('[popover]:popover-open')
+    await picker.waitFor()
+    await page.keyboard.press('Escape')
+    await picker.waitFor({ state: 'hidden' })
+    assert.equal(await pick.getAttribute('aria-pressed'), 'true', 'Closing the picker lost the prediction')
     return nextReceipt(x, 'reveal', () => button(dialog, /^(Reveal|揭晓)$/).click())
   }
   const result = await predict()

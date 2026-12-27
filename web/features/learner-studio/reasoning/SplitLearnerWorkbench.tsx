@@ -24,6 +24,8 @@ export function SplitLearnerWorkbench({
   const embedded = containerMode === 'embedded'
   return <div className={styles.root} data-mode={containerMode} onKeyDown={event => {
     if (event.key !== 'Escape' || event.defaultPrevented || event.repeat || isImeComposing(event)) return
+    // Let the browser dismiss the experiment picker without losing the current prediction.
+    if ('showPopover' in HTMLElement.prototype && event.currentTarget.querySelector(':popover-open')) return
     // The conversation owns Escape in its editor, menus and activity panel.
     if (embedded && event.target instanceof Element && event.target.closest('aside')) return
     event.preventDefault()
