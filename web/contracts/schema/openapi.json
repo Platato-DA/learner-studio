@@ -7132,12 +7132,14 @@
           "explanation": {
             "anyOf": [
               {
+                "pattern": "\\S",
                 "type": "string"
               },
               {
                 "type": "null"
               }
             ],
+            "description": "Localized reveal text required for bayes, simpson, collider, ergodicity, birthday, precision and causation. Shell, series and braess append it to the prompt.",
             "title": "Explanation"
           },
           "first_diff": {

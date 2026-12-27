@@ -220,6 +220,36 @@ def _probability_reveal(run: CheckedRun, locale: str) -> dict[str, Any]:
     }
 
 
+def _ergodicity_explanation(run: CheckedRun, locale: str) -> str:
+    # The spread preserves the mean, even when both columns show the chosen path.
+    mean = run.before[1]
+    path = f"{run.derived['heads']} × {run.derived['tails']} = {run.after[1]}"
+    if locale == "zh-CN":
+        return (
+            f"四条等可能路径的平均倍数是 {mean}。题目指定一正一反，无论先后，"
+            f"两轮的积分倍数相乘都得到 {path}。仅凭这两轮无法推断长期规律。"
+        )
+    return (
+        f"The four equally likely paths have a mean multiplier of {mean}. "
+        f"With one head and one tail in either order, the multiplier is {path}. "
+        "Two rounds alone cannot establish a long-run pattern."
+    )
+
+
+def _causation_explanation(locale: str) -> str:
+    if locale == "zh-CN":
+        return (
+            "去掉 A，单靠 B 仍会造成同一结果，所以若无检验给出否定答案。"
+            "A 单独就足够，且是充分集 {A} 中的必要要素，所以 NESS 给出肯定答案。"
+            "两项检验只讨论事实因果，不判定法律责任。"
+        )
+    return (
+        "Without A, B alone still produces the outcome, so the but-for test says no. "
+        "A is a necessary part of the sufficient set {A}, so NESS says yes. "
+        "These tests address factual causation only. They do not decide legal liability."
+    )
+
+
 def _collider_explanation(run: CheckedRun, locale: str) -> str:
     # On a pool_rate rerun neither column holds the speed subgroup's rate.
     counts = run.derived
@@ -537,6 +567,10 @@ def project(
             comparison.update(_probability_reveal(evaluated, locale))
         elif kind == "collider":
             comparison["explanation"] = _collider_explanation(evaluated, locale)
+        elif kind == "ergodicity":
+            comparison["explanation"] = _ergodicity_explanation(evaluated, locale)
+        elif kind == "causation":
+            comparison["explanation"] = _causation_explanation(locale)
         elif kind in ("birthday", "precision"):
             comparison["rule_labels"] = {r: _RULE_LABELS[r][language] for r in profile.rules}
         if kind == "birthday":

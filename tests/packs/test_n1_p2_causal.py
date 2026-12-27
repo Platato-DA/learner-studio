@@ -390,6 +390,13 @@ def test_bilingual_question_only_until_reveal(name, locale):
                     assert "两列同为 5/6，因为两种方法都统计全体入选者" in text
                 else:
                     assert "第一列只统计速度达标者，第二列统计全体入选者" in text
+        else:
+            text = comparison.pop("explanation")
+            assert "3/2 × 3/5 = 9/10" in text and "441/400" in text
+            if locale == "en":
+                assert "four equally likely paths" in text and "long-run" in text
+            else:
+                assert "四条等可能路径" in text and "长期规律" in text
         assert comparison == {
             "before": list(run.before),
             "after": list(run.after),

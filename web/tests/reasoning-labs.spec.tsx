@@ -283,6 +283,45 @@ it('stages only the visible step, with no answer, when explicitly asked', async 
   expect(calls.map(q => q.op)).toEqual(['prepare'])
 })
 
+it.each([
+  {
+    id: 'law.overdetermination', change: 'add_cause_b', profile: 'logic.but_for_causation.v1',
+    view: { kind: 'causation', actorA: 'West fire', actorB: 'East fire', outcome: 'Warehouse destroyed' },
+    responseKind: 'boolean', before: [true, true], after: [false, true],
+    derived: { without_a_before: false, without_a_after: true,
+      minimal_sets_before: [['A']], minimal_sets_after: [['A'], ['B']] },
+    explanation: 'A alone is a sufficient set.',
+  },
+  {
+    id: 'ergodic.gamble', change: 'add_volatility', profile: 'decision.ergodicity.v1',
+    view: { kind: 'ergodicity', gainPct: 50, lossPct: 40, betPct: 100 },
+    responseKind: 'rational', before: ['441/400', '441/400'], after: ['441/400', '9/10'],
+    derived: { heads: '3/2', tails: '3/5', round_mean: '21/20', variance: '81/400',
+      paths: ['9/4', '9/10', '9/10', '9/25'], kelly_fraction: '1/4', break_even_fraction: '1/2',
+      kelly_pair: '81/80', half_stake_pair: '1', half_kelly_pair: '323/320' },
+    explanation: 'Each mixed path has a multiplier of 9/10.',
+  },
+] as const)('requires and renders the server explanation only on reveal for $id', async sample => {
+  const { id, change, profile, view, responseKind, before, after, derived, explanation } = sample
+  const data = { before, after, derived, first_diff: null, oracle: 'test.v1' }
+  const receipt = (q: Request) => ({ ...response(q), profile, view, response: { kind: responseKind } })
+  const q: Request = { op: 'reveal', request_id: 'x', run_id: 'r', rev: 2, origin: pack(id),
+    locale: 'en', rule: null, change, binding_ref: ref }
+  for (const extra of [{}, { explanation: ' ' }, { explanation, unexpected: true }]) {
+    send.mockResolvedValueOnce(Response.json({ ...receipt(q), comparison: { ...data, ...extra } }))
+    await expect(previewLab(q, new AbortController().signal)).rejects.toMatchObject({ reason: 'unsupported' })
+  }
+  send.mockImplementation(async req => Response.json({
+    ...receipt(req), ...(req.op === 'reveal' && { comparison: { ...data, explanation } }),
+  }))
+  render(<LocalWorkbench target={pack(id)} onClose={vi.fn()} />)
+  const reveal = await button('Explain now')
+  expect(screen.queryByText(explanation)).toBeNull()
+  fireEvent.click(reveal)
+  expect(await screen.findByText(explanation)).toBeVisible()
+  if (id === 'law.overdetermination') expect(screen.getByText('{A}, {B}')).toBeVisible()
+})
+
 it('keeps an exact numeric prediction local and validates both rounding traces on rerun', async () => {
   send.mockImplementation(async q => {
     const base = response(q)

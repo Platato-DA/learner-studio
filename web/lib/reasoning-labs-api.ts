@@ -141,7 +141,7 @@ function validComparison(c: unknown, view: Record<string, unknown>) {
   const { kind } = view
   if (kind === 'cloze') return exact(c, 'original source_verified') && text(c.original) && c.source_verified === true
   const extra = kind === 'simpson' || kind === 'bayes' ? ' labels explanation'
-    : kind === 'collider' ? ' explanation'
+    : kind === 'collider' || kind === 'ergodicity' || kind === 'causation' ? ' explanation'
     : kind === 'birthday' ? ' rule_labels explanation'
     : kind === 'precision' ? ' rule_labels traces explanation' : ''
   if (!exact(c, 'before after derived first_diff oracle' + extra) || (extra && !text(c.explanation)) || !text(c.oracle) || !(c.first_diff === null || text(c.first_diff))) return false

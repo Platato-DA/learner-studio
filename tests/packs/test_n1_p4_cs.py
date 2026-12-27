@@ -415,6 +415,26 @@ def test_tie_rounded_up_is_not_described_as_total_loss(locale):
     assert ("distorted" if locale == "en" else "偏差") in comparison["explanation"]
 
 
+@pytest.mark.parametrize("language", [0, 1])
+@pytest.mark.parametrize(
+    "name,rule,leak",
+    [
+        (CANCEL, "cancel_first", "0"),
+        (CANCEL, "cancel_first", "1"),
+        (BIRTHDAY, "single_target", "3/16"),
+        (BIRTHDAY, "single_target", "186238143/1073741824"),
+        (BIRTHDAY, "single_target", "33976219/67108864"),
+        (BIRTHDAY, "any_pair", "33976219/67108864"),
+    ],
+)
+def test_rejects_answer_in_a_nondefault_rule_label(monkeypatch, language, name, rule, leak):
+    labels = list(projection._RULE_LABELS[rule])
+    labels[language] += " " + leak
+    monkeypatch.setitem(projection._RULE_LABELS, rule, tuple(labels))
+    with pytest.raises(PackError, match="E_VISIBILITY"):
+        check_builtin_pack(name, 1)
+
+
 def test_precision_equal_to_small_allows_only_the_precision_in_the_question(monkeypatch):
     data = sample(CANCEL)
     data["facts"]["small"] = 4

@@ -335,9 +335,33 @@ class LabPackComparison(_Closed):
     )
     oracle: str
     labels: _Pair | None = None
-    explanation: str | None = None
+    explanation: str | None = Field(
+        default=None,
+        pattern=r"\S",
+        description=(
+            "Localized reveal text required for bayes, simpson, collider, ergodicity, "
+            "birthday, precision and causation. Shell, series and braess append it to the prompt."
+        ),
+    )
     rule_labels: LabBirthdayLabels | LabPrecisionLabels | None = None
     traces: LabPrecisionTraces | None = None
+
+    @model_validator(mode="after")
+    def check_explanation(self):
+        if self.explanation is None and isinstance(
+            self.derived,
+            (
+                LabBayesDetails,
+                LabSimpsonDetails,
+                LabColliderDetails,
+                LabErgodicityDetails,
+                LabBirthdayDetails,
+                LabPrecisionDetails,
+                LabCausationDetails,
+            ),
+        ):
+            raise ValueError("This comparison requires a localized explanation")
+        return self
 
 
 class LabSourceComparison(_Closed):

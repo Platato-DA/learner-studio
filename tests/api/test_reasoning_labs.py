@@ -2,10 +2,13 @@
 
 import hashlib
 import json
+import re
 
 from fastapi.testclient import TestClient
+from pydantic import ValidationError
 import pytest
 
+from deeptutor.api.contracts.reasoning_labs import ReasoningLabPreviewResponse
 from deeptutor.services.course_materials import CourseMaterialService
 from deeptutor.services.courses import get_course_service
 from deeptutor.services.reasoning_labs.contracts import ErrorCode, PackError
@@ -205,13 +208,41 @@ def test_every_pack_has_a_closed_preview_and_bound_rerun(client, locale, name, c
             if previous:
                 _post(client, _reveal(body, previous), 409)
             reveal = _reveal(body, question)
+            _post(client, {**reveal, "binding_ref": "wrong"}, 409)
             _post(client, {**reveal, "run_id": "stale"}, 409)
+            _post(client, {**reveal, "rule": rules[0] if rule is None else None}, 409)
             receipt = _post(client, reveal)
             assert receipt == preview_reasoning_lab(**reveal)
             assert receipt["rule_ref"] == rule
             assert receipt["state"] == "await_acceptance"
             assert len(receipt["comparison"]["after"]) == 2
             previous = question
+            if name in {"ride.home", "books.blue", "logic.badge"}:
+                continue
+            if name in {"highdim.shell", "series.rearrangement", "braess.shortcut"}:
+                assert receipt["prompt"].startswith(question["prompt"])
+                explanation = receipt["prompt"].removeprefix(question["prompt"]).strip()
+            else:
+                assert receipt["prompt"] == question["prompt"]
+                explanation = receipt["comparison"]["explanation"]
+            assert explanation.strip() and explanation not in question["prompt"]
+            assert bool(re.search(r"[\u4e00-\u9fff]", explanation)) == (locale == "zh-CN")
+
+
+@pytest.mark.parametrize(
+    ("name", "change"),
+    [("ergodic.gamble", "add_volatility"), ("law.overdetermination", "add_cause_b")],
+)
+def test_reveal_contract_rejects_missing_or_blank_explanation(client, name, change):
+    body = {**PACK, "origin": {**PACK["origin"], "id": name}, "change": change}
+    receipt = _post(client, _reveal(body, _post(client, body)))
+    ReasoningLabPreviewResponse.model_validate(receipt)
+    receipt["comparison"].pop("explanation")
+    with pytest.raises(ValidationError, match="localized explanation"):
+        ReasoningLabPreviewResponse.model_validate(receipt)
+    receipt["comparison"]["explanation"] = "  "
+    with pytest.raises(ValidationError, match="explanation"):
+        ReasoningLabPreviewResponse.model_validate(receipt)
 
 
 def test_agreement_is_not_a_counterexample(client):

@@ -8,17 +8,15 @@ const en = {
   addFirst: '(A + B) − A', cancelFirst: 'B + (A − A)',
   population: 'People screened', prevalence: 'Prevalence', specificity: 'Specificity',
   present: 'Condition present', absent: 'Condition absent', positive: 'Positive', negative: 'Negative',
-  mild: 'Mild', severe: 'Severe', share: 'Severe cases', recovered: 'Recovery rate', clinic: 'Clinic',
+  mild: 'Mild recovery rate', severe: 'Severe recovery rate', share: 'Severe case share', recovered: 'Recovery rate', clinic: 'Clinic',
   speed: 'Speed', accuracy: 'Accuracy', admitted: 'Admitted',
   stake: 'Stake per round', heads: 'Heads', tails: 'Tails', path: 'Two flips', balance: 'Final ÷ initial',
-  compound: 'A single path multiplies the two round factors. Averaging all four paths answers a different question.',
-  dimensions: 'Dimensions', center: 'Central length per axis', core: 'Core volume share',
+  dimensions: 'Dimensions', center: 'Central length per axis', core: 'Core share',
   groups: 'Groups', positiveTerms: 'Positive terms per group', negativeTerms: 'Negative terms per group',
   series: 'Group', terms: 'terms', pairs: 'Pairs of keys', digits: 'Significant digits', order: 'Order',
   drivers: 'Drivers', flow: 'Flow', route: 'Route', time: 'Travel time',
   west: 'West fire', east: 'East fire', loss: 'Warehouse destroyed', fires: 'Fires',
   without: 'Loss without A', sets: 'Minimal sufficient sets',
-  causes: 'Removing A still leaves B. But A alone is a sufficient set, and removing A from that set leaves no cause. The tests address factual causation only.',
 }
 const labels: Record<'en' | 'zh', typeof en> = {
   en,
@@ -26,17 +24,15 @@ const labels: Record<'en' | 'zh', typeof en> = {
     addFirst: '(A + B) − A', cancelFirst: 'B + (A − A)',
     population: '筛查人数', prevalence: '患病率', specificity: '特异度',
     present: '患病', absent: '未患病', positive: '阳性', negative: '阴性',
-    mild: '轻症', severe: '重症', share: '重症占比', recovered: '治愈率', clinic: '诊所',
+    mild: '轻症治愈率', severe: '重症治愈率', share: '重症占比', recovered: '治愈率', clinic: '诊所',
     speed: '速度', accuracy: '准确率', admitted: '入选人数',
     stake: '每轮押注比例', heads: '正面', tails: '反面', path: '两轮结果', balance: '最终积分 ÷ 初始积分',
-    compound: '一正一反时，把两轮的积分倍数相乘。四条路径的平均值回答的是所有可能结果的期望。',
-    dimensions: '维数', center: '每个方向保留的长度占比', core: '内核体积占比',
+    dimensions: '维数', center: '每个方向保留的长度占比', core: '内核占比',
     groups: '组数', positiveTerms: '每组正项数', negativeTerms: '每组负项数',
     series: '组次', terms: '项', pairs: '键对总数', digits: '有效数字位数', order: '运算顺序',
     drivers: '通勤人数', flow: '流量', route: '路线', time: '耗时',
     west: '西侧起火', east: '东侧起火', loss: '仓库被毁', fires: '火源',
     without: '去掉 A 仍有损害', sets: '最小充分集',
-    causes: '去掉 A 还有 B。但只看由 A 单独组成的充分集，去掉 A 后就没有起火原因了。两项检验只讨论事实因果。',
   },
 }
 
@@ -51,6 +47,16 @@ function Table({ headings, rows }: { headings: string[]; rows: ReactNode[][] }) 
     <tbody>{rows.map(([heading, ...cells], i) => <tr key={i}><th scope="row">{heading}</th>
       {cells.map((cell, j) => <td key={j}>{cell}</td>)}</tr>)}</tbody>
   </table>
+}
+
+function percent(rate: string) {
+  const [n, d = 1] = rate.split('/').map(Number)
+  return Math.round(n * 10000 / d) / 100 + '%'
+}
+
+function steps(trace: string) {
+  return trace.split(', ').map((step, i) =>
+    <span className={styles.step} key={i}>{step.replace(/([=→]) /g, '$1\u00a0')}</span>)
 }
 
 function Structure({ a, t, l }: { a: Counterexample; t: LabCopy; l: typeof en }) {
@@ -71,7 +77,8 @@ function Structure({ a, t, l }: { a: Counterexample; t: LabCopy; l: typeof en })
       if (clinics) return <Table headings={[l.clinic, l.mild, l.severe, l.recovered]}
         rows={(['A', 'B'] as const).map(key => {
           const c = clinics[key]
-          return [key, c.cured_mild + ' / ' + c.mild, c.cured_severe + ' / ' + c.severe, c.rate]
+          return [key, c.cured_mild + ' / ' + c.mild, c.cured_severe + ' / ' + c.severe,
+            <b key={key} title={c.rate}>{percent(c.rate)}</b>]
         })} />
       return <Table headings={[l.clinic, l.mild, l.severe, l.share]} rows={[
         ['A', pct(v.mildA), pct(v.severeA), '50% → ' + pct(v.severeShareA)],
@@ -99,10 +106,13 @@ function Structure({ a, t, l }: { a: Counterexample; t: LabCopy; l: typeof en })
       const core = a.comparison?.derived.core_by_dimension
       return <>
         <Facts items={[[l.dimensions, '1 → ' + v.dimAfter], [l.center, v.innerNum + '/' + v.innerDen]]} />
-        {core && <div className={styles.bars} aria-label={l.core}>{core.map((value, i) => {
-          const [n, d = 1] = value.split('/').map(Number)
-          return <div key={i} title={value}><span style={{ height: (n / d * 100) + '%' }} />{i + 1}</div>
-        })}</div>}
+        {core && <figure className={styles.core}>
+          <figcaption>{l.core}</figcaption>
+          <div className={styles.bars}>{core.map((value, i) => {
+            const [n, d = 1] = value.split('/').map(Number)
+            return <div key={i} title={value}><span style={{ height: (n / d * 100) + '%' }} />{i + 1}</div>
+          })}</div>
+        </figure>}
       </>
     }
     case 'series': {
@@ -125,8 +135,8 @@ function Structure({ a, t, l }: { a: Counterexample; t: LabCopy; l: typeof en })
       const { bigBefore, bigAfter, small, precisionDigits } = a.view
       const paths = a.comparison?.traces
       return paths ? <Table headings={[l.order, t.before, t.after]} rows={[
-        [t.add_first, paths.add_first.before, paths.add_first.after],
-        [t.cancel_first, paths.cancel_first.before, paths.cancel_first.after],
+        [t.add_first, steps(paths.add_first.before), steps(paths.add_first.after)],
+        [t.cancel_first, steps(paths.cancel_first.before), steps(paths.cancel_first.after)],
       ]} /> : <>
         <div className={styles.formula}><span>{l.addFirst}</span><span>{l.cancelFirst}</span></div>
         <Facts items={[[ 'A', bigBefore + ' → ' + bigAfter], ['B', small], [l.digits, precisionDigits]]} />
@@ -154,7 +164,7 @@ function Structure({ a, t, l }: { a: Counterexample; t: LabCopy; l: typeof en })
     }
     case 'causation': {
       const d = a.comparison?.derived
-      const sets = (values: readonly (readonly string[])[]) => values.map(set => '{' + set.join(', ') + '}').join('  ')
+      const sets = (values: readonly (readonly string[])[]) => values.map(set => '{' + set.join(', ') + '}').join(', ')
       return d ? <Table headings={[l.fires, l.without, l.sets]} rows={[
         ['A', yes(d.without_a_before), sets(d.minimal_sets_before)],
         ['A + B', yes(d.without_a_after), sets(d.minimal_sets_after)],
@@ -179,7 +189,7 @@ export default function CounterexampleStage({ artifact: a, copy: t }: { artifact
   const [question, note] = questionParts(a)
   const rules = methodsFor(a)
   const methods = [a.rule_ref ?? rules[0], rules[rules.length - 1]]
-  const extra = c?.explanation ?? note ?? (a.kind === 'causation' ? l.causes : a.kind === 'ergodicity' ? l.compound : '')
+  const extra = c?.explanation ?? note
   return <div className={styles.experiment}>
     <h2>{a.change === 'cloze' ? '' : t[a.change]}</h2>
     {c && <div className={styles.results}>

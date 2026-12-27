@@ -13474,7 +13474,10 @@ export interface components {
         | components["schemas"]["LabPrecisionDetails"]
         | components["schemas"]["LabBraessDetails"]
         | components["schemas"]["LabCausationDetails"];
-      /** Explanation */
+      /**
+       * Explanation
+       * @description Localized reveal text required for bayes, simpson, collider, ergodicity, birthday, precision and causation. Shell, series and braess append it to the prompt.
+       */
       readonly explanation?: string | null;
       /** First Diff */
       readonly first_diff: string | null;

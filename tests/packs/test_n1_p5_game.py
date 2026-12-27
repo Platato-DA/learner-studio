@@ -461,7 +461,15 @@ def test_bilingual_projection_only_reveals_after_prediction(
                 assert hidden not in question
             post = project(run.case, evaluated, phase="reveal", rev=2, **params)
             assert post["state"] == "await_acceptance"
-            assert post["comparison"] == {
+            comparison = post["comparison"].copy()
+            if name == FIRE:
+                text = comparison.pop("explanation")
+                assert "NESS" in text and "{A}" in text
+                if locale == "en":
+                    assert "but-for" in text and "factual causation only" in text
+                else:
+                    assert "若无检验" in text and "只讨论事实因果" in text
+            assert comparison == {
                 "before": list(evaluated.before),
                 "after": list(evaluated.after),
                 "first_diff": evaluated.first_diff,

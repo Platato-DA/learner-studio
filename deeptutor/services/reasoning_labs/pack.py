@@ -199,7 +199,7 @@ def _validate_fields(data: dict, schema: dict) -> None:
                     raise PackError(ErrorCode.E_CANON, point, "use a reduced fraction or integer")
 
 
-def _mentions_answer(prompt: str, after: tuple[str | bool, ...]) -> bool:
+def _mentions_answer(prompt: str, after: set[str | bool]) -> bool:
     # Compare complete values: 100% does not expose 1, but 20/24 exposes 5/6.
     answers = {str(value).casefold() for value in after}
     for token in re.findall(r"\d+(?:/[1-9]\d*)?|true|false", prompt.casefold()):
@@ -210,7 +210,19 @@ def _mentions_answer(prompt: str, after: tuple[str | bool, ...]) -> bool:
     return False
 
 
-def _check_visibility(run: CheckedRun) -> None:
+def _check_visibility(default: CheckedRun) -> None:
+    profile = profile_for(default.case.profile)
+    for change in profile.changes:
+        runs = [default if change == default.change else evaluate(default.case, change, None)]
+        runs.extend(evaluate(default.case, change, rule) for rule in profile.rules)
+        # A rule-specific label can give away another column even if the
+        # current rule agrees with the reference.
+        answers = {value for run in runs for value in run.after}
+        for run in runs:
+            _check_question(run, answers)
+
+
+def _check_question(run: CheckedRun, answers: set[str | bool]) -> None:
     kind = profile_for(run.case.profile).kind
     fixed = {
         "schema": "lab-artifact.v1",
@@ -222,7 +234,7 @@ def _check_visibility(run: CheckedRun) -> None:
         "origin": {"kind": "pack", "id": run.case.id, "rev": run.case.rev},
         "profile": run.case.profile,
         "binding_ref": "b",
-        "rule_ref": None,
+        "rule_ref": run.rule,
         "change": run.change,
         "allowed": ["predict", "reveal", "dismiss"],
     }
@@ -236,7 +248,7 @@ def _check_visibility(run: CheckedRun) -> None:
             rev=1,
             locale=locale,
             binding_ref="b",
-            rule_ref=None,
+            rule_ref=run.rule,
         )
         if (
             artifact.keys() != fixed.keys() | {"view", "prompt", "response"}
@@ -261,7 +273,7 @@ def _check_visibility(run: CheckedRun) -> None:
             safe_question = (
                 prompt == projection.probability_question(run.case, locale)
                 and numbers == public_numbers
-                and numbers.keys().isdisjoint(run.after)
+                and numbers.keys().isdisjoint(answers)
                 and all(
                     hidden not in prompt
                     for text in projection.PROBABILITY_COPY[kind].values()
@@ -297,7 +309,7 @@ def _check_visibility(run: CheckedRun) -> None:
                     projection.precision_instruction("p", locale),
                     1,
                 )
-            safe_question = not _mentions_answer(prompt, run.after)
+            safe_question = not _mentions_answer(prompt, answers)
         if kind not in ("trip", "grid", "logic"):
             unit = {"unit": "min"} if kind == "braess" else {}
             response = "boolean" if kind == "causation" else "rational"
