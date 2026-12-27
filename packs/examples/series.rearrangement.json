@@ -1,0 +1,20 @@
+{
+  "schema": 1,
+  "id": "series.rearrangement",
+  "rev": 1,
+  "locale": "en",
+  "title": "What is the sum after four groups?",
+  "profile": "calculus.series_rearrangement.v1",
+  "source": {
+    "origin": "original",
+    "credit": "Learner Studio",
+    "licenseRef": "repo",
+    "line": "Split 1 − 1/2 + 1/3 − 1/4 + … into positive and negative queues, keeping each in order. Instead of alternating, take two positives then one negative per group. What is the sum after four groups?"
+  },
+  "facts": {"groups":4,"posPerNeg":2},
+  "expect": {
+    "before": ["533/840","533/840"],
+    "after": ["533/840","353201/360360"]
+  },
+  "split": "public_training"
+}

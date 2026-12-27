@@ -42,9 +42,32 @@ export type Change =
   | "grow_blue"
   | "swap_given"
   | "stay_out"
-  | "enter_without_badge";
+  | "enter_without_badge"
+  | "lower_prevalence"
+  | "admit_either"
+  | "open_shortcut"
+  | "add_volatility"
+  | "increase_big"
+  | "add_keys"
+  | "raise_dimension"
+  | "add_cause_b"
+  | "rearrange"
+  | "shift_case_mix";
 export type Locale = "en" | "zh-CN";
-export type LabPackID = "ride.home" | "books.blue" | "logic.badge";
+export type LabPackID =
+  | "ride.home"
+  | "books.blue"
+  | "logic.badge"
+  | "bayes.screening"
+  | "berkson.filter"
+  | "braess.shortcut"
+  | "ergodic.gamble"
+  | "float.cancel"
+  | "hash.birthday"
+  | "highdim.shell"
+  | "law.overdetermination"
+  | "series.rearrangement"
+  | "simpson.clinic";
 export type Kind = "pack";
 export type Rev = number;
 export type Rule =
@@ -57,6 +80,27 @@ export type Rule =
       | "converse"
       | "necessary"
       | "iff"
+      | "sensitivity"
+      | "positive_predictive_value"
+      | "given_a"
+      | "pool_rate"
+      | "social_optimum"
+      | "nash_equilibrium"
+      | "ensemble_mean"
+      | "time_compound"
+      | "add_first"
+      | "cancel_first"
+      | "linear"
+      | "single_target"
+      | "any_pair"
+      | "linear_shell"
+      | "volume_shell"
+      | "but_for"
+      | "ness"
+      | "order_invariant"
+      | "rearranged_sum"
+      | "pooled"
+      | "equal_weights"
     )
   | null;
 export type FollowupQuestionContext = {

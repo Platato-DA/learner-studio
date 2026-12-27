@@ -1,0 +1,20 @@
+{
+  "schema": 1,
+  "id": "hash.birthday",
+  "rev": 1,
+  "locale": "en",
+  "title": "Seven keys, thirty-two buckets",
+  "profile": "cs.birthday_collision.v1",
+  "source": {
+    "origin": "original",
+    "credit": "Learner Studio",
+    "licenseRef": "repo",
+    "line": "Each key independently picks one of 32 buckets with equal probability. Increase the number of keys from two to seven. How likely is it that at least two share a bucket?"
+  },
+  "facts": {"buckets":32,"itemsAfter":7},
+  "expect": {
+    "before": ["1/32","1/32"],
+    "after": ["3/16","33976219/67108864"]
+  },
+  "split": "public_training"
+}

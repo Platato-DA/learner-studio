@@ -5,6 +5,7 @@ from __future__ import annotations
 from pathlib import Path
 import shutil
 import sys
+from zipfile import ZipFile
 
 from setuptools import setup
 from setuptools.command.bdist_wheel import bdist_wheel
@@ -73,6 +74,20 @@ class LearnerStudioBdistWheel(bdist_wheel):
         for kind, _python_tag, artifact in getattr(self.distribution, "dist_files", []):
             if kind == "bdist_wheel":
                 assert_valid_web_package_wheel(Path(artifact))
+                # Validate the emitted zip as well as build_lib. A packaging filter
+                # can drop a resource after the build_py staging check.
+                prefix = "deeptutor/services/reasoning_labs/builtin_packs/"
+                with ZipFile(artifact) as wheel:
+                    names = sorted(
+                        n.removeprefix(prefix)
+                        for n in wheel.namelist()
+                        if n.startswith(prefix) and not n.endswith("/")
+                    )
+                    if names != sorted(RESOURCE_NAMES) or any(
+                        wheel.read(prefix + name) != (PROJECT_ROOT / "packs" / name).read_bytes()
+                        for name in names
+                    ):
+                        raise OSError("Study Pack wheel differs from the reviewed resources")
 
 
 setup(cmdclass={"bdist_wheel": LearnerStudioBdistWheel, "build_py": LearnerStudioBuildPy})

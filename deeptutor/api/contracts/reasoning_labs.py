@@ -77,6 +77,80 @@ class LabLogicView(_Closed):
     badge: bool
 
 
+class LabBayesView(_Closed):
+    kind: Literal["bayes"]
+    population: int
+    sensitivity: int
+    specificity: int
+    prevalence: int
+
+
+class LabColliderView(_Closed):
+    kind: Literal["collider"]
+    both: int
+    aOnly: int
+    bOnly: int
+    neither: int
+
+
+class LabBraessView(_Closed):
+    kind: Literal["braess"]
+    commuters: int
+    ratePerMin: int
+    fixedMinutes: int
+
+
+class LabErgodicityView(_Closed):
+    kind: Literal["ergodicity"]
+    gainPct: int
+    lossPct: int
+    betPct: int
+
+
+class LabPrecisionView(_Closed):
+    kind: Literal["precision"]
+    bigBefore: int
+    bigAfter: int
+    small: int
+    precisionDigits: int
+
+
+class LabBirthdayView(_Closed):
+    kind: Literal["birthday"]
+    buckets: int
+    itemsAfter: int
+
+
+class LabShellView(_Closed):
+    kind: Literal["shell"]
+    innerNum: int
+    innerDen: int
+    dimAfter: int
+
+
+class LabCausationView(_Closed):
+    kind: Literal["causation"]
+    actorA: str
+    actorB: str
+    outcome: str
+
+
+class LabSeriesView(_Closed):
+    kind: Literal["series"]
+    groups: int
+    posPerNeg: int
+
+
+class LabSimpsonView(_Closed):
+    kind: Literal["simpson"]
+    patientsPerClinic: int
+    mildA: int
+    severeA: int
+    mildB: int
+    severeB: int
+    severeShareA: int
+
+
 class LabClozeView(_Closed):
     kind: Literal["cloze"]
     left: str
@@ -87,7 +161,7 @@ class LabClozeView(_Closed):
 
 class LabResponseKind(_Closed):
     kind: Literal["rational", "boolean", "self_check"]
-    unit: Literal["km/h"] | None = None
+    unit: Literal["km/h", "min"] | None = None
 
 
 class LabTripDetails(_Closed):
@@ -116,12 +190,154 @@ class LabLogicDetails(_Closed):
     rows: list[LabLogicRow]
 
 
+class LabScreeningCounts(_Closed):
+    tp: int
+    fp: int
+    fn: int
+    tn: int
+
+
+class LabBayesDetails(_Closed):
+    before: LabScreeningCounts
+    after: LabScreeningCounts
+
+
+class LabClinic(_Closed):
+    mild: int
+    severe: int
+    cured_mild: int
+    cured_severe: int
+    rate: str
+
+
+class LabClinics(_Closed):
+    A: LabClinic
+    B: LabClinic
+
+
+class LabSimpsonDetails(_Closed):
+    before: LabClinics
+    after: LabClinics
+
+
+class LabColliderDetails(_Closed):
+    cells_before: list[int] = Field(min_length=4, max_length=4)
+    cells_after: list[int] = Field(min_length=4, max_length=4)
+    total: int
+    admitted: int
+    a_passed: int
+    b_passed: int
+
+
+class LabErgodicityDetails(_Closed):
+    heads: str
+    tails: str
+    round_mean: str
+    variance: str
+    paths: list[str] = Field(min_length=4, max_length=4)
+    kelly_fraction: str
+    break_even_fraction: str
+    kelly_pair: str
+    half_stake_pair: str
+    half_kelly_pair: str
+
+
+class LabShellDetails(_Closed):
+    core_by_dimension: list[str]
+
+
+class LabSeriesDetails(_Closed):
+    terms_before: int
+    terms_after: int
+    sums_before: list[str]
+    sums_after: list[str]
+
+
+_Pair = Annotated[list[str], Field(min_length=2, max_length=2)]
+
+
+class LabBirthdayDetails(_Closed):
+    pair_counts: _Pair
+    linear: _Pair
+    single_target: _Pair
+
+
+class LabPrecisionDetails(_Closed):
+    precision_digits: str
+    exact_sums: _Pair
+    rounded_sums: _Pair
+    residuals: _Pair
+    differences: _Pair
+
+
+class LabTrace(_Closed):
+    before: str
+    after: str
+
+
+class LabPrecisionTraces(_Closed):
+    add_first: LabTrace
+    cancel_first: LabTrace
+
+
+class LabPrecisionLabels(_Closed):
+    add_first: str
+    cancel_first: str
+
+
+class LabBirthdayLabels(_Closed):
+    linear: str
+    single_target: str
+    any_pair: str
+
+
+class LabOriginalRoutes(_Closed):
+    SAT: str
+    SBT: str
+
+
+class LabExtendedRoutes(LabOriginalRoutes):
+    SABT: str
+
+
+class LabBraessDetails(_Closed):
+    flows_before: LabOriginalRoutes
+    flows_after: LabExtendedRoutes
+    minutes_after: LabExtendedRoutes
+    delay_minutes: str
+
+
+class LabCausationDetails(_Closed):
+    without_a_before: bool
+    without_a_after: bool
+    minimal_sets_before: list[list[Literal["A", "B"]]]
+    minimal_sets_after: list[list[Literal["A", "B"]]]
+
+
 class LabPackComparison(_Closed):
     before: list[str | bool] = Field(min_length=2, max_length=2)
     after: list[str | bool] = Field(min_length=2, max_length=2)
     first_diff: str | None
-    derived: LabTripDetails | LabGridDetails | LabLogicDetails
+    derived: (
+        LabTripDetails
+        | LabGridDetails
+        | LabLogicDetails
+        | LabBayesDetails
+        | LabSimpsonDetails
+        | LabColliderDetails
+        | LabErgodicityDetails
+        | LabShellDetails
+        | LabSeriesDetails
+        | LabBirthdayDetails
+        | LabPrecisionDetails
+        | LabBraessDetails
+        | LabCausationDetails
+    )
     oracle: str
+    labels: _Pair | None = None
+    explanation: str | None = None
+    rule_labels: LabBirthdayLabels | LabPrecisionLabels | None = None
+    traces: LabPrecisionTraces | None = None
 
 
 class LabSourceComparison(_Closed):
@@ -137,8 +353,40 @@ class _LabReceipt(_Envelope):
 class _LabArtifact(_LabReceipt):
     binding_ref: _Digest
     rule_ref: LabRule | None
-    profile: Literal["trip.home.v1", "cond_prob.grid.v1", "logic.necessity.v1"] | None
-    view: LabTripView | LabGridView | LabLogicView | LabClozeView = Field(discriminator="kind")
+    profile: (
+        Literal[
+            "trip.home.v1",
+            "cond_prob.grid.v1",
+            "logic.necessity.v1",
+            "bayes.base_rate.v1",
+            "causal.collider.v1",
+            "game.braess_paradox.v1",
+            "decision.ergodicity.v1",
+            "cs.precision_cancel.v1",
+            "cs.birthday_collision.v1",
+            "geometry.shell_volume.v1",
+            "logic.but_for_causation.v1",
+            "calculus.series_rearrangement.v1",
+            "simpson.reversals.v1",
+        ]
+        | None
+    )
+    view: (
+        LabTripView
+        | LabGridView
+        | LabLogicView
+        | LabBayesView
+        | LabColliderView
+        | LabBraessView
+        | LabErgodicityView
+        | LabPrecisionView
+        | LabBirthdayView
+        | LabShellView
+        | LabCausationView
+        | LabSeriesView
+        | LabSimpsonView
+        | LabClozeView
+    ) = Field(discriminator="kind")
     prompt: str
     response: LabResponseKind
 

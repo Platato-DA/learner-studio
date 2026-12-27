@@ -1,6 +1,46 @@
-import type { LabArtifact } from '@/lib/reasoning-labs-api'
+import { packs } from '@/lib/reasoning-packs'
+import type { LabArtifact, LabRule } from '@/lib/reasoning-labs-api'
 
 const en = {
+  'lower_prevalence': 'Lower prevalence',
+  'sensitivity': 'Sensitivity',
+  'positive_predictive_value': 'Positive predictive value',
+  'shift_case_mix': 'Change the mix of cases',
+  'pooled': 'Pool actual patients',
+  'equal_weights': 'Weight both groups equally',
+  'admit_either': 'Pass at least one test',
+  'given_a': 'Only speed-passers',
+  'pool_rate': 'All admitted players',
+  'add_volatility': 'Replace steady gains with coin flips',
+  'ensemble_mean': 'Average all paths',
+  'time_compound': 'Compound along this path',
+  'raise_dimension': 'Increase the dimension',
+  'linear_shell': 'One-axis estimate',
+  'volume_shell': 'Volume calculation',
+  'rearrange': 'Regroup the terms',
+  'order_invariant': 'Original alternating sum',
+  'rearranged_sum': 'Rearranged sum',
+  'add_keys': 'Add more keys',
+  'linear': 'Expected matches with the first key',
+  'single_target': 'Collision with the first key',
+  'any_pair': 'Collision in any pair',
+  'increase_big': 'Increase A, hold B fixed',
+  'add_first': 'Add first',
+  'cancel_first': 'Cancel A first',
+  'open_shortcut': 'Open a one-way shortcut',
+  'social_optimum': 'Pre-opening 50–50 split',
+  'nash_equilibrium': 'Individual route choices',
+  'add_cause_b': 'Add an independent cause',
+  'but_for': 'But-for test',
+  'ness': 'NESS test',
+  'yes': 'Yes',
+  'no': 'No',
+  'fractionHint': 'Enter a fraction, decimal or whole number',
+  'numberHint': 'Enter a number',
+  'minutes': 'min',
+  'buckets': 'Buckets',
+  'keys': 'Keys',
+  'testOrder': 'Predict the result of the selected expression.',
   back: 'Return', drawer: 'Your next step', stage: 'Experiment', decisions: 'Decisions and discussion',
   local: 'Rule calculation', reading: 'Reading the source…', preparing: 'Preparing…', checking: 'Checking…',
   ready: 'Ready for your prediction', checked: 'Recalculated', masked: 'One phrase hidden', verified: 'Source checked',
@@ -37,6 +77,45 @@ export type LabCopy = typeof en
 export const labCopy: Record<'zh' | 'en', LabCopy> = {
   en,
   zh: {
+    'lower_prevalence': '降低患病率',
+    'sensitivity': '灵敏度',
+    'positive_predictive_value': '阳性预测值',
+    'shift_case_mix': '改变轻重症比例',
+    'pooled': '按实际人数合并',
+    'equal_weights': '轻重症各占一半',
+    'admit_either': '至少一项达标',
+    'given_a': '只看速度达标者',
+    'pool_rate': '统计全体入选者',
+    'add_volatility': '把固定回报改为抛硬币',
+    'ensemble_mean': '所有路径取平均',
+    'time_compound': '沿指定路径复算',
+    'raise_dimension': '提高维数',
+    'linear_shell': '按单轴长度估算',
+    'volume_shell': '按体积计算',
+    'rearrange': '重新分组',
+    'order_invariant': '按原顺序求和',
+    'rearranged_sum': '按新顺序求和',
+    'add_keys': '增加键数',
+    'linear': '命中首键桶的期望个数',
+    'single_target': '与首键碰撞的概率',
+    'any_pair': '任意一对碰撞的概率',
+    'increase_big': '增大 A，保持 B 不变',
+    'add_first': '先加后减',
+    'cancel_first': '先抵消 A',
+    'open_shortcut': '开通单向捷径',
+    'social_optimum': '开通前的均分基准',
+    'nash_equilibrium': '按个人选路求均衡',
+    'add_cause_b': '增加独立原因',
+    'but_for': '若无检验',
+    'ness': 'NESS 检验',
+    'yes': '是',
+    'no': '否',
+    'fractionHint': '输入分数、小数或整数',
+    'numberHint': '输入数字',
+    'minutes': '分钟',
+    'buckets': '桶数',
+    'keys': '键数',
+    'testOrder': '请预测本次所选算式的结果。',
     back: '回原处', drawer: '下一步', stage: '实验画面', decisions: '选择与对话',
     local: '规则计算', reading: '正在读取原页…', preparing: '正在准备…', checking: '正在核对…',
     ready: '等你预测', checked: '已复算', masked: '已遮住一处', verified: '已核对原文',
@@ -68,6 +147,17 @@ export const labCopy: Record<'zh' | 'en', LabCopy> = {
   },
 }
 
+export function methodsFor(a: LabArtifact): readonly LabRule[] {
+  return Object.values(packs).find(pack => pack.kind === a.kind)?.rules ?? []
+}
+
+// Geometry, series and traffic append an explanation to the reveal prompt.
+export function questionParts(a: LabArtifact) {
+  return a.comparison && (a.kind === 'shell' || a.kind === 'series' || a.kind === 'braess')
+    ? a.prompt.split(/(?<=[?？])\s+/u, 2)
+    : [a.prompt]
+}
+
 export function labDraft(a: LabArtifact, t: LabCopy, title: string, answer: string) {
   const lines = [title]
   if (a.change !== 'cloze') lines.push(t[a.change])
@@ -79,7 +169,11 @@ export function labDraft(a: LabArtifact, t: LabCopy, title: string, answer: stri
     if (a.kind === 'trip') lines.push([a.view.outKmh, a.view.backKmh].join(' / ') + ' km/h · ' + a.view.outHours + ' h')
     if (a.kind === 'grid') lines.push([t.star, a.view.starred, t.blue, a.view.blueAfter, t.both, a.view.both].join(' '))
     if (a.kind === 'logic') lines.push(t.sentence)
-    if (a.rule_ref) lines.push(t.rule + ' · ' + t[a.rule_ref])
+    // Most prompts already interpolate every given. These two keep the operands in the view.
+    if (a.kind === 'birthday') lines.push(t.buckets + ' = ' + a.view.buckets + ' · ' + t.keys + ' = 2 → ' + a.view.itemsAfter)
+    if (a.kind === 'precision') lines.push('A = ' + a.view.bigBefore + ' → ' + a.view.bigAfter + ' · B = ' + a.view.small)
+    const method = a.rule_ref ?? (a.comparison ? methodsFor(a)[0] : undefined)
+    if (method) lines.push(t.rule + ' · ' + t[method])
     if (a.comparison) lines.push(t.candidate + ' · ' + a.comparison.after[0], t.reference + ' · ' + a.comparison.after[1])
   }
   if (answer) lines.push(t.predict + ' · ' + answer)

@@ -282,3 +282,42 @@ it('stages only the visible step, with no answer, when explicitly asked', async 
   expect(f.save.mock.calls[0][0].text).not.toContain('15')
   expect(calls.map(q => q.op)).toEqual(['prepare'])
 })
+
+it('keeps an exact numeric prediction local and validates both rounding traces on rerun', async () => {
+  send.mockImplementation(async q => {
+    const base = response(q)
+    const rerun = q.rule === 'cancel_first'
+    const payload = {
+      ...base, profile: 'cs.precision_cancel.v1', prompt: 'Predict the selected expression.',
+      view: { kind: 'precision', bigBefore: 100, bigAfter: 10000, small: 1, precisionDigits: 4 },
+      response: { kind: 'rational' },
+      ...(q.op === 'reveal' && { comparison: {
+        before: ['1', '1'], after: [rerun ? '1' : '0', '1'], oracle: 'integer_half_even.v1',
+        first_diff: rerun ? null : 'rounding',
+        derived: { precision_digits: '4', exact_sums: ['101', '10001'], rounded_sums: ['101', '10000'],
+          residuals: ['1', '0'], differences: ['0', '0'] },
+        rule_labels: { add_first: 'Add first', cancel_first: 'Cancel A first' },
+        traces: { add_first: { before: '101 − 100', after: '10001 → 10000' },
+          cancel_first: { before: '1 + (100 − 100)', after: '1 + (10000 − 10000)' } },
+        explanation: 'The first addition rounds the sum.',
+      } }),
+    }
+    return Response.json(payload)
+  })
+  render(<LocalWorkbench target={pack('float.cancel')} onClose={vi.fn()} />)
+  const input = await screen.findByRole('textbox', { name: /Your prediction/ })
+  const reveal = await button('Reveal')
+  expect(screen.queryByText('10001 → 10000')).toBeNull()
+  fireEvent.change(input, { target: { value: '1/0' } })
+  expect(reveal).toBeDisabled()
+  fireEvent.change(input, { target: { value: '0' } })
+  fireEvent.click(reveal)
+  expect(await screen.findByText('10001 → 10000')).toBeVisible()
+  expect(screen.getByText('1 + (10000 − 10000)')).toBeVisible()
+  expect(calls[1]).not.toHaveProperty('answer')
+  await click('Cancel A first')
+  await waitFor(() => expect(calls.slice(-2).map(q => [q.op, q.rule])).toEqual([
+    ['prepare', 'cancel_first'], ['reveal', 'cancel_first'],
+  ]))
+  expect(await button('Cancel A first')).toHaveAttribute('aria-pressed', 'true')
+})

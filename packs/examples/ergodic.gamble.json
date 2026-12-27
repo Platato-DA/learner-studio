@@ -1,0 +1,20 @@
+{
+  "schema": 1,
+  "id": "ergodic.gamble",
+  "rev": 1,
+  "locale": "en",
+  "title": "Two flips with the same average return",
+  "profile": "decision.ergodicity.v1",
+  "source": {
+    "origin": "original",
+    "credit": "Learner Studio",
+    "licenseRef": "repo",
+    "line": "You stake 100% of your current points each round. Replace a steady 5% gain with independent flips of a fair coin. You gain 50% on heads or lose 40% on tails. In two flips, you get one head and one tail. What is the ratio of your final balance to your starting balance?"
+  },
+  "facts": {"gainPct":50,"lossPct":40,"betPct":100},
+  "expect": {
+    "before": ["441/400","441/400"],
+    "after": ["441/400","9/10"]
+  },
+  "split": "public_training"
+}

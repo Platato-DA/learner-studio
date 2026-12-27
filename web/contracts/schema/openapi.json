@@ -2939,7 +2939,17 @@
               "grow_blue",
               "swap_given",
               "stay_out",
-              "enter_without_badge"
+              "enter_without_badge",
+              "lower_prevalence",
+              "admit_either",
+              "open_shortcut",
+              "add_volatility",
+              "increase_big",
+              "add_keys",
+              "raise_dimension",
+              "add_cause_b",
+              "rearrange",
+              "shift_case_mix"
             ],
             "title": "Change",
             "type": "string"
@@ -2966,7 +2976,28 @@
                   "given",
                   "converse",
                   "necessary",
-                  "iff"
+                  "iff",
+                  "sensitivity",
+                  "positive_predictive_value",
+                  "given_a",
+                  "pool_rate",
+                  "social_optimum",
+                  "nash_equilibrium",
+                  "ensemble_mean",
+                  "time_compound",
+                  "add_first",
+                  "cancel_first",
+                  "linear",
+                  "single_target",
+                  "any_pair",
+                  "linear_shell",
+                  "volume_shell",
+                  "but_for",
+                  "ness",
+                  "order_invariant",
+                  "rearranged_sum",
+                  "pooled",
+                  "equal_weights"
                 ],
                 "type": "string"
               },
@@ -6271,6 +6302,332 @@
         "title": "LLMSelectionPayload",
         "type": "object"
       },
+      "LabBayesDetails": {
+        "additionalProperties": false,
+        "properties": {
+          "after": {
+            "$ref": "#/components/schemas/LabScreeningCounts"
+          },
+          "before": {
+            "$ref": "#/components/schemas/LabScreeningCounts"
+          }
+        },
+        "required": [
+          "before",
+          "after"
+        ],
+        "title": "LabBayesDetails",
+        "type": "object"
+      },
+      "LabBayesView": {
+        "additionalProperties": false,
+        "properties": {
+          "kind": {
+            "const": "bayes",
+            "title": "Kind",
+            "type": "string"
+          },
+          "population": {
+            "title": "Population",
+            "type": "integer"
+          },
+          "prevalence": {
+            "title": "Prevalence",
+            "type": "integer"
+          },
+          "sensitivity": {
+            "title": "Sensitivity",
+            "type": "integer"
+          },
+          "specificity": {
+            "title": "Specificity",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "kind",
+          "population",
+          "sensitivity",
+          "specificity",
+          "prevalence"
+        ],
+        "title": "LabBayesView",
+        "type": "object"
+      },
+      "LabBirthdayDetails": {
+        "additionalProperties": false,
+        "properties": {
+          "linear": {
+            "items": {
+              "type": "string"
+            },
+            "maxItems": 2,
+            "minItems": 2,
+            "title": "Linear",
+            "type": "array"
+          },
+          "pair_counts": {
+            "items": {
+              "type": "string"
+            },
+            "maxItems": 2,
+            "minItems": 2,
+            "title": "Pair Counts",
+            "type": "array"
+          },
+          "single_target": {
+            "items": {
+              "type": "string"
+            },
+            "maxItems": 2,
+            "minItems": 2,
+            "title": "Single Target",
+            "type": "array"
+          }
+        },
+        "required": [
+          "pair_counts",
+          "linear",
+          "single_target"
+        ],
+        "title": "LabBirthdayDetails",
+        "type": "object"
+      },
+      "LabBirthdayLabels": {
+        "additionalProperties": false,
+        "properties": {
+          "any_pair": {
+            "title": "Any Pair",
+            "type": "string"
+          },
+          "linear": {
+            "title": "Linear",
+            "type": "string"
+          },
+          "single_target": {
+            "title": "Single Target",
+            "type": "string"
+          }
+        },
+        "required": [
+          "linear",
+          "single_target",
+          "any_pair"
+        ],
+        "title": "LabBirthdayLabels",
+        "type": "object"
+      },
+      "LabBirthdayView": {
+        "additionalProperties": false,
+        "properties": {
+          "buckets": {
+            "title": "Buckets",
+            "type": "integer"
+          },
+          "itemsAfter": {
+            "title": "Itemsafter",
+            "type": "integer"
+          },
+          "kind": {
+            "const": "birthday",
+            "title": "Kind",
+            "type": "string"
+          }
+        },
+        "required": [
+          "kind",
+          "buckets",
+          "itemsAfter"
+        ],
+        "title": "LabBirthdayView",
+        "type": "object"
+      },
+      "LabBraessDetails": {
+        "additionalProperties": false,
+        "properties": {
+          "delay_minutes": {
+            "title": "Delay Minutes",
+            "type": "string"
+          },
+          "flows_after": {
+            "$ref": "#/components/schemas/LabExtendedRoutes"
+          },
+          "flows_before": {
+            "$ref": "#/components/schemas/LabOriginalRoutes"
+          },
+          "minutes_after": {
+            "$ref": "#/components/schemas/LabExtendedRoutes"
+          }
+        },
+        "required": [
+          "flows_before",
+          "flows_after",
+          "minutes_after",
+          "delay_minutes"
+        ],
+        "title": "LabBraessDetails",
+        "type": "object"
+      },
+      "LabBraessView": {
+        "additionalProperties": false,
+        "properties": {
+          "commuters": {
+            "title": "Commuters",
+            "type": "integer"
+          },
+          "fixedMinutes": {
+            "title": "Fixedminutes",
+            "type": "integer"
+          },
+          "kind": {
+            "const": "braess",
+            "title": "Kind",
+            "type": "string"
+          },
+          "ratePerMin": {
+            "title": "Ratepermin",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "kind",
+          "commuters",
+          "ratePerMin",
+          "fixedMinutes"
+        ],
+        "title": "LabBraessView",
+        "type": "object"
+      },
+      "LabCausationDetails": {
+        "additionalProperties": false,
+        "properties": {
+          "minimal_sets_after": {
+            "items": {
+              "items": {
+                "enum": [
+                  "A",
+                  "B"
+                ],
+                "type": "string"
+              },
+              "type": "array"
+            },
+            "title": "Minimal Sets After",
+            "type": "array"
+          },
+          "minimal_sets_before": {
+            "items": {
+              "items": {
+                "enum": [
+                  "A",
+                  "B"
+                ],
+                "type": "string"
+              },
+              "type": "array"
+            },
+            "title": "Minimal Sets Before",
+            "type": "array"
+          },
+          "without_a_after": {
+            "title": "Without A After",
+            "type": "boolean"
+          },
+          "without_a_before": {
+            "title": "Without A Before",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "without_a_before",
+          "without_a_after",
+          "minimal_sets_before",
+          "minimal_sets_after"
+        ],
+        "title": "LabCausationDetails",
+        "type": "object"
+      },
+      "LabCausationView": {
+        "additionalProperties": false,
+        "properties": {
+          "actorA": {
+            "title": "Actora",
+            "type": "string"
+          },
+          "actorB": {
+            "title": "Actorb",
+            "type": "string"
+          },
+          "kind": {
+            "const": "causation",
+            "title": "Kind",
+            "type": "string"
+          },
+          "outcome": {
+            "title": "Outcome",
+            "type": "string"
+          }
+        },
+        "required": [
+          "kind",
+          "actorA",
+          "actorB",
+          "outcome"
+        ],
+        "title": "LabCausationView",
+        "type": "object"
+      },
+      "LabClinic": {
+        "additionalProperties": false,
+        "properties": {
+          "cured_mild": {
+            "title": "Cured Mild",
+            "type": "integer"
+          },
+          "cured_severe": {
+            "title": "Cured Severe",
+            "type": "integer"
+          },
+          "mild": {
+            "title": "Mild",
+            "type": "integer"
+          },
+          "rate": {
+            "title": "Rate",
+            "type": "string"
+          },
+          "severe": {
+            "title": "Severe",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "mild",
+          "severe",
+          "cured_mild",
+          "cured_severe",
+          "rate"
+        ],
+        "title": "LabClinic",
+        "type": "object"
+      },
+      "LabClinics": {
+        "additionalProperties": false,
+        "properties": {
+          "A": {
+            "$ref": "#/components/schemas/LabClinic"
+          },
+          "B": {
+            "$ref": "#/components/schemas/LabClinic"
+          }
+        },
+        "required": [
+          "A",
+          "B"
+        ],
+        "title": "LabClinics",
+        "type": "object"
+      },
       "LabClozeView": {
         "additionalProperties": false,
         "properties": {
@@ -6309,6 +6666,208 @@
           "page"
         ],
         "title": "LabClozeView",
+        "type": "object"
+      },
+      "LabColliderDetails": {
+        "additionalProperties": false,
+        "properties": {
+          "a_passed": {
+            "title": "A Passed",
+            "type": "integer"
+          },
+          "admitted": {
+            "title": "Admitted",
+            "type": "integer"
+          },
+          "b_passed": {
+            "title": "B Passed",
+            "type": "integer"
+          },
+          "cells_after": {
+            "items": {
+              "type": "integer"
+            },
+            "maxItems": 4,
+            "minItems": 4,
+            "title": "Cells After",
+            "type": "array"
+          },
+          "cells_before": {
+            "items": {
+              "type": "integer"
+            },
+            "maxItems": 4,
+            "minItems": 4,
+            "title": "Cells Before",
+            "type": "array"
+          },
+          "total": {
+            "title": "Total",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "cells_before",
+          "cells_after",
+          "total",
+          "admitted",
+          "a_passed",
+          "b_passed"
+        ],
+        "title": "LabColliderDetails",
+        "type": "object"
+      },
+      "LabColliderView": {
+        "additionalProperties": false,
+        "properties": {
+          "aOnly": {
+            "title": "Aonly",
+            "type": "integer"
+          },
+          "bOnly": {
+            "title": "Bonly",
+            "type": "integer"
+          },
+          "both": {
+            "title": "Both",
+            "type": "integer"
+          },
+          "kind": {
+            "const": "collider",
+            "title": "Kind",
+            "type": "string"
+          },
+          "neither": {
+            "title": "Neither",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "kind",
+          "both",
+          "aOnly",
+          "bOnly",
+          "neither"
+        ],
+        "title": "LabColliderView",
+        "type": "object"
+      },
+      "LabErgodicityDetails": {
+        "additionalProperties": false,
+        "properties": {
+          "break_even_fraction": {
+            "title": "Break Even Fraction",
+            "type": "string"
+          },
+          "half_kelly_pair": {
+            "title": "Half Kelly Pair",
+            "type": "string"
+          },
+          "half_stake_pair": {
+            "title": "Half Stake Pair",
+            "type": "string"
+          },
+          "heads": {
+            "title": "Heads",
+            "type": "string"
+          },
+          "kelly_fraction": {
+            "title": "Kelly Fraction",
+            "type": "string"
+          },
+          "kelly_pair": {
+            "title": "Kelly Pair",
+            "type": "string"
+          },
+          "paths": {
+            "items": {
+              "type": "string"
+            },
+            "maxItems": 4,
+            "minItems": 4,
+            "title": "Paths",
+            "type": "array"
+          },
+          "round_mean": {
+            "title": "Round Mean",
+            "type": "string"
+          },
+          "tails": {
+            "title": "Tails",
+            "type": "string"
+          },
+          "variance": {
+            "title": "Variance",
+            "type": "string"
+          }
+        },
+        "required": [
+          "heads",
+          "tails",
+          "round_mean",
+          "variance",
+          "paths",
+          "kelly_fraction",
+          "break_even_fraction",
+          "kelly_pair",
+          "half_stake_pair",
+          "half_kelly_pair"
+        ],
+        "title": "LabErgodicityDetails",
+        "type": "object"
+      },
+      "LabErgodicityView": {
+        "additionalProperties": false,
+        "properties": {
+          "betPct": {
+            "title": "Betpct",
+            "type": "integer"
+          },
+          "gainPct": {
+            "title": "Gainpct",
+            "type": "integer"
+          },
+          "kind": {
+            "const": "ergodicity",
+            "title": "Kind",
+            "type": "string"
+          },
+          "lossPct": {
+            "title": "Losspct",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "kind",
+          "gainPct",
+          "lossPct",
+          "betPct"
+        ],
+        "title": "LabErgodicityView",
+        "type": "object"
+      },
+      "LabExtendedRoutes": {
+        "additionalProperties": false,
+        "properties": {
+          "SABT": {
+            "title": "Sabt",
+            "type": "string"
+          },
+          "SAT": {
+            "title": "Sat",
+            "type": "string"
+          },
+          "SBT": {
+            "title": "Sbt",
+            "type": "string"
+          }
+        },
+        "required": [
+          "SAT",
+          "SBT",
+          "SABT"
+        ],
+        "title": "LabExtendedRoutes",
         "type": "object"
       },
       "LabGridDetails": {
@@ -6472,6 +7031,25 @@
         "title": "LabLogicView",
         "type": "object"
       },
+      "LabOriginalRoutes": {
+        "additionalProperties": false,
+        "properties": {
+          "SAT": {
+            "title": "Sat",
+            "type": "string"
+          },
+          "SBT": {
+            "title": "Sbt",
+            "type": "string"
+          }
+        },
+        "required": [
+          "SAT",
+          "SBT"
+        ],
+        "title": "LabOriginalRoutes",
+        "type": "object"
+      },
       "LabPackComparison": {
         "additionalProperties": false,
         "properties": {
@@ -6517,9 +7095,50 @@
               },
               {
                 "$ref": "#/components/schemas/LabLogicDetails"
+              },
+              {
+                "$ref": "#/components/schemas/LabBayesDetails"
+              },
+              {
+                "$ref": "#/components/schemas/LabSimpsonDetails"
+              },
+              {
+                "$ref": "#/components/schemas/LabColliderDetails"
+              },
+              {
+                "$ref": "#/components/schemas/LabErgodicityDetails"
+              },
+              {
+                "$ref": "#/components/schemas/LabShellDetails"
+              },
+              {
+                "$ref": "#/components/schemas/LabSeriesDetails"
+              },
+              {
+                "$ref": "#/components/schemas/LabBirthdayDetails"
+              },
+              {
+                "$ref": "#/components/schemas/LabPrecisionDetails"
+              },
+              {
+                "$ref": "#/components/schemas/LabBraessDetails"
+              },
+              {
+                "$ref": "#/components/schemas/LabCausationDetails"
               }
             ],
             "title": "Derived"
+          },
+          "explanation": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Explanation"
           },
           "first_diff": {
             "anyOf": [
@@ -6532,9 +7151,49 @@
             ],
             "title": "First Diff"
           },
+          "labels": {
+            "anyOf": [
+              {
+                "items": {
+                  "type": "string"
+                },
+                "maxItems": 2,
+                "minItems": 2,
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Labels"
+          },
           "oracle": {
             "title": "Oracle",
             "type": "string"
+          },
+          "rule_labels": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/LabBirthdayLabels"
+              },
+              {
+                "$ref": "#/components/schemas/LabPrecisionLabels"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Rule Labels"
+          },
+          "traces": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/LabPrecisionTraces"
+              },
+              {
+                "type": "null"
+              }
+            ]
           }
         },
         "required": [
@@ -6554,7 +7213,17 @@
             "enum": [
               "ride.home",
               "books.blue",
-              "logic.badge"
+              "logic.badge",
+              "bayes.screening",
+              "berkson.filter",
+              "braess.shortcut",
+              "ergodic.gamble",
+              "float.cancel",
+              "hash.birthday",
+              "highdim.shell",
+              "law.overdetermination",
+              "series.rearrangement",
+              "simpson.clinic"
             ],
             "title": "Lab pack ID",
             "type": "string"
@@ -6639,6 +7308,131 @@
         "title": "LabPageOrigin",
         "type": "object"
       },
+      "LabPrecisionDetails": {
+        "additionalProperties": false,
+        "properties": {
+          "differences": {
+            "items": {
+              "type": "string"
+            },
+            "maxItems": 2,
+            "minItems": 2,
+            "title": "Differences",
+            "type": "array"
+          },
+          "exact_sums": {
+            "items": {
+              "type": "string"
+            },
+            "maxItems": 2,
+            "minItems": 2,
+            "title": "Exact Sums",
+            "type": "array"
+          },
+          "precision_digits": {
+            "title": "Precision Digits",
+            "type": "string"
+          },
+          "residuals": {
+            "items": {
+              "type": "string"
+            },
+            "maxItems": 2,
+            "minItems": 2,
+            "title": "Residuals",
+            "type": "array"
+          },
+          "rounded_sums": {
+            "items": {
+              "type": "string"
+            },
+            "maxItems": 2,
+            "minItems": 2,
+            "title": "Rounded Sums",
+            "type": "array"
+          }
+        },
+        "required": [
+          "precision_digits",
+          "exact_sums",
+          "rounded_sums",
+          "residuals",
+          "differences"
+        ],
+        "title": "LabPrecisionDetails",
+        "type": "object"
+      },
+      "LabPrecisionLabels": {
+        "additionalProperties": false,
+        "properties": {
+          "add_first": {
+            "title": "Add First",
+            "type": "string"
+          },
+          "cancel_first": {
+            "title": "Cancel First",
+            "type": "string"
+          }
+        },
+        "required": [
+          "add_first",
+          "cancel_first"
+        ],
+        "title": "LabPrecisionLabels",
+        "type": "object"
+      },
+      "LabPrecisionTraces": {
+        "additionalProperties": false,
+        "properties": {
+          "add_first": {
+            "$ref": "#/components/schemas/LabTrace"
+          },
+          "cancel_first": {
+            "$ref": "#/components/schemas/LabTrace"
+          }
+        },
+        "required": [
+          "add_first",
+          "cancel_first"
+        ],
+        "title": "LabPrecisionTraces",
+        "type": "object"
+      },
+      "LabPrecisionView": {
+        "additionalProperties": false,
+        "properties": {
+          "bigAfter": {
+            "title": "Bigafter",
+            "type": "integer"
+          },
+          "bigBefore": {
+            "title": "Bigbefore",
+            "type": "integer"
+          },
+          "kind": {
+            "const": "precision",
+            "title": "Kind",
+            "type": "string"
+          },
+          "precisionDigits": {
+            "title": "Precisiondigits",
+            "type": "integer"
+          },
+          "small": {
+            "title": "Small",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "kind",
+          "bigBefore",
+          "bigAfter",
+          "small",
+          "precisionDigits"
+        ],
+        "title": "LabPrecisionView",
+        "type": "object"
+      },
       "LabPrediction": {
         "additionalProperties": false,
         "properties": {
@@ -6668,7 +7462,17 @@
                   "grow_blue",
                   "swap_given",
                   "stay_out",
-                  "enter_without_badge"
+                  "enter_without_badge",
+                  "lower_prevalence",
+                  "admit_either",
+                  "open_shortcut",
+                  "add_volatility",
+                  "increase_big",
+                  "add_keys",
+                  "raise_dimension",
+                  "add_cause_b",
+                  "rearrange",
+                  "shift_case_mix"
                 ],
                 "type": "string"
               },
@@ -6708,7 +7512,17 @@
                 "enum": [
                   "trip.home.v1",
                   "cond_prob.grid.v1",
-                  "logic.necessity.v1"
+                  "logic.necessity.v1",
+                  "bayes.base_rate.v1",
+                  "causal.collider.v1",
+                  "game.braess_paradox.v1",
+                  "decision.ergodicity.v1",
+                  "cs.precision_cancel.v1",
+                  "cs.birthday_collision.v1",
+                  "geometry.shell_volume.v1",
+                  "logic.but_for_causation.v1",
+                  "calculus.series_rearrangement.v1",
+                  "simpson.reversals.v1"
                 ],
                 "type": "string"
               },
@@ -6748,7 +7562,28 @@
                   "given",
                   "converse",
                   "necessary",
-                  "iff"
+                  "iff",
+                  "sensitivity",
+                  "positive_predictive_value",
+                  "given_a",
+                  "pool_rate",
+                  "social_optimum",
+                  "nash_equilibrium",
+                  "ensemble_mean",
+                  "time_compound",
+                  "add_first",
+                  "cancel_first",
+                  "linear",
+                  "single_target",
+                  "any_pair",
+                  "linear_shell",
+                  "volume_shell",
+                  "but_for",
+                  "ness",
+                  "order_invariant",
+                  "rearranged_sum",
+                  "pooled",
+                  "equal_weights"
                 ],
                 "type": "string"
               },
@@ -6778,9 +7613,19 @@
           "view": {
             "discriminator": {
               "mapping": {
+                "bayes": "#/components/schemas/LabBayesView",
+                "birthday": "#/components/schemas/LabBirthdayView",
+                "braess": "#/components/schemas/LabBraessView",
+                "causation": "#/components/schemas/LabCausationView",
                 "cloze": "#/components/schemas/LabClozeView",
+                "collider": "#/components/schemas/LabColliderView",
+                "ergodicity": "#/components/schemas/LabErgodicityView",
                 "grid": "#/components/schemas/LabGridView",
                 "logic": "#/components/schemas/LabLogicView",
+                "precision": "#/components/schemas/LabPrecisionView",
+                "series": "#/components/schemas/LabSeriesView",
+                "shell": "#/components/schemas/LabShellView",
+                "simpson": "#/components/schemas/LabSimpsonView",
                 "trip": "#/components/schemas/LabTripView"
               },
               "propertyName": "kind"
@@ -6794,6 +7639,36 @@
               },
               {
                 "$ref": "#/components/schemas/LabLogicView"
+              },
+              {
+                "$ref": "#/components/schemas/LabBayesView"
+              },
+              {
+                "$ref": "#/components/schemas/LabColliderView"
+              },
+              {
+                "$ref": "#/components/schemas/LabBraessView"
+              },
+              {
+                "$ref": "#/components/schemas/LabErgodicityView"
+              },
+              {
+                "$ref": "#/components/schemas/LabPrecisionView"
+              },
+              {
+                "$ref": "#/components/schemas/LabBirthdayView"
+              },
+              {
+                "$ref": "#/components/schemas/LabShellView"
+              },
+              {
+                "$ref": "#/components/schemas/LabCausationView"
+              },
+              {
+                "$ref": "#/components/schemas/LabSeriesView"
+              },
+              {
+                "$ref": "#/components/schemas/LabSimpsonView"
               },
               {
                 "$ref": "#/components/schemas/LabClozeView"
@@ -6837,7 +7712,10 @@
           "unit": {
             "anyOf": [
               {
-                "const": "km/h",
+                "enum": [
+                  "km/h",
+                  "min"
+                ],
                 "type": "string"
               },
               {
@@ -6882,7 +7760,17 @@
                   "grow_blue",
                   "swap_given",
                   "stay_out",
-                  "enter_without_badge"
+                  "enter_without_badge",
+                  "lower_prevalence",
+                  "admit_either",
+                  "open_shortcut",
+                  "add_volatility",
+                  "increase_big",
+                  "add_keys",
+                  "raise_dimension",
+                  "add_cause_b",
+                  "rearrange",
+                  "shift_case_mix"
                 ],
                 "type": "string"
               },
@@ -6933,7 +7821,17 @@
                 "enum": [
                   "trip.home.v1",
                   "cond_prob.grid.v1",
-                  "logic.necessity.v1"
+                  "logic.necessity.v1",
+                  "bayes.base_rate.v1",
+                  "causal.collider.v1",
+                  "game.braess_paradox.v1",
+                  "decision.ergodicity.v1",
+                  "cs.precision_cancel.v1",
+                  "cs.birthday_collision.v1",
+                  "geometry.shell_volume.v1",
+                  "logic.but_for_causation.v1",
+                  "calculus.series_rearrangement.v1",
+                  "simpson.reversals.v1"
                 ],
                 "type": "string"
               },
@@ -6973,7 +7871,28 @@
                   "given",
                   "converse",
                   "necessary",
-                  "iff"
+                  "iff",
+                  "sensitivity",
+                  "positive_predictive_value",
+                  "given_a",
+                  "pool_rate",
+                  "social_optimum",
+                  "nash_equilibrium",
+                  "ensemble_mean",
+                  "time_compound",
+                  "add_first",
+                  "cancel_first",
+                  "linear",
+                  "single_target",
+                  "any_pair",
+                  "linear_shell",
+                  "volume_shell",
+                  "but_for",
+                  "ness",
+                  "order_invariant",
+                  "rearranged_sum",
+                  "pooled",
+                  "equal_weights"
                 ],
                 "type": "string"
               },
@@ -7003,9 +7922,19 @@
           "view": {
             "discriminator": {
               "mapping": {
+                "bayes": "#/components/schemas/LabBayesView",
+                "birthday": "#/components/schemas/LabBirthdayView",
+                "braess": "#/components/schemas/LabBraessView",
+                "causation": "#/components/schemas/LabCausationView",
                 "cloze": "#/components/schemas/LabClozeView",
+                "collider": "#/components/schemas/LabColliderView",
+                "ergodicity": "#/components/schemas/LabErgodicityView",
                 "grid": "#/components/schemas/LabGridView",
                 "logic": "#/components/schemas/LabLogicView",
+                "precision": "#/components/schemas/LabPrecisionView",
+                "series": "#/components/schemas/LabSeriesView",
+                "shell": "#/components/schemas/LabShellView",
+                "simpson": "#/components/schemas/LabSimpsonView",
                 "trip": "#/components/schemas/LabTripView"
               },
               "propertyName": "kind"
@@ -7019,6 +7948,36 @@
               },
               {
                 "$ref": "#/components/schemas/LabLogicView"
+              },
+              {
+                "$ref": "#/components/schemas/LabBayesView"
+              },
+              {
+                "$ref": "#/components/schemas/LabColliderView"
+              },
+              {
+                "$ref": "#/components/schemas/LabBraessView"
+              },
+              {
+                "$ref": "#/components/schemas/LabErgodicityView"
+              },
+              {
+                "$ref": "#/components/schemas/LabPrecisionView"
+              },
+              {
+                "$ref": "#/components/schemas/LabBirthdayView"
+              },
+              {
+                "$ref": "#/components/schemas/LabShellView"
+              },
+              {
+                "$ref": "#/components/schemas/LabCausationView"
+              },
+              {
+                "$ref": "#/components/schemas/LabSeriesView"
+              },
+              {
+                "$ref": "#/components/schemas/LabSimpsonView"
               },
               {
                 "$ref": "#/components/schemas/LabClozeView"
@@ -7048,6 +8007,204 @@
         "title": "LabReveal",
         "type": "object"
       },
+      "LabScreeningCounts": {
+        "additionalProperties": false,
+        "properties": {
+          "fn": {
+            "title": "Fn",
+            "type": "integer"
+          },
+          "fp": {
+            "title": "Fp",
+            "type": "integer"
+          },
+          "tn": {
+            "title": "Tn",
+            "type": "integer"
+          },
+          "tp": {
+            "title": "Tp",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "tp",
+          "fp",
+          "fn",
+          "tn"
+        ],
+        "title": "LabScreeningCounts",
+        "type": "object"
+      },
+      "LabSeriesDetails": {
+        "additionalProperties": false,
+        "properties": {
+          "sums_after": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Sums After",
+            "type": "array"
+          },
+          "sums_before": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Sums Before",
+            "type": "array"
+          },
+          "terms_after": {
+            "title": "Terms After",
+            "type": "integer"
+          },
+          "terms_before": {
+            "title": "Terms Before",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "terms_before",
+          "terms_after",
+          "sums_before",
+          "sums_after"
+        ],
+        "title": "LabSeriesDetails",
+        "type": "object"
+      },
+      "LabSeriesView": {
+        "additionalProperties": false,
+        "properties": {
+          "groups": {
+            "title": "Groups",
+            "type": "integer"
+          },
+          "kind": {
+            "const": "series",
+            "title": "Kind",
+            "type": "string"
+          },
+          "posPerNeg": {
+            "title": "Posperneg",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "kind",
+          "groups",
+          "posPerNeg"
+        ],
+        "title": "LabSeriesView",
+        "type": "object"
+      },
+      "LabShellDetails": {
+        "additionalProperties": false,
+        "properties": {
+          "core_by_dimension": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Core By Dimension",
+            "type": "array"
+          }
+        },
+        "required": [
+          "core_by_dimension"
+        ],
+        "title": "LabShellDetails",
+        "type": "object"
+      },
+      "LabShellView": {
+        "additionalProperties": false,
+        "properties": {
+          "dimAfter": {
+            "title": "Dimafter",
+            "type": "integer"
+          },
+          "innerDen": {
+            "title": "Innerden",
+            "type": "integer"
+          },
+          "innerNum": {
+            "title": "Innernum",
+            "type": "integer"
+          },
+          "kind": {
+            "const": "shell",
+            "title": "Kind",
+            "type": "string"
+          }
+        },
+        "required": [
+          "kind",
+          "innerNum",
+          "innerDen",
+          "dimAfter"
+        ],
+        "title": "LabShellView",
+        "type": "object"
+      },
+      "LabSimpsonDetails": {
+        "additionalProperties": false,
+        "properties": {
+          "after": {
+            "$ref": "#/components/schemas/LabClinics"
+          },
+          "before": {
+            "$ref": "#/components/schemas/LabClinics"
+          }
+        },
+        "required": [
+          "before",
+          "after"
+        ],
+        "title": "LabSimpsonDetails",
+        "type": "object"
+      },
+      "LabSimpsonView": {
+        "additionalProperties": false,
+        "properties": {
+          "kind": {
+            "const": "simpson",
+            "title": "Kind",
+            "type": "string"
+          },
+          "mildA": {
+            "title": "Milda",
+            "type": "integer"
+          },
+          "mildB": {
+            "title": "Mildb",
+            "type": "integer"
+          },
+          "patientsPerClinic": {
+            "title": "Patientsperclinic",
+            "type": "integer"
+          },
+          "severeA": {
+            "title": "Severea",
+            "type": "integer"
+          },
+          "severeB": {
+            "title": "Severeb",
+            "type": "integer"
+          },
+          "severeShareA": {
+            "title": "Severesharea",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "kind",
+          "patientsPerClinic",
+          "mildA",
+          "severeA",
+          "mildB",
+          "severeB",
+          "severeShareA"
+        ],
+        "title": "LabSimpsonView",
+        "type": "object"
+      },
       "LabSourceComparison": {
         "additionalProperties": false,
         "properties": {
@@ -7066,6 +8223,25 @@
           "source_verified"
         ],
         "title": "LabSourceComparison",
+        "type": "object"
+      },
+      "LabTrace": {
+        "additionalProperties": false,
+        "properties": {
+          "after": {
+            "title": "After",
+            "type": "string"
+          },
+          "before": {
+            "title": "Before",
+            "type": "string"
+          }
+        },
+        "required": [
+          "before",
+          "after"
+        ],
+        "title": "LabTrace",
         "type": "object"
       },
       "LabTripDetails": {
@@ -7158,7 +8334,17 @@
                   "grow_blue",
                   "swap_given",
                   "stay_out",
-                  "enter_without_badge"
+                  "enter_without_badge",
+                  "lower_prevalence",
+                  "admit_either",
+                  "open_shortcut",
+                  "add_volatility",
+                  "increase_big",
+                  "add_keys",
+                  "raise_dimension",
+                  "add_cause_b",
+                  "rearrange",
+                  "shift_case_mix"
                 ],
                 "type": "string"
               },
@@ -11819,7 +13005,17 @@
                   "grow_blue",
                   "swap_given",
                   "stay_out",
-                  "enter_without_badge"
+                  "enter_without_badge",
+                  "lower_prevalence",
+                  "admit_either",
+                  "open_shortcut",
+                  "add_volatility",
+                  "increase_big",
+                  "add_keys",
+                  "raise_dimension",
+                  "add_cause_b",
+                  "rearrange",
+                  "shift_case_mix"
                 ],
                 "type": "string"
               },
@@ -11887,7 +13083,28 @@
                   "given",
                   "converse",
                   "necessary",
-                  "iff"
+                  "iff",
+                  "sensitivity",
+                  "positive_predictive_value",
+                  "given_a",
+                  "pool_rate",
+                  "social_optimum",
+                  "nash_equilibrium",
+                  "ensemble_mean",
+                  "time_compound",
+                  "add_first",
+                  "cancel_first",
+                  "linear",
+                  "single_target",
+                  "any_pair",
+                  "linear_shell",
+                  "volume_shell",
+                  "but_for",
+                  "ness",
+                  "order_invariant",
+                  "rearranged_sum",
+                  "pooled",
+                  "equal_weights"
                 ],
                 "type": "string"
               },

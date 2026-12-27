@@ -13,7 +13,9 @@ import {
 import { flushConversationDraft, studioConversationHref } from '@/lib/studio-conversation'
 import type { StudyTarget } from '@/lib/workbench-entry'
 import { courseSourceHref } from '@/lib/workbench-routes'
-import { entryCopy, type CaseId } from '../launch/entry-copy'
+import { packs, type PackId } from '@/lib/reasoning-packs'
+import { PackPicker } from './PackPicker'
+import { entryCopy } from '../launch/entry-copy'
 import { useSpaceCopy } from '../space-copy'
 import { DecisionCard } from './DecisionCard'
 import { MaskedLine, SourceStage, type Selection } from './SourceStage'
@@ -33,9 +35,7 @@ export interface LocalProps {
 const TripClocks = dynamic(() => import('./widgets/TripClocks'))
 const FrequencyGrid = dynamic(() => import('./widgets/FrequencyGrid'))
 const LogicWitness = dynamic(() => import('./widgets/LogicWitness'))
-const initialChange: Record<CaseId, LabChange> = {
-  'ride.home': 'home', 'books.blue': 'grow_blue', 'logic.badge': 'stay_out',
-}
+const CounterexampleStage = dynamic(() => import('./CounterexampleStage'))
 
 export function LabStage({ artifact, onChange, answer = '' }: {
   artifact: LabArtifact; onChange: (change: LabChange) => void; answer?: string
@@ -46,21 +46,24 @@ export function LabStage({ artifact, onChange, answer = '' }: {
     {artifact.kind === 'trip' && <TripClocks {...props} artifact={artifact} />}
     {artifact.kind === 'grid' && <FrequencyGrid {...props} artifact={artifact} />}
     {artifact.kind === 'logic' && <LogicWitness {...props} artifact={artifact} />}
+    {artifact.kind !== 'cloze' && artifact.kind !== 'trip' && artifact.kind !== 'logic' && artifact.kind !== 'grid' &&
+      <CounterexampleStage artifact={artifact} copy={copy} />}
     {artifact.kind === 'cloze' && <MaskedLine copy={copy} artifact={artifact} answer={answer} />}
   </div>
 }
 
 type RunProps = LocalProps & {
+  select: (id: PackId) => void
   initial: LabInput
   selection?: Selection
   choose: (next: boolean) => void
 }
 
-function Run({ initial, target, selection, choose, onClose, onReload, filename, onAccessDenied }: RunProps) {
+function Run({ initial, select, target, selection, choose, onClose, onReload, filename, onAccessDenied }: RunProps) {
   const router = useRouter()
   const { language } = useSpaceCopy()
   const t = labCopy[language]
-  const title = target.kind === 'pack' ? entryCopy[language][target.id as CaseId] : t.source
+  const title = target.kind === 'pack' ? entryCopy[language][target.id as PackId] : t.source
   const [runId] = useState(randomUuid)
   const revision = useRef(0)
   const mounted = useRef(true)
@@ -149,7 +152,10 @@ function Run({ initial, target, selection, choose, onClose, onReload, filename, 
   // Preserve the same 100 book cells and SVG during a request, but retire the old answers.
   const preview = pending && receipt ? { ...receipt.artifact, change: step.input.change, comparison: undefined, prompt: t.pending } : null
   const visible = artifact ?? last ?? preview
-  return <SplitLearnerWorkbench header={<h1>{title}{filename && ` · ${filename}`}</h1>} onClose={() => onClose()}
+  return <SplitLearnerWorkbench header={<>
+    <h1>{title}{filename && ` · ${filename}`}</h1>
+    {target.kind === 'pack' && <PackPicker current={target.id as PackId} select={select} disabled={staging} />}
+  </>} onClose={() => onClose()}
     status={<span role="status">{t.local} · {status}</span>}
     stage={visible ? <div aria-busy={pending} inert={!!last || staging}>
       {last && <h2 className={styles.last}>{t.last}</h2>}
@@ -187,7 +193,11 @@ export default function LocalWorkbench(props: LocalProps) {
   const [selection, setSelection] = useState<Selection>()
   const [index, setIndex] = useState(0)
   const [manual, setManual] = useState(false)
-  const { target, scan, onClose, onReload } = props
+  const { scan, onClose, onReload } = props
+  const [selected, select] = useState<PackId>()
+  const target = props.target.kind === 'pack' && selected
+    ? { kind: 'pack' as const, id: selected, rev: 1 }
+    : props.target
   function choose(next: boolean) {
     setManual(!next)
     if (next) setIndex(index + 1)
@@ -197,7 +207,7 @@ export default function LocalWorkbench(props: LocalProps) {
     index={index} manual={manual} onPick={setSelection} onNext={() => choose(true)}
     onClose={onClose} onAccessDenied={props.onAccessDenied} onReload={() => { onClose(); onReload?.() }} />
   const initial: LabInput = target.kind === 'pack'
-    ? { origin: target, change: initialChange[target.id as CaseId], rule: null }
+    ? { origin: target, change: packs[target.id as PackId]?.changes[0], rule: null }
     : { origin: selection!.origin, change: 'cloze', rule: null }
-  return <Run {...props} key={language} initial={initial} selection={selection} choose={choose} />
+  return <Run {...props} target={target} select={select} key={language + (target.id ?? "")} initial={initial} selection={selection} choose={choose} />
 }

@@ -1,13 +1,15 @@
 import { apiFetch } from '@/shared/api/client'
 import { randomUuid } from './random-uuid'
+import type { components } from '@/contracts/generated/api'
+import { packs, type Pack, type PackId } from './reasoning-packs'
 import type { StudyTarget } from './workbench-entry'
 
 export type PageOrigin = {
   kind: 'page'; course_id: string; material_id: string; version: string
   page: number; start: number; end: number; quote_digest: string
 }
-export type LabChange = 'home' | 'equal_time' | 'grow_blue' | 'swap_given' | 'stay_out' | 'enter_without_badge' | 'cloze'
-export type LabRule = 'simple_mean' | 'fixed_time' | 'total_rate' | 'reverse' | 'given' | 'converse' | 'necessary' | 'iff'
+export type LabChange = Pack['changes'][number] | 'cloze'
+export type LabRule = Pack['rules'][number]
 export type LabInput = {
   origin: Extract<StudyTarget, { kind: 'pack' }> | PageOrigin
   change: LabChange
@@ -22,7 +24,16 @@ type Comparison<T, D> = {
   before: Pair<T>; after: Pair<T>; derived: D; first_diff: string | null; oracle: string
 }
 type LogicRow = { badge: boolean; entered: boolean; converse: boolean; necessary: boolean; iff: boolean }
-type Projections = {
+type Schemas = components['schemas']
+type ExpandedKind = Exclude<Pack['kind'], 'trip' | 'grid' | 'logic'>
+type NewProjections = {
+  [K in ExpandedKind]: {
+    view: Schemas[`Lab${Capitalize<K>}View`]
+    comparison?: Comparison<K extends 'causation' ? boolean : string, Schemas[`Lab${Capitalize<K>}Details`]> &
+      Pick<Schemas['LabPackComparison'], 'labels' | 'explanation' | 'rule_labels' | 'traces'>
+  }
+}
+type Projections = NewProjections & {
   trip: {
     view: { kind: 'trip'; outKmh: number; backKmh: number; outHours: number }
     comparison?: Comparison<string, { hours: Pair<string>; km: Pair<string>; total_km: string; total_h: string }>
@@ -46,6 +57,8 @@ export type LabArtifact = {
     state: 'await_prediction' | 'await_acceptance'; allowed: string[]
   }
 }[keyof Projections]
+
+export type Counterexample = Extract<LabArtifact, { kind: ExpandedKind }>
 
 export type LabFailure = 'gone' | 'conflict' | 'invalid' | 'offline' | 'unsupported' |
   'needs_binding' | 'source_only' | 'no_witness'
@@ -80,6 +93,14 @@ function validView(a: Record<string, unknown>, request: Request) {
       typeof v.left === 'string' && typeof v.right === 'string' &&
       exact(r, 'kind') && r.kind === 'self_check'
   }
+  if (!Object.hasOwn(packs, origin.id)) return false
+  const pack = packs[origin.id as PackId]
+  if (v.kind !== pack.kind || !pack.changes.some(change => change === request.change) ||
+    (request.rule !== null && !pack.rules.some(rule => rule === request.rule))) return false
+  function numbers(name: string, keys: string, unit?: string) {
+    return profile === name && exact(v, 'kind ' + keys) && keys.split(' ').every(key => count(v[key])) &&
+      exact(r, unit ? 'kind unit' : 'kind') && r.kind === 'rational' && r.unit === unit
+  }
   switch (origin.id) {
     case 'ride.home':
       return profile === 'trip.home.v1' && v.kind === 'trip' && exact(v, 'kind outKmh backKmh outHours') &&
@@ -90,21 +111,70 @@ function validView(a: Record<string, unknown>, request: Request) {
     case 'logic.badge':
       return profile === 'logic.necessity.v1' && v.kind === 'logic' && exact(v, 'kind event required entered badge') &&
         text(v.event) && text(v.required) && bool(v.entered) && bool(v.badge) && exact(r, 'kind') && r.kind === 'boolean'
+    case 'bayes.screening': return numbers('bayes.base_rate.v1', 'population sensitivity specificity prevalence')
+    case 'simpson.clinic': return numbers('simpson.reversals.v1', 'patientsPerClinic mildA severeA mildB severeB severeShareA')
+    case 'berkson.filter': return numbers('causal.collider.v1', 'both aOnly bOnly neither')
+    case 'ergodic.gamble': return numbers('decision.ergodicity.v1', 'gainPct lossPct betPct')
+    case 'highdim.shell': return numbers('geometry.shell_volume.v1', 'innerNum innerDen dimAfter')
+    case 'series.rearrangement': return numbers('calculus.series_rearrangement.v1', 'groups posPerNeg')
+    case 'hash.birthday': return numbers('cs.birthday_collision.v1', 'buckets itemsAfter')
+    case 'float.cancel': return numbers('cs.precision_cancel.v1', 'bigBefore bigAfter small precisionDigits')
+    case 'braess.shortcut': return numbers('game.braess_paradox.v1', 'commuters ratePerMin fixedMinutes', 'min')
+    case 'law.overdetermination':
+      return profile === 'logic.but_for_causation.v1' && exact(v, 'kind actorA actorB outcome') &&
+        [v.actorA, v.actorB, v.outcome].every(text) && exact(r, 'kind') && r.kind === 'boolean'
     default: return false
   }
 }
 
-function validComparison(c: unknown, kind: unknown) {
+const numericPair = (v: unknown) => array(v, 2, rational)
+const screening = (v: unknown) => exact(v, 'tp fp fn tn') && Object.values(v).every(count)
+const clinic = (v: unknown) => exact(v, 'mild severe cured_mild cured_severe rate') &&
+  [v.mild, v.severe, v.cured_mild, v.cured_severe].every(count) && rational(v.rate)
+const clinics = (v: unknown) => exact(v, 'A B') && clinic(v.A) && clinic(v.B)
+const routes = (v: unknown, keys: string) => exact(v, keys) && Object.values(v).every(rational)
+const trace = (v: unknown) => exact(v, 'before after') && text(v.before) && text(v.after)
+const sets = (v: unknown) => Array.isArray(v) && v.length > 0 &&
+  v.every(set => Array.isArray(set) && set.length > 0 && set.every(id => id === 'A' || id === 'B'))
+
+function validComparison(c: unknown, view: Record<string, unknown>) {
+  const { kind } = view
   if (kind === 'cloze') return exact(c, 'original source_verified') && text(c.original) && c.source_verified === true
-  if (!exact(c, 'before after derived first_diff oracle') || !text(c.oracle) || !(c.first_diff === null || text(c.first_diff))) return false
-  const check = kind === 'logic' ? bool : rational
+  const extra = kind === 'simpson' || kind === 'bayes' ? ' labels explanation'
+    : kind === 'collider' ? ' explanation'
+    : kind === 'birthday' ? ' rule_labels explanation'
+    : kind === 'precision' ? ' rule_labels traces explanation' : ''
+  if (!exact(c, 'before after derived first_diff oracle' + extra) || (extra && !text(c.explanation)) || !text(c.oracle) || !(c.first_diff === null || text(c.first_diff))) return false
+  const check = kind === 'logic' || kind === 'causation' ? bool : rational
   if (!array(c.before, 2, check) || !array(c.after, 2, check)) return false
   const d = c.derived
   if (kind === 'trip') return exact(d, 'hours km total_km total_h') && array(d.hours, 2, rational) &&
     array(d.km, 2, rational) && rational(d.total_km) && rational(d.total_h)
   if (kind === 'grid') return exact(d, 'cells_before cells_after numerator denominator') &&
     array(d.cells_before, 4, count) && array(d.cells_after, 4, count) && count(d.numerator) && count(d.denominator)
-  return exact(d, 'rows') && array(d.rows, 4, row =>
+  if (kind === 'bayes' || kind === 'simpson') {
+    const stage = kind === 'bayes' ? screening : clinics
+    return array(c.labels, 2, text) && exact(d, 'before after') && stage(d.before) && stage(d.after)
+  }
+  if (kind === 'collider') return exact(d, 'cells_before cells_after total admitted a_passed b_passed') &&
+    array(d.cells_before, 4, count) && array(d.cells_after, 4, count) && [d.total, d.admitted, d.a_passed, d.b_passed].every(count)
+  if (kind === 'ergodicity') return exact(d, 'heads tails round_mean variance paths kelly_fraction break_even_fraction kelly_pair half_stake_pair half_kelly_pair') &&
+    array(d.paths, 4, rational) && Object.entries(d).every(([key, value]) => key === 'paths' || rational(value))
+  if (kind === 'shell') return exact(d, 'core_by_dimension') && array(d.core_by_dimension, Number(view.dimAfter), rational)
+  if (kind === 'series') return exact(d, 'terms_before terms_after sums_before sums_after') && count(d.terms_before) && count(d.terms_after) &&
+    array(d.sums_before, Number(view.groups), rational) && array(d.sums_after, Number(view.groups), rational)
+  if (kind === 'birthday') return exact(d, 'pair_counts linear single_target') && Object.values(d).every(numericPair) &&
+    exact(c.rule_labels, 'linear single_target any_pair') && Object.values(c.rule_labels).every(text)
+  if (kind === 'precision') return exact(d, 'precision_digits exact_sums rounded_sums residuals differences') &&
+    rational(d.precision_digits) && [d.exact_sums, d.rounded_sums, d.residuals, d.differences].every(numericPair) &&
+    exact(c.rule_labels, 'add_first cancel_first') && Object.values(c.rule_labels).every(text) &&
+    exact(c.traces, 'add_first cancel_first') && Object.values(c.traces).every(trace)
+  if (kind === 'braess') return exact(d, 'flows_before flows_after minutes_after delay_minutes') &&
+    routes(d.flows_before, 'SAT SBT') && routes(d.flows_after, 'SAT SBT SABT') &&
+    routes(d.minutes_after, 'SAT SBT SABT') && rational(d.delay_minutes)
+  if (kind === 'causation') return exact(d, 'without_a_before without_a_after minimal_sets_before minimal_sets_after') &&
+    bool(d.without_a_before) && bool(d.without_a_after) && sets(d.minimal_sets_before) && sets(d.minimal_sets_after)
+  return kind === 'logic' && exact(d, 'rows') && array(d.rows, 4, row =>
     exact(row, 'entered badge necessary converse iff') && Object.values(row).every(bool))
 }
 
@@ -128,7 +198,7 @@ function decode(a: unknown, request: Request): LabArtifact {
       !validView(a, request) || !object(a.view)) throw invalid
   if (reveal) {
     if (a.state !== 'await_acceptance' || a.binding_ref !== request.binding_ref ||
-        !knownActions(a.allowed, ['revise', 'undo', 'dismiss']) || !validComparison(a.comparison, a.view.kind)) throw invalid
+        !knownActions(a.allowed, ['revise', 'undo', 'dismiss']) || !validComparison(a.comparison, a.view)) throw invalid
   } else if (a.state !== 'await_prediction' || !knownActions(a.allowed, ['predict', 'reveal', 'dismiss'])) throw invalid
   // A local discriminant keeps each widget's view and comparison paired.
   return { ...a, kind: a.view.kind } as LabArtifact

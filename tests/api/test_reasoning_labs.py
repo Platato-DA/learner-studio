@@ -163,6 +163,57 @@ def test_closed_invalid_requests(client, mutation):
     _post(client, {**PACK, **mutation}, 422)
 
 
+@pytest.mark.parametrize("locale", ["zh-CN", "en"])
+@pytest.mark.parametrize(
+    ("name", "changes", "rules"),
+    [
+        ("bayes.screening", ["lower_prevalence"], ["sensitivity", "positive_predictive_value"]),
+        ("berkson.filter", ["admit_either"], ["given_a", "pool_rate"]),
+        ("books.blue", ["grow_blue", "swap_given"], ["reverse", "given"]),
+        ("braess.shortcut", ["open_shortcut"], ["social_optimum", "nash_equilibrium"]),
+        ("ergodic.gamble", ["add_volatility"], ["ensemble_mean", "time_compound"]),
+        ("float.cancel", ["increase_big"], ["add_first", "cancel_first"]),
+        ("hash.birthday", ["add_keys"], ["linear", "single_target", "any_pair"]),
+        ("highdim.shell", ["raise_dimension"], ["linear_shell", "volume_shell"]),
+        ("law.overdetermination", ["add_cause_b"], ["but_for", "ness"]),
+        ("logic.badge", ["stay_out", "enter_without_badge"], ["converse", "necessary", "iff"]),
+        ("ride.home", ["home", "equal_time"], ["simple_mean", "fixed_time", "total_rate"]),
+        ("series.rearrangement", ["rearrange"], ["order_invariant", "rearranged_sum"]),
+        ("simpson.clinic", ["shift_case_mix"], ["pooled", "equal_weights"]),
+    ],
+)
+def test_every_pack_has_a_closed_preview_and_bound_rerun(client, locale, name, changes, rules):
+    from deeptutor.services.reasoning_labs.preview import preview_reasoning_lab
+
+    for change in changes:
+        previous = None
+        for rule in (None, *rules):
+            body = {
+                **PACK,
+                "origin": {**PACK["origin"], "id": name},
+                "locale": locale,
+                "change": change,
+                "rule": rule,
+            }
+            question = _post(client, body)
+            assert question == preview_reasoning_lab(**body)
+            assert question["state"] == "await_prediction"
+            assert (
+                not {"comparison", "explanation", "derived", "traces", "labels", "rule_labels"}
+                & question.keys()
+            )
+            if previous:
+                _post(client, _reveal(body, previous), 409)
+            reveal = _reveal(body, question)
+            _post(client, {**reveal, "run_id": "stale"}, 409)
+            receipt = _post(client, reveal)
+            assert receipt == preview_reasoning_lab(**reveal)
+            assert receipt["rule_ref"] == rule
+            assert receipt["state"] == "await_acceptance"
+            assert len(receipt["comparison"]["after"]) == 2
+            previous = question
+
+
 def test_agreement_is_not_a_counterexample(client):
     request = {**PACK, "rule": "total_rate"}
     result = _post(client, _reveal(request, _post(client, request)))

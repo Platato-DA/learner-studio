@@ -11613,7 +11613,17 @@ export interface components {
         | "grow_blue"
         | "swap_given"
         | "stay_out"
-        | "enter_without_badge";
+        | "enter_without_badge"
+        | "lower_prevalence"
+        | "admit_either"
+        | "open_shortcut"
+        | "add_volatility"
+        | "increase_big"
+        | "add_keys"
+        | "raise_dimension"
+        | "add_cause_b"
+        | "rearrange"
+        | "shift_case_mix";
       /**
        * Locale
        * @enum {string}
@@ -11631,6 +11641,27 @@ export interface components {
             | "converse"
             | "necessary"
             | "iff"
+            | "sensitivity"
+            | "positive_predictive_value"
+            | "given_a"
+            | "pool_rate"
+            | "social_optimum"
+            | "nash_equilibrium"
+            | "ensemble_mean"
+            | "time_compound"
+            | "add_first"
+            | "cancel_first"
+            | "linear"
+            | "single_target"
+            | "any_pair"
+            | "linear_shell"
+            | "volume_shell"
+            | "but_for"
+            | "ness"
+            | "order_invariant"
+            | "rearranged_sum"
+            | "pooled"
+            | "equal_weights"
           )
         | null;
     };
@@ -13140,6 +13171,122 @@ export interface components {
        */
       readonly target_workspace_id: string;
     };
+    /** LabBayesDetails */
+    readonly LabBayesDetails: {
+      readonly after: components["schemas"]["LabScreeningCounts"];
+      readonly before: components["schemas"]["LabScreeningCounts"];
+    };
+    /** LabBayesView */
+    readonly LabBayesView: {
+      /**
+       * @description discriminator enum property added by openapi-typescript
+       * @enum {string}
+       */
+      readonly kind: "bayes";
+      /** Population */
+      readonly population: number;
+      /** Prevalence */
+      readonly prevalence: number;
+      /** Sensitivity */
+      readonly sensitivity: number;
+      /** Specificity */
+      readonly specificity: number;
+    };
+    /** LabBirthdayDetails */
+    readonly LabBirthdayDetails: {
+      /** Linear */
+      readonly linear: readonly string[];
+      /** Pair Counts */
+      readonly pair_counts: readonly string[];
+      /** Single Target */
+      readonly single_target: readonly string[];
+    };
+    /** LabBirthdayLabels */
+    readonly LabBirthdayLabels: {
+      /** Any Pair */
+      readonly any_pair: string;
+      /** Linear */
+      readonly linear: string;
+      /** Single Target */
+      readonly single_target: string;
+    };
+    /** LabBirthdayView */
+    readonly LabBirthdayView: {
+      /** Buckets */
+      readonly buckets: number;
+      /** Itemsafter */
+      readonly itemsAfter: number;
+      /**
+       * @description discriminator enum property added by openapi-typescript
+       * @enum {string}
+       */
+      readonly kind: "birthday";
+    };
+    /** LabBraessDetails */
+    readonly LabBraessDetails: {
+      /** Delay Minutes */
+      readonly delay_minutes: string;
+      readonly flows_after: components["schemas"]["LabExtendedRoutes"];
+      readonly flows_before: components["schemas"]["LabOriginalRoutes"];
+      readonly minutes_after: components["schemas"]["LabExtendedRoutes"];
+    };
+    /** LabBraessView */
+    readonly LabBraessView: {
+      /** Commuters */
+      readonly commuters: number;
+      /** Fixedminutes */
+      readonly fixedMinutes: number;
+      /**
+       * @description discriminator enum property added by openapi-typescript
+       * @enum {string}
+       */
+      readonly kind: "braess";
+      /** Ratepermin */
+      readonly ratePerMin: number;
+    };
+    /** LabCausationDetails */
+    readonly LabCausationDetails: {
+      /** Minimal Sets After */
+      readonly minimal_sets_after: readonly (readonly ("A" | "B")[])[];
+      /** Minimal Sets Before */
+      readonly minimal_sets_before: readonly (readonly ("A" | "B")[])[];
+      /** Without A After */
+      readonly without_a_after: boolean;
+      /** Without A Before */
+      readonly without_a_before: boolean;
+    };
+    /** LabCausationView */
+    readonly LabCausationView: {
+      /** Actora */
+      readonly actorA: string;
+      /** Actorb */
+      readonly actorB: string;
+      /**
+       * @description discriminator enum property added by openapi-typescript
+       * @enum {string}
+       */
+      readonly kind: "causation";
+      /** Outcome */
+      readonly outcome: string;
+    };
+    /** LabClinic */
+    readonly LabClinic: {
+      /** Cured Mild */
+      readonly cured_mild: number;
+      /** Cured Severe */
+      readonly cured_severe: number;
+      /** Mild */
+      readonly mild: number;
+      /** Rate */
+      readonly rate: string;
+      /** Severe */
+      readonly severe: number;
+    };
+    /** LabClinics */
+    readonly LabClinics: {
+      readonly A: components["schemas"]["LabClinic"];
+      readonly B: components["schemas"]["LabClinic"];
+    };
     /** LabClozeView */
     readonly LabClozeView: {
       /**
@@ -13158,6 +13305,83 @@ export interface components {
       readonly page_kind: "page" | "slide" | "block";
       /** Right */
       readonly right: string;
+    };
+    /** LabColliderDetails */
+    readonly LabColliderDetails: {
+      /** A Passed */
+      readonly a_passed: number;
+      /** Admitted */
+      readonly admitted: number;
+      /** B Passed */
+      readonly b_passed: number;
+      /** Cells After */
+      readonly cells_after: readonly number[];
+      /** Cells Before */
+      readonly cells_before: readonly number[];
+      /** Total */
+      readonly total: number;
+    };
+    /** LabColliderView */
+    readonly LabColliderView: {
+      /** Aonly */
+      readonly aOnly: number;
+      /** Bonly */
+      readonly bOnly: number;
+      /** Both */
+      readonly both: number;
+      /**
+       * @description discriminator enum property added by openapi-typescript
+       * @enum {string}
+       */
+      readonly kind: "collider";
+      /** Neither */
+      readonly neither: number;
+    };
+    /** LabErgodicityDetails */
+    readonly LabErgodicityDetails: {
+      /** Break Even Fraction */
+      readonly break_even_fraction: string;
+      /** Half Kelly Pair */
+      readonly half_kelly_pair: string;
+      /** Half Stake Pair */
+      readonly half_stake_pair: string;
+      /** Heads */
+      readonly heads: string;
+      /** Kelly Fraction */
+      readonly kelly_fraction: string;
+      /** Kelly Pair */
+      readonly kelly_pair: string;
+      /** Paths */
+      readonly paths: readonly string[];
+      /** Round Mean */
+      readonly round_mean: string;
+      /** Tails */
+      readonly tails: string;
+      /** Variance */
+      readonly variance: string;
+    };
+    /** LabErgodicityView */
+    readonly LabErgodicityView: {
+      /** Betpct */
+      readonly betPct: number;
+      /** Gainpct */
+      readonly gainPct: number;
+      /**
+       * @description discriminator enum property added by openapi-typescript
+       * @enum {string}
+       */
+      readonly kind: "ergodicity";
+      /** Losspct */
+      readonly lossPct: number;
+    };
+    /** LabExtendedRoutes */
+    readonly LabExtendedRoutes: {
+      /** Sabt */
+      readonly SABT: string;
+      /** Sat */
+      readonly SAT: string;
+      /** Sbt */
+      readonly SBT: string;
     };
     /** LabGridDetails */
     readonly LabGridDetails: {
@@ -13222,6 +13446,13 @@ export interface components {
       /** Required */
       readonly required: string;
     };
+    /** LabOriginalRoutes */
+    readonly LabOriginalRoutes: {
+      /** Sat */
+      readonly SAT: string;
+      /** Sbt */
+      readonly SBT: string;
+    };
     /** LabPackComparison */
     readonly LabPackComparison: {
       /** After */
@@ -13232,11 +13463,31 @@ export interface components {
       readonly derived:
         | components["schemas"]["LabTripDetails"]
         | components["schemas"]["LabGridDetails"]
-        | components["schemas"]["LabLogicDetails"];
+        | components["schemas"]["LabLogicDetails"]
+        | components["schemas"]["LabBayesDetails"]
+        | components["schemas"]["LabSimpsonDetails"]
+        | components["schemas"]["LabColliderDetails"]
+        | components["schemas"]["LabErgodicityDetails"]
+        | components["schemas"]["LabShellDetails"]
+        | components["schemas"]["LabSeriesDetails"]
+        | components["schemas"]["LabBirthdayDetails"]
+        | components["schemas"]["LabPrecisionDetails"]
+        | components["schemas"]["LabBraessDetails"]
+        | components["schemas"]["LabCausationDetails"];
+      /** Explanation */
+      readonly explanation?: string | null;
       /** First Diff */
       readonly first_diff: string | null;
+      /** Labels */
+      readonly labels?: readonly string[] | null;
       /** Oracle */
       readonly oracle: string;
+      /** Rule Labels */
+      readonly rule_labels?:
+        | components["schemas"]["LabBirthdayLabels"]
+        | components["schemas"]["LabPrecisionLabels"]
+        | null;
+      readonly traces?: components["schemas"]["LabPrecisionTraces"] | null;
     };
     /** LabPackOrigin */
     readonly LabPackOrigin: {
@@ -13244,7 +13495,20 @@ export interface components {
        * Lab pack ID
        * @enum {string}
        */
-      readonly id: "ride.home" | "books.blue" | "logic.badge";
+      readonly id:
+        | "ride.home"
+        | "books.blue"
+        | "logic.badge"
+        | "bayes.screening"
+        | "berkson.filter"
+        | "braess.shortcut"
+        | "ergodic.gamble"
+        | "float.cancel"
+        | "hash.birthday"
+        | "highdim.shell"
+        | "law.overdetermination"
+        | "series.rearrangement"
+        | "simpson.clinic";
       /**
        * @description discriminator enum property added by openapi-typescript
        * @enum {string}
@@ -13275,6 +13539,47 @@ export interface components {
       /** Version */
       readonly version: string;
     };
+    /** LabPrecisionDetails */
+    readonly LabPrecisionDetails: {
+      /** Differences */
+      readonly differences: readonly string[];
+      /** Exact Sums */
+      readonly exact_sums: readonly string[];
+      /** Precision Digits */
+      readonly precision_digits: string;
+      /** Residuals */
+      readonly residuals: readonly string[];
+      /** Rounded Sums */
+      readonly rounded_sums: readonly string[];
+    };
+    /** LabPrecisionLabels */
+    readonly LabPrecisionLabels: {
+      /** Add First */
+      readonly add_first: string;
+      /** Cancel First */
+      readonly cancel_first: string;
+    };
+    /** LabPrecisionTraces */
+    readonly LabPrecisionTraces: {
+      readonly add_first: components["schemas"]["LabTrace"];
+      readonly cancel_first: components["schemas"]["LabTrace"];
+    };
+    /** LabPrecisionView */
+    readonly LabPrecisionView: {
+      /** Bigafter */
+      readonly bigAfter: number;
+      /** Bigbefore */
+      readonly bigBefore: number;
+      /**
+       * @description discriminator enum property added by openapi-typescript
+       * @enum {string}
+       */
+      readonly kind: "precision";
+      /** Precisiondigits */
+      readonly precisionDigits: number;
+      /** Small */
+      readonly small: number;
+    };
     /** LabPrediction */
     readonly LabPrediction: {
       /** Allowed */
@@ -13290,6 +13595,16 @@ export interface components {
             | "swap_given"
             | "stay_out"
             | "enter_without_badge"
+            | "lower_prevalence"
+            | "admit_either"
+            | "open_shortcut"
+            | "add_volatility"
+            | "increase_big"
+            | "add_keys"
+            | "raise_dimension"
+            | "add_cause_b"
+            | "rearrange"
+            | "shift_case_mix"
           )
         | "cloze";
       /**
@@ -13303,7 +13618,22 @@ export interface components {
         | components["schemas"]["LabPageOrigin"];
       /** Profile */
       readonly profile:
-        ("trip.home.v1" | "cond_prob.grid.v1" | "logic.necessity.v1") | null;
+        | (
+            | "trip.home.v1"
+            | "cond_prob.grid.v1"
+            | "logic.necessity.v1"
+            | "bayes.base_rate.v1"
+            | "causal.collider.v1"
+            | "game.braess_paradox.v1"
+            | "decision.ergodicity.v1"
+            | "cs.precision_cancel.v1"
+            | "cs.birthday_collision.v1"
+            | "geometry.shell_volume.v1"
+            | "logic.but_for_causation.v1"
+            | "calculus.series_rearrangement.v1"
+            | "simpson.reversals.v1"
+          )
+        | null;
       /** Prompt */
       readonly prompt: string;
       /** Request Id */
@@ -13322,6 +13652,27 @@ export interface components {
             | "converse"
             | "necessary"
             | "iff"
+            | "sensitivity"
+            | "positive_predictive_value"
+            | "given_a"
+            | "pool_rate"
+            | "social_optimum"
+            | "nash_equilibrium"
+            | "ensemble_mean"
+            | "time_compound"
+            | "add_first"
+            | "cancel_first"
+            | "linear"
+            | "single_target"
+            | "any_pair"
+            | "linear_shell"
+            | "volume_shell"
+            | "but_for"
+            | "ness"
+            | "order_invariant"
+            | "rearranged_sum"
+            | "pooled"
+            | "equal_weights"
           )
         | null;
       /** Run Id */
@@ -13341,6 +13692,16 @@ export interface components {
         | components["schemas"]["LabTripView"]
         | components["schemas"]["LabGridView"]
         | components["schemas"]["LabLogicView"]
+        | components["schemas"]["LabBayesView"]
+        | components["schemas"]["LabColliderView"]
+        | components["schemas"]["LabBraessView"]
+        | components["schemas"]["LabErgodicityView"]
+        | components["schemas"]["LabPrecisionView"]
+        | components["schemas"]["LabBirthdayView"]
+        | components["schemas"]["LabShellView"]
+        | components["schemas"]["LabCausationView"]
+        | components["schemas"]["LabSeriesView"]
+        | components["schemas"]["LabSimpsonView"]
         | components["schemas"]["LabClozeView"];
     };
     /** LabResponseKind */
@@ -13351,7 +13712,7 @@ export interface components {
        */
       readonly kind: "rational" | "boolean" | "self_check";
       /** Unit */
-      readonly unit?: "km/h" | null;
+      readonly unit?: ("km/h" | "min") | null;
     };
     /** LabReveal */
     readonly LabReveal: {
@@ -13368,6 +13729,16 @@ export interface components {
             | "swap_given"
             | "stay_out"
             | "enter_without_badge"
+            | "lower_prevalence"
+            | "admit_either"
+            | "open_shortcut"
+            | "add_volatility"
+            | "increase_big"
+            | "add_keys"
+            | "raise_dimension"
+            | "add_cause_b"
+            | "rearrange"
+            | "shift_case_mix"
           )
         | "cloze";
       /** Comparison */
@@ -13385,7 +13756,22 @@ export interface components {
         | components["schemas"]["LabPageOrigin"];
       /** Profile */
       readonly profile:
-        ("trip.home.v1" | "cond_prob.grid.v1" | "logic.necessity.v1") | null;
+        | (
+            | "trip.home.v1"
+            | "cond_prob.grid.v1"
+            | "logic.necessity.v1"
+            | "bayes.base_rate.v1"
+            | "causal.collider.v1"
+            | "game.braess_paradox.v1"
+            | "decision.ergodicity.v1"
+            | "cs.precision_cancel.v1"
+            | "cs.birthday_collision.v1"
+            | "geometry.shell_volume.v1"
+            | "logic.but_for_causation.v1"
+            | "calculus.series_rearrangement.v1"
+            | "simpson.reversals.v1"
+          )
+        | null;
       /** Prompt */
       readonly prompt: string;
       /** Request Id */
@@ -13404,6 +13790,27 @@ export interface components {
             | "converse"
             | "necessary"
             | "iff"
+            | "sensitivity"
+            | "positive_predictive_value"
+            | "given_a"
+            | "pool_rate"
+            | "social_optimum"
+            | "nash_equilibrium"
+            | "ensemble_mean"
+            | "time_compound"
+            | "add_first"
+            | "cancel_first"
+            | "linear"
+            | "single_target"
+            | "any_pair"
+            | "linear_shell"
+            | "volume_shell"
+            | "but_for"
+            | "ness"
+            | "order_invariant"
+            | "rearranged_sum"
+            | "pooled"
+            | "equal_weights"
           )
         | null;
       /** Run Id */
@@ -13423,7 +13830,95 @@ export interface components {
         | components["schemas"]["LabTripView"]
         | components["schemas"]["LabGridView"]
         | components["schemas"]["LabLogicView"]
+        | components["schemas"]["LabBayesView"]
+        | components["schemas"]["LabColliderView"]
+        | components["schemas"]["LabBraessView"]
+        | components["schemas"]["LabErgodicityView"]
+        | components["schemas"]["LabPrecisionView"]
+        | components["schemas"]["LabBirthdayView"]
+        | components["schemas"]["LabShellView"]
+        | components["schemas"]["LabCausationView"]
+        | components["schemas"]["LabSeriesView"]
+        | components["schemas"]["LabSimpsonView"]
         | components["schemas"]["LabClozeView"];
+    };
+    /** LabScreeningCounts */
+    readonly LabScreeningCounts: {
+      /** Fn */
+      readonly fn: number;
+      /** Fp */
+      readonly fp: number;
+      /** Tn */
+      readonly tn: number;
+      /** Tp */
+      readonly tp: number;
+    };
+    /** LabSeriesDetails */
+    readonly LabSeriesDetails: {
+      /** Sums After */
+      readonly sums_after: readonly string[];
+      /** Sums Before */
+      readonly sums_before: readonly string[];
+      /** Terms After */
+      readonly terms_after: number;
+      /** Terms Before */
+      readonly terms_before: number;
+    };
+    /** LabSeriesView */
+    readonly LabSeriesView: {
+      /** Groups */
+      readonly groups: number;
+      /**
+       * @description discriminator enum property added by openapi-typescript
+       * @enum {string}
+       */
+      readonly kind: "series";
+      /** Posperneg */
+      readonly posPerNeg: number;
+    };
+    /** LabShellDetails */
+    readonly LabShellDetails: {
+      /** Core By Dimension */
+      readonly core_by_dimension: readonly string[];
+    };
+    /** LabShellView */
+    readonly LabShellView: {
+      /** Dimafter */
+      readonly dimAfter: number;
+      /** Innerden */
+      readonly innerDen: number;
+      /** Innernum */
+      readonly innerNum: number;
+      /**
+       * @description discriminator enum property added by openapi-typescript
+       * @enum {string}
+       */
+      readonly kind: "shell";
+    };
+    /** LabSimpsonDetails */
+    readonly LabSimpsonDetails: {
+      readonly after: components["schemas"]["LabClinics"];
+      readonly before: components["schemas"]["LabClinics"];
+    };
+    /** LabSimpsonView */
+    readonly LabSimpsonView: {
+      /**
+       * @description discriminator enum property added by openapi-typescript
+       * @enum {string}
+       */
+      readonly kind: "simpson";
+      /** Milda */
+      readonly mildA: number;
+      /** Mildb */
+      readonly mildB: number;
+      /** Patientsperclinic */
+      readonly patientsPerClinic: number;
+      /** Severea */
+      readonly severeA: number;
+      /** Severeb */
+      readonly severeB: number;
+      /** Severesharea */
+      readonly severeShareA: number;
     };
     /** LabSourceComparison */
     readonly LabSourceComparison: {
@@ -13434,6 +13929,13 @@ export interface components {
        * @constant
        */
       readonly source_verified: true;
+    };
+    /** LabTrace */
+    readonly LabTrace: {
+      /** After */
+      readonly after: string;
+      /** Before */
+      readonly before: string;
     };
     /** LabTripDetails */
     readonly LabTripDetails: {
@@ -13475,6 +13977,16 @@ export interface components {
             | "swap_given"
             | "stay_out"
             | "enter_without_badge"
+            | "lower_prevalence"
+            | "admit_either"
+            | "open_shortcut"
+            | "add_volatility"
+            | "increase_big"
+            | "add_keys"
+            | "raise_dimension"
+            | "add_cause_b"
+            | "rearrange"
+            | "shift_case_mix"
           )
         | "cloze";
       /** Checked Count */
@@ -15593,6 +16105,16 @@ export interface components {
             | "swap_given"
             | "stay_out"
             | "enter_without_badge"
+            | "lower_prevalence"
+            | "admit_either"
+            | "open_shortcut"
+            | "add_volatility"
+            | "increase_big"
+            | "add_keys"
+            | "raise_dimension"
+            | "add_cause_b"
+            | "rearrange"
+            | "shift_case_mix"
           )
         | "cloze";
       /**
@@ -15624,6 +16146,27 @@ export interface components {
             | "converse"
             | "necessary"
             | "iff"
+            | "sensitivity"
+            | "positive_predictive_value"
+            | "given_a"
+            | "pool_rate"
+            | "social_optimum"
+            | "nash_equilibrium"
+            | "ensemble_mean"
+            | "time_compound"
+            | "add_first"
+            | "cancel_first"
+            | "linear"
+            | "single_target"
+            | "any_pair"
+            | "linear_shell"
+            | "volume_shell"
+            | "but_for"
+            | "ness"
+            | "order_invariant"
+            | "rearranged_sum"
+            | "pooled"
+            | "equal_weights"
           )
         | null;
       /** Run Id */
@@ -19053,21 +19596,63 @@ export type SchemaKnowledgeBaseInfo =
   components["schemas"]["KnowledgeBaseInfo"];
 export type SchemaKnowledgeMovePayload =
   components["schemas"]["KnowledgeMovePayload"];
+export type SchemaLabBayesDetails = components["schemas"]["LabBayesDetails"];
+export type SchemaLabBayesView = components["schemas"]["LabBayesView"];
+export type SchemaLabBirthdayDetails =
+  components["schemas"]["LabBirthdayDetails"];
+export type SchemaLabBirthdayLabels =
+  components["schemas"]["LabBirthdayLabels"];
+export type SchemaLabBirthdayView = components["schemas"]["LabBirthdayView"];
+export type SchemaLabBraessDetails = components["schemas"]["LabBraessDetails"];
+export type SchemaLabBraessView = components["schemas"]["LabBraessView"];
+export type SchemaLabCausationDetails =
+  components["schemas"]["LabCausationDetails"];
+export type SchemaLabCausationView = components["schemas"]["LabCausationView"];
+export type SchemaLabClinic = components["schemas"]["LabClinic"];
+export type SchemaLabClinics = components["schemas"]["LabClinics"];
 export type SchemaLabClozeView = components["schemas"]["LabClozeView"];
+export type SchemaLabColliderDetails =
+  components["schemas"]["LabColliderDetails"];
+export type SchemaLabColliderView = components["schemas"]["LabColliderView"];
+export type SchemaLabErgodicityDetails =
+  components["schemas"]["LabErgodicityDetails"];
+export type SchemaLabErgodicityView =
+  components["schemas"]["LabErgodicityView"];
+export type SchemaLabExtendedRoutes =
+  components["schemas"]["LabExtendedRoutes"];
 export type SchemaLabGridDetails = components["schemas"]["LabGridDetails"];
 export type SchemaLabGridView = components["schemas"]["LabGridView"];
 export type SchemaLabLogicDetails = components["schemas"]["LabLogicDetails"];
 export type SchemaLabLogicRow = components["schemas"]["LabLogicRow"];
 export type SchemaLabLogicView = components["schemas"]["LabLogicView"];
+export type SchemaLabOriginalRoutes =
+  components["schemas"]["LabOriginalRoutes"];
 export type SchemaLabPackComparison =
   components["schemas"]["LabPackComparison"];
 export type SchemaLabPackOrigin = components["schemas"]["LabPackOrigin"];
 export type SchemaLabPageOrigin = components["schemas"]["LabPageOrigin"];
+export type SchemaLabPrecisionDetails =
+  components["schemas"]["LabPrecisionDetails"];
+export type SchemaLabPrecisionLabels =
+  components["schemas"]["LabPrecisionLabels"];
+export type SchemaLabPrecisionTraces =
+  components["schemas"]["LabPrecisionTraces"];
+export type SchemaLabPrecisionView = components["schemas"]["LabPrecisionView"];
 export type SchemaLabPrediction = components["schemas"]["LabPrediction"];
 export type SchemaLabResponseKind = components["schemas"]["LabResponseKind"];
 export type SchemaLabReveal = components["schemas"]["LabReveal"];
+export type SchemaLabScreeningCounts =
+  components["schemas"]["LabScreeningCounts"];
+export type SchemaLabSeriesDetails = components["schemas"]["LabSeriesDetails"];
+export type SchemaLabSeriesView = components["schemas"]["LabSeriesView"];
+export type SchemaLabShellDetails = components["schemas"]["LabShellDetails"];
+export type SchemaLabShellView = components["schemas"]["LabShellView"];
+export type SchemaLabSimpsonDetails =
+  components["schemas"]["LabSimpsonDetails"];
+export type SchemaLabSimpsonView = components["schemas"]["LabSimpsonView"];
 export type SchemaLabSourceComparison =
   components["schemas"]["LabSourceComparison"];
+export type SchemaLabTrace = components["schemas"]["LabTrace"];
 export type SchemaLabTripDetails = components["schemas"]["LabTripDetails"];
 export type SchemaLabTripView = components["schemas"]["LabTripView"];
 export type SchemaLabUnavailable = components["schemas"]["LabUnavailable"];
