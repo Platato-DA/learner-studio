@@ -337,7 +337,10 @@ function packs(c) {
     assert.equal(r.digest, reviewed[r.id])
     assert.equal(r.visibility, 'question-only')
   }
-  assert.deepEqual(good, c.json(c.out + '/packs-wheel.json'))
+  // Pin both resource roots so a checkout accidentally shadowing an installed
+  // wheel fails even when all thirteen receipts happen to match.
+  assert.equal(good.source, 'packs')
+  assert.deepEqual(c.json(c.out + '/packs-wheel.json'), { ...good, source: 'builtin_packs' })
   assert(bad.passed === 0 && bad.results.length === 1)
   const r = bad.results[0]
   assert(
