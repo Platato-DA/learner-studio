@@ -1,9 +1,10 @@
 import { createHash } from 'node:crypto'
 import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
-import { afterEach, beforeEach, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { WorkbenchEntry } from '@/features/learner-studio/reasoning/WorkbenchEntry'
 import LocalWorkbench from '@/features/learner-studio/reasoning/LocalWorkbench'
+import { SplitLearnerWorkbench } from '@/features/learner-studio/reasoning/SplitLearnerWorkbench'
 import { codePointRange, previewLab, quoteDigest, utf16Range } from '@/lib/reasoning-labs-api'
 
 const f = vi.hoisted(() => ({ list: vi.fn(), page: vi.fn(), replace: vi.fn(), save: vi.fn() }))
@@ -114,6 +115,69 @@ it('keeps keyboard focus on the revealed decision and returns once on Escape', a
   fireEvent(window, new PopStateEvent('popstate'))
   expect(close).toHaveBeenCalledTimes(1)
   view.unmount()
+})
+
+describe('experiment picker', () => {
+  beforeEach(() => {
+    // jsdom exposes the open attribute but does not implement dialog methods.
+    const proto = HTMLDialogElement.prototype
+    if (typeof proto.showModal === 'function') return
+    proto.showModal = function () { this.open = true }
+    proto.close = function () { this.open = false; this.dispatchEvent(new Event('close')) }
+    return () => {
+      Reflect.deleteProperty(proto, 'showModal')
+      Reflect.deleteProperty(proto, 'close')
+    }
+  })
+
+  it('consumes a held Escape without cancelling the workbench or reaching the background', async () => {
+    const background = vi.fn()
+    const back = vi.spyOn(window.history, 'back').mockImplementation(() => {})
+    render(<div onKeyDown={background}><WorkbenchEntry target={pack('ride.home')} onClose={vi.fn()} /></div>)
+    await click('Lower')
+    const workbench = screen.getByRole('dialog', { name: 'Learning workbench' })
+    const trigger = await button('All experiments')
+    fireEvent.click(trigger)
+    const escape = { key: 'Escape' }
+    expect(fireEvent.keyDown(trigger, escape)).toBe(false)
+    expect(fireEvent.keyDown(trigger, { ...escape, repeat: true })).toBe(false)
+    expect(fireEvent(workbench, new Event('cancel', { cancelable: true }))).toBe(false)
+    expect(back).not.toHaveBeenCalled()
+    expect(background).not.toHaveBeenCalled()
+    expect(screen.queryByRole('dialog', { name: 'All experiments' })).toBeNull()
+    expect(trigger).toHaveFocus()
+    expect(await button('Lower')).toHaveAttribute('aria-pressed', 'true')
+    fireEvent.keyUp(trigger, escape)
+    fireEvent.keyDown(trigger, escape)
+    expect(back).toHaveBeenCalledTimes(1)
+  })
+
+  it('hands focus to the new experiment once without reclaiming it after loading', async () => {
+    let finish!: () => void
+    render(<LocalWorkbench target={pack('ride.home')} onClose={vi.fn()} />)
+    await click('Lower')
+    send.mockImplementationOnce(q => new Promise(resolve => { finish = () => resolve(Response.json(response(q))) }))
+    await click('All experiments')
+    await click('Which books count?')
+    await screen.findByRole('heading', { name: 'Which books count?' })
+    expect(await button('All experiments')).toHaveFocus()
+    const back = await button('Return')
+    back.focus()
+    await act(async () => finish())
+    await button('Explain now')
+    expect(back).toHaveFocus()
+  })
+})
+
+it('leaves Escape to composing text and the embedded conversation editor', () => {
+  const close = vi.fn()
+  render(<SplitLearnerWorkbench containerMode="embedded" stage={<button>Inspect</button>} right={<textarea />} onClose={close} />)
+  const stage = screen.getByRole('button', { name: 'Inspect' })
+  expect(fireEvent.keyDown(stage, { key: 'Escape', isComposing: true })).toBe(true)
+  expect(fireEvent.keyDown(screen.getByRole('textbox'), { key: 'Escape' })).toBe(true)
+  expect(close).not.toHaveBeenCalled()
+  fireEvent.keyDown(stage, { key: 'Escape' })
+  expect(close).toHaveBeenCalledTimes(1)
 })
 
 it('does not take focus back if the learner moved away while waiting for Reveal', async () => {

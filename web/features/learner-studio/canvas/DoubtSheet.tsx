@@ -2,6 +2,7 @@
 
 import { useLayoutEffect, useRef, type RefObject } from 'react'
 import { X } from 'lucide-react'
+import { isImeComposing } from '@/lib/composer-keyboard'
 import type { StudyCourse } from '@/lib/courses-api'
 import { useCloseOnNavigation } from '@/hooks/useCloseOnNavigation'
 import { useSurfacePresence } from '@/hooks/useSurfacePresence'
@@ -12,8 +13,8 @@ import styles from './canvas.module.css'
 
 /**
  * Right-side sheet that rehomes the doubt wall — the app's only
- * doubt-creation surface. Non-modal (no aria-modal): Escape closes it from
- * anywhere, focus moves to the close button on open, and returns to the
+ * doubt-creation surface. Escape closes it only when no modal is above it.
+ * Focus moves to the close button on open, and returns to the
  * element that opened the sheet when it closes.
  */
 export function DoubtSheet({
@@ -34,7 +35,12 @@ export function DoubtSheet({
   const { copy } = useStudioCopy()
   const epoch = useAccountEpoch()
   const { present, surfaceRef } = useSurfacePresence(open)
-  useCloseOnNavigation(open, onClose)
+  const openedAt = useRef('')
+  useCloseOnNavigation(open, () => {
+    // The workbench owns Back for its same-URL history entry.
+    if (window.location.href === openedAt.current && document.querySelector('dialog[open]')) return
+    onClose()
+  })
   const closeButton = useRef<HTMLButtonElement | null>(null)
   const onCloseRef = useRef(onClose)
 
@@ -53,10 +59,12 @@ export function DoubtSheet({
       }
       return
     }
+    openedAt.current = window.location.href
     if (document.activeElement instanceof HTMLElement) invokerRef.current ??= document.activeElement
     closeButton.current?.focus({ preventScroll: true })
     const onKey = (event: KeyboardEvent) => {
-      if (event.key !== 'Escape' || event.defaultPrevented || panel?.closest('[inert]')) return
+      if (event.key !== 'Escape' || event.defaultPrevented || event.repeat || isImeComposing(event)) return
+      if (panel?.closest('[inert]') || document.querySelector('dialog[open]')) return
       const activeDialog = document.activeElement?.closest('[role="dialog"], [role="alertdialog"]')
       if (activeDialog && activeDialog !== panel) return
       event.preventDefault()

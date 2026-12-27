@@ -23,14 +23,16 @@ export function SplitLearnerWorkbench({
   const id = useId()
   const embedded = containerMode === 'embedded'
   return <div className={styles.root} data-mode={containerMode} onKeyDown={event => {
-    if (event.key !== 'Escape' || event.defaultPrevented || event.repeat || isImeComposing(event)) return
-    // Let the browser dismiss the experiment picker without losing the current prediction.
-    if ('showPopover' in HTMLElement.prototype && event.currentTarget.querySelector(':popover-open')) return
+    if (event.key !== 'Escape' || event.defaultPrevented || isImeComposing(event)) return
     // The conversation owns Escape in its editor, menus and activity panel.
     if (embedded && event.target instanceof Element && event.target.closest('aside')) return
     event.preventDefault()
     event.stopPropagation()
-    onClose()
+    // Repeated Escape must not trigger the browser's native cancel on the next layer.
+    if (event.repeat) return
+    const picker = event.currentTarget.querySelector<HTMLDialogElement>('header dialog[open]')
+    if (picker) picker.close()
+    else onClose()
   }}>
     <header className={`${styles.header} ${styles.controls}`}>
       <button type="button" onClick={onClose}><span aria-hidden>←</span> {labels.back}</button>

@@ -2,7 +2,7 @@
 
 import dynamic from 'next/dynamic'
 import { useRouter } from 'next/navigation'
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useLayoutEffect, useRef, useState, type RefObject } from 'react'
 import { captureClientBoundary } from '@/lib/client-cache'
 import { questionDraftHref } from '@/lib/learner-composer'
 import { randomUuid } from '@/lib/random-uuid'
@@ -54,12 +54,13 @@ export function LabStage({ artifact, onChange, answer = '' }: {
 
 type RunProps = LocalProps & {
   select: (id: PackId) => void
+  pickerTrigger: RefObject<HTMLButtonElement | null>
   initial: LabInput
   selection?: Selection
   choose: (next: boolean) => void
 }
 
-function Run({ initial, select, target, selection, choose, onClose, onReload, filename, onAccessDenied }: RunProps) {
+function Run({ initial, select, pickerTrigger, target, selection, choose, onClose, onReload, filename, onAccessDenied }: RunProps) {
   const router = useRouter()
   const { language } = useSpaceCopy()
   const t = labCopy[language]
@@ -155,7 +156,7 @@ function Run({ initial, select, target, selection, choose, onClose, onReload, fi
   const visible = artifact ?? last ?? preview
   return <SplitLearnerWorkbench header={<>
     <h1>{title}{filename && ` · ${filename}`}</h1>
-    {target.kind === 'pack' && <PackPicker current={target.id as PackId} select={select} disabled={staging} />}
+    {target.kind === 'pack' && <PackPicker current={target.id as PackId} select={select} trigger={pickerTrigger} disabled={staging} />}
   </>} onClose={() => onClose()}
     status={<span ref={statusRef} tabIndex={-1} role="status">{t.local} · {status}</span>}
     stage={visible ? <div aria-busy={pending} inert={!!last || staging}>
@@ -197,6 +198,11 @@ export default function LocalWorkbench(props: LocalProps) {
   const [manual, setManual] = useState(false)
   const { scan, onClose, onReload } = props
   const [selected, select] = useState<PackId>()
+  const pickerTrigger = useRef<HTMLButtonElement>(null)
+  useLayoutEffect(() => {
+    // Changing the keyed run removes the old trigger. Hand off once, before the request resolves.
+    if (selected && document.activeElement === document.body) pickerTrigger.current?.focus({ preventScroll: true })
+  }, [selected])
   const target = props.target.kind === 'pack' && selected
     ? { kind: 'pack' as const, id: selected, rev: 1 }
     : props.target
@@ -211,5 +217,6 @@ export default function LocalWorkbench(props: LocalProps) {
   const initial: LabInput = target.kind === 'pack'
     ? { origin: target, change: packs[target.id as PackId]?.changes[0], rule: null }
     : { origin: selection!.origin, change: 'cloze', rule: null }
-  return <Run {...props} target={target} select={select} key={language + (target.id ?? "")} initial={initial} selection={selection} choose={choose} />
+  return <Run {...props} target={target} select={select} pickerTrigger={pickerTrigger}
+    key={language + (target.id ?? "")} initial={initial} selection={selection} choose={choose} />
 }
