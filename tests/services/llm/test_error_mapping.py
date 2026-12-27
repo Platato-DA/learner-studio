@@ -1,3 +1,4 @@
+# Modified for Learner Studio (upstream DeepTutor v1.6.15); see NOTICE and MODIFICATIONS.md.
 """Tests for LLM error mapping helpers."""
 
 from datetime import datetime, timezone
@@ -33,7 +34,7 @@ class DummyError(Exception):
         self.status_code = status_code
 
 
-SECRET_DETAIL = "/Users/learner/private/provider-key.json"
+SECRET_DETAIL = "/Users/user/private/provider-key.json"
 
 
 def _status_error_factory(status: int):

@@ -4,11 +4,11 @@
 
 ## Connect a model
 
-1. In the first-run wizard, choose a provider. To change it later, open **Settings → Models & services**.
+1. Start on the canvas. When you try to send a question without a model, choose a provider on the connection card. To change it later, open **Settings → Models & services**.
 2. Create an API key in the provider's console. Copy the exact model ID from the same provider. Choose a model with tool calling to use course sources in tutoring. A chat subscription may have separate billing from the provider's API.
-3. Select **Test connection** to send a short test message. The test can incur a small charge. Then choose **Save and use this model**. A successful test checks connectivity. The first cited answer also depends on whether the model supports and correctly uses the course tools.
+3. Select **Test and connect** to send a short test message. The test can incur a small charge. Success saves the connection. Return to the draft and send your question separately. The first cited answer also depends on whether the model supports and correctly uses the course tools.
 
-| Wizard preset | Provider reference |
+| Cloud preset | Provider reference |
 | --- | --- |
 | DeepSeek | [Get an API key](https://platform.deepseek.com/api_keys) · [Models and pricing](https://api-docs.deepseek.com/quick_start/pricing/) |
 | Qwen / Alibaba Cloud Model Studio | [Get an API key](https://help.aliyun.com/zh/model-studio/get-api-key/) · [Models and pricing](https://help.aliyun.com/zh/model-studio/model-pricing) |
@@ -35,13 +35,13 @@ For example, at illustrative rates of ¥2 input and ¥8 output per million token
 
 ## 模型接入与费用
 
-1. 在首次启动向导选供应商。之后可从「设置 → 模型与服务」更换。
+1. 从画布开始。未连接模型时，尝试发送问题会打开连接卡，在卡片上选择供应商。之后可从「设置 → 模型与服务」更换。
 2. 在供应商控制台创建 API 密钥，并从模型列表复制完整模型 ID。要用课内出处辅助讲解，请选支持工具调用的模型。网页端会员与 API 可能分别计费。
-3. 先点「测试连接」，再点「保存并使用」。测试会发一条简短请求，供应商可能计费。是否能得到带出处的回答，还取决于模型能否正确调用课内工具。
+3. 点「测试并连接」会发送一条简短请求，供应商可能计费。测试成功后自动保存连接，回到草稿后由你确认发送问题。是否能得到带出处的回答，还取决于模型能否正确调用课内工具。
 
-向导支持 [DeepSeek](https://api-docs.deepseek.com/quick_start/pricing/)、[通义千问](https://help.aliyun.com/zh/model-studio/model-pricing)、[Kimi](https://platform.kimi.com/docs/pricing/chat)、[智谱](https://www.bigmodel.cn/pricing)和[硅基流动](https://cloud.siliconflow.cn/models)预设。
+云端预设支持 [DeepSeek](https://api-docs.deepseek.com/quick_start/pricing/)、[通义千问](https://help.aliyun.com/zh/model-studio/model-pricing)、[Kimi](https://platform.kimi.com/docs/pricing/chat)、[智谱](https://www.bigmodel.cn/pricing)和[硅基流动](https://cloud.siliconflow.cn/models)预设。
 
-使用本地模型时，先启动 [Ollama](https://ollama.com/) 或 [LM Studio](https://lmstudio.ai/) 并加载模型，再在向导的「本地模型」选择「检测已安装模型」。要生成带出处的回答，本地服务和模型都需支持工具调用。本地功能属于实验性，小型 4–8B 量化模型一般需约 8–16 GB 总内存，具体取决于模型、上下文长度和硬件。
+使用本地模型时，先启动 [Ollama](https://ollama.com/) 或 [LM Studio](https://lmstudio.ai/) 并加载模型，再在「本地模型」选择「检测已安装模型」。要生成带出处的回答，本地服务和模型都需支持工具调用。本地功能属于实验性，小型 4–8B 量化模型一般需约 8–16 GB 总内存，具体取决于模型、上下文长度和硬件。
 
 应用本身不收取使用费。云模型由你和供应商直接结算，本地模型消耗自己的硬件和电力。在「设置 → 用量统计」可按每百万 Token 的输入、输出单价估算本月费用。应用用一组费率估算有输入和输出明细的用量。缓存、分段计费、重试、工具费和税费等，以供应商账单为准。
 

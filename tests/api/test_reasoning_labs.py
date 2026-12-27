@@ -312,3 +312,68 @@ def test_no_synthetic_answer_on_engine_failure(client, monkeypatch, code, status
     assert "comparison" not in result and "untrusted" not in str(result)
     if status == 200:
         assert result["state"] == "no_witness" and "checked_count" not in result
+
+
+@pytest.mark.parametrize("legacy", [False, True])
+def test_slide_quiz_can_select_visible_text_but_never_speaker_notes(client, monkeypatch, legacy):
+    import io
+
+    from pptx import Presentation
+    from pptx.util import Inches
+
+    deck = Presentation()
+    body = "A bicycle has wheels."
+    notes = "These remarks are for the speaker."
+    for visible, remarks in ((body, ""), (body, notes), ("", notes)):
+        slide = deck.slides.add_slide(deck.slide_layouts[6])
+        if visible:
+            slide.shapes.add_textbox(0, 0, Inches(6), Inches(1)).text = visible
+        if remarks:
+            slide.notes_slide.notes_text_frame.text = remarks
+    data = io.BytesIO()
+    deck.save(data)
+    course = get_course_service().create(name="Synthetic lecture")
+    service = CourseMaterialService(reconcile=False)
+    material = service.import_material(
+        course.id, filename="notes.pptx", data=data.getvalue(), background=False
+    )
+    if legacy:
+        # Earlier readers persisted the same combined text with no boundary.
+        read = CourseMaterialService.page_text
+
+        def old_page(self, *args):
+            result = read(self, *args)
+            page = result["page"]
+            page.pop("body_chars", None)
+            page.pop("notes_chars", None)
+            page.update(status="available", reason="text_layer")
+            if page["number"] == 3:
+                page["text"] = notes
+            return result
+
+        monkeypatch.setattr(CourseMaterialService, "page_text", old_page)
+
+    def request(number, start, word):
+        origin = {
+            "kind": "page",
+            "course_id": course.id,
+            "material_id": material.id,
+            "version": material.version,
+            "page": number,
+            "start": start,
+            "end": start + len(word),
+            "quote_digest": hashlib.sha256(word.encode()).hexdigest(),
+        }
+        return {**PACK, "change": "cloze", "origin": origin}
+
+    for number in (1, 2):
+        visible = request(number, 2, "bicycle")
+        question = _post(client, visible)
+        assert question["state"] == "await_prediction"
+        assert question["view"]["page_kind"] == "slide"
+        assert _post(client, _reveal(visible, question))["comparison"]["original"] == "bicycle"
+
+    for number, start in ((2, len(body) + 1), (3, 0)):
+        blocked = _post(client, request(number, start, "These"))
+        assert blocked["state"] == "source_only"
+        assert "view" not in blocked and "comparison" not in blocked

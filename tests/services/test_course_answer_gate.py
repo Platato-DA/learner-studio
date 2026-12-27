@@ -211,6 +211,119 @@ def test_an_unverifiable_counted_probability_does_not_survive_the_turn_gate() ->
     assert "numeric_mismatch" in decision.gaps
 
 
+def _review_claim(quote: str, claim: str):
+    gate = _gate()
+    gate.record_sources([{**_source(), "snippet": quote}])
+    return gate.review(claim + "[[kp:kp_1]]", final=True)
+
+
+@pytest.mark.parametrize(
+    "claim",
+    [
+        "本次考试有30人没有通过。",
+        "本次考试有３０人未通过。",
+        "本次考试有30人未通过考核。",
+        "本次考试没有30人通过。",
+        "第2页显示本次考试有３０人未能通过。",
+        "本次考试有30人通过。本次考试有30人未通过。",
+        "本次考试有３０人并没有通过。本次考试有30人通过。",
+    ],
+)
+def test_a_corrected_negation_never_returns_in_the_displayed_paragraph(claim) -> None:
+    quote = "本次考试有30人通过。"
+    result = _review_claim(quote, claim)
+    assert result.text == "> " + quote
+    assert result.checks[0].reason == "source_excerpt"
+    assert result.citations[0].quote == quote
+    assert all(segment["text"] == result.text for segment in result.answer_segments)
+
+
+def test_a_negative_source_cannot_be_reversed_by_dropping_the_negation() -> None:
+    quote = "本次考试有３０人没有通过。"
+    assert _review_claim(quote, "本次考试有30人通过。").text == "> " + quote
+
+
+@pytest.mark.parametrize(
+    ("quote", "claim"),
+    [
+        ("本次考试有30人通过。", "本次考试有３０％通过。"),
+        ("本次考试通过率为３０％。", "本次考试有30人通过。"),
+        ("本次考试有1人通过。", "本次考试通过率为１００％。"),
+        ("本次考试通过率为100%。", "本次考试有１人通过。"),
+        ("本次测量结果是30 kg。", "本次测量结果是３０ g。"),
+        ("本次考试有300人通过。", "本次考试有301人通过。"),
+    ],
+)
+def test_a_quantity_must_keep_its_unit_and_count(quote, claim) -> None:
+    result = _review_claim(quote, claim)
+    assert not result.text and not result.citations
+    assert "numeric_mismatch" in result.gaps
+
+
+@pytest.mark.parametrize(
+    ("source", "value"), [("30%", "３０％"), ("30%", "０．３"), ("０．３", "30%")]
+)
+def test_equivalent_rates_keep_the_printed_source_and_answer(source, value) -> None:
+    quote = f"本次考试通过率为{source}。"
+    claim = f"本次考试通过率为{value}。"
+    result = _review_claim(quote, claim)
+    assert result.ok and result.text == claim
+    assert result.citations[0].quote == quote
+
+
+_CLASS_TABLE = "|班级|人数|\n|---|---|\n|甲班|30|\n|乙班|10|"
+
+
+@pytest.mark.parametrize(
+    "claim",
+    [
+        "|班级|人数|\n|---|---|\n|甲班|10|\n|乙班|30|",
+        "甲班有10人，乙班有30人。",
+        "乙班有３０人。",
+        "乙班 | ３０",
+        "甲班和乙班分别有10人和30人。",
+    ],
+)
+@pytest.mark.parametrize(
+    "quote", [_CLASS_TABLE, "班级 | 人数\n甲班 | 30\n乙班 | 10", "甲班 30\n乙班 10"]
+)
+def test_a_cited_table_cannot_lend_one_rows_values_to_another(quote, claim) -> None:
+    result = _review_claim(quote, claim)
+    assert not result.text and not result.citations
+    assert "numeric_mismatch" in result.gaps
+
+
+@pytest.mark.parametrize(
+    "claim", [_CLASS_TABLE, "乙班有１０人，甲班有30人。", "甲班和乙班分别有30人和10人。"]
+)
+def test_correct_table_values_survive_reordering_and_rewording(claim) -> None:
+    result = _review_claim(_CLASS_TABLE, claim)
+    assert result.ok and result.text == claim
+    assert result.citations[0].quote == _CLASS_TABLE
+
+
+def test_matching_columns_cannot_exchange_counts_even_when_both_rows_have_both_values() -> None:
+    quote = "|组|人数|编号|\n|---|---|---|\n|甲|300|301|\n|乙|301|300|"
+    swapped = "|组|人数|编号|\n|---|---|---|\n|甲|301|301|\n|乙|300|300|"
+    reordered = "|组|编号|人数|\n|---|---|---|\n|甲|301|300|\n|乙|300|301|"
+    assert "numeric_mismatch" in _review_claim(quote, swapped).gaps
+    assert _review_claim(quote, reordered).text == reordered
+
+
+def test_a_numeric_row_label_does_not_relabel_numbers_inside_cells() -> None:
+    quote = "|条目|测量|样本|\n|---|---|---|\n|1|2|10|\n|2|3|4|"
+    assert _review_claim(quote, quote).text == quote
+
+
+@pytest.mark.parametrize("locator", ["第{}页", "第2、{}页", "pages 2 and {}", "slide {}"])
+def test_an_oversize_page_is_withheld_even_if_its_value_matches_the_quote(locator) -> None:
+    quote = "本次考试有30人通过。"
+    for digits in ("9" * 4301, "0" * 4301 + "30"):
+        result = _review_claim(quote, locator.format(digits) + "显示" + quote)
+        assert not result.text and not result.citations
+        assert "numeric_mismatch" in result.gaps
+
+
 def test_a_source_without_a_version_is_not_citable() -> None:
     gate = _gate()
     gate.record_sources([{**_source(), "version": ""}])

@@ -15,6 +15,7 @@ reported as interrupted rather than silently pretending to be finished.
 from __future__ import annotations
 
 from collections import deque
+from contextlib import contextmanager
 from dataclasses import replace
 import hashlib
 import json
@@ -23,9 +24,10 @@ import os
 from pathlib import Path
 import re
 import shutil
+import tempfile
 import threading
 import time
-from typing import TYPE_CHECKING, Callable, Iterable
+from typing import TYPE_CHECKING, Callable, Iterable, Iterator
 import uuid
 
 if TYPE_CHECKING:
@@ -280,14 +282,17 @@ def _copy_file_streaming(source: Path, target: Path) -> None:
         shutil.copyfileobj(incoming, outgoing, length=_STREAM_IO_CHUNK_BYTES)
 
 
-def _copy_file_atomically(source: Path, target: Path) -> None:
-    """Copy through a sibling temporary file so a failure leaves no half file."""
-    temporary = target.with_name(f".{target.name}.copy-{uuid.uuid4().hex[:12]}")
+@contextmanager
+def _staged_original(root: Path, write: Callable[[Path], None]) -> Iterator[Path]:
+    """Copy before taking the workspace lock, on the same volume as the final rename."""
+    root.mkdir(parents=True, exist_ok=True)
+    with tempfile.NamedTemporaryFile(dir=root, prefix=".upload-", delete=False) as handle:
+        staged = Path(handle.name)
     try:
-        _copy_file_streaming(source, temporary)
-        temporary.replace(target)
+        write(staged)
+        yield staged
     finally:
-        temporary.unlink(missing_ok=True)
+        staged.unlink(missing_ok=True)
 
 
 def _files_equal_streaming(first: Path, second: Path) -> bool:
@@ -421,13 +426,15 @@ class CourseMaterialService:
 
     # -- persistence ------------------------------------------------------
 
-    def _load(self, course_id: str) -> list[CourseMaterial]:
+    def _load(self, course_id: str, *, strict: bool = False) -> list[CourseMaterial]:
         path = self._index_file(course_id)
         try:
             raw = json.loads(path.read_text(encoding="utf-8"))
         except FileNotFoundError:
             return []
         except (OSError, json.JSONDecodeError):
+            if strict:
+                raise
             logger.warning("course material index unreadable at %s", path)
             return []
         rows = raw.get("materials", []) if isinstance(raw, dict) else []
@@ -459,10 +466,12 @@ class CourseMaterialService:
         )
 
     def _save(self, material: CourseMaterial) -> CourseMaterial:
-        with self._lock:
+        # The index is one file for the whole course. Serialize the entire
+        # read/modify/replace, including writes to different material ids.
+        with study_data_lock(self.root.parent), self._lock:
             if _material_retired(self.root, material.course_id, material.id):
                 return material
-            materials = self._load(material.course_id)
+            materials = self._load(material.course_id, strict=True)
             material.updated_at = _now()
             replaced = False
             for index, existing in enumerate(materials):
@@ -544,49 +553,34 @@ class CourseMaterialService:
         """The material already holding these exact bytes, if one exists."""
         if not version:
             return None
-        for material in self._load(course_id):
+        for material in self._load(course_id, strict=True):
             if material.version == version:
                 return material
         return None
 
-    def _abandon_job(self, job: MaterialJob, message: str) -> None:
-        """Mark a stale job file as ended — only when it is still ours.
+    def _require_current(self, material: CourseMaterial, *, status: str | None = None) -> None:
+        """Reject a stale snapshot. Hold the workspace lock through any ensuing writes."""
+        current = self.get_material(material.course_id, material.id)
+        if (
+            current.version != material.version
+            or current.task_id != material.task_id
+            or current.status != (status or material.status)
+            or current.updated_at != material.updated_at
+        ):
+            raise MaterialConflictError("The original file or reading task has changed.")
 
-        A newer parse (a replaced original, a retry) already owns a job file
-        under a different task id; leaving it alone beats writing "interrupted"
-        over its live progress record.
-        """
-        current = self._read_job(job.course_id, job.material_id)
-        if current is None or current.task_id != job.task_id:
-            return
-        job.state = MATERIAL_INTERRUPTED
-        job.message = message
-        job.updated_at = _now()
-        self._write_job(job)
+    def _write_progress(self, job: MaterialJob) -> None:
+        with study_data_lock(self.root.parent), self._lock:
+            current = self._read_job(job.course_id, job.material_id)
+            if current and current.task_id == job.task_id and current.state == job.state:
+                self._write_job(job)
 
-    def _claim_current(
-        self,
-        material: CourseMaterial,
-        job: MaterialJob,
-    ) -> bool:
-        """Whether this parse still owns the material row.
-
-        Three ways a running parse loses its claim: the file was replaced (new
-        version), a newer job was queued for it (new task id or status), or the
-        record was written by something else since this attempt stamped it
-        (``updated_at`` moved past this attempt's own stamp). Checking before
-        the final write is what keeps a slow parse from overwriting the file
-        that replaced it.
-        """
-        try:
-            stored = self.get_material(material.course_id, material.id)
-        except MaterialNotFoundError:
-            return False
-        if stored.task_id != job.task_id or stored.status != MATERIAL_PARSING:
-            return False
-        if stored.version != material.version:
-            return False
-        return stored.updated_at <= material.updated_at
+    def _publish_parse_status(self, material: CourseMaterial, job: MaterialJob) -> None:
+        """Failures and encrypted files need the same ownership check as successful reads."""
+        with study_data_lock(self.root.parent), self._lock:
+            self._require_current(material, status=MATERIAL_PARSING)
+            self._write_job(job)
+            self._save(material)
 
     def _await_parse_slot(self, material: CourseMaterial, job: MaterialJob) -> str:
         """Wait for a parse slot and say what this attempt should do.
@@ -642,14 +636,17 @@ class CourseMaterialService:
                 if key not in _PARSE_WAITERS:
                     _PARSE_WAITERS.append(key)
                     position = len(_PARSE_WAITERS)
-                if position != last_position:
-                    last_position = position
-                    job.state = MATERIAL_QUEUED
-                    job.queue_position = position
-                    job.message = f"Queued for a parse slot ({position})"
-                    job.updated_at = _now()
-                    self._write_job(job)
-                _PARSE_COND.wait(timeout=0.25)
+                if position == last_position:
+                    _PARSE_COND.wait(timeout=0.25)
+                    continue
+                last_position = position
+            # Restore acquires the workspace lock before the queue condition.
+            # Never acquire the workspace lock while holding that condition.
+            job.state = MATERIAL_QUEUED
+            job.queue_position = position
+            job.message = f"Queued for a parse slot ({position})"
+            job.updated_at = _now()
+            self._write_progress(job)
 
     def _release_parse_slot(self, key: str) -> None:
         with _PARSE_COND:
@@ -662,7 +659,9 @@ class CourseMaterialService:
         """Downgrade jobs that a previous process left in flight."""
         if not self.root.exists():
             return
-        with self._lock:
+        with study_data_lock(self.root.parent), self._lock:
+            if not self.root.exists():
+                return
             for course_dir in sorted(self.root.iterdir()):
                 if not course_dir.is_dir():
                     continue
@@ -1212,7 +1211,7 @@ class CourseMaterialService:
             background=background,
             time_budget=time_budget,
             confirm_replace=confirm_replace,
-            install_original=lambda target: _copy_file_atomically(source, target),
+            install_original=lambda target: _copy_file_streaming(source, target),
         )
 
     def _import_material_prepared(
@@ -1230,9 +1229,11 @@ class CourseMaterialService:
         install_original: Callable[[Path], None],
     ) -> CourseMaterial:
         """Shared import transaction for bytes and already-spooled files."""
-        retry_id: str | None = None
-        existing_material: CourseMaterial | None = None
-        with self._lock:
+        with (
+            _staged_original(self.root, install_original) as incoming,
+            study_data_lock(self.root.parent),
+            self._lock,
+        ):
             existing = self._find_by_version(course_id, version)
             if existing is not None:
                 if existing.status in _IN_FLIGHT:
@@ -1255,9 +1256,19 @@ class CourseMaterialService:
                 # same name with no confirmed points keeps the historical retry
                 # behaviour; a rename or confirmed knowledge requires the
                 # explicit confirmation checked above.
-                retry_id = existing.id
-                existing_material = existing
-            if retry_id is None:
+                previous = self._original_path(course_id, existing.id, existing.filename)
+                target = self._original_path(course_id, existing.id, clean_name)
+                incoming.replace(target)
+                existing.filename = clean_name
+                existing.size_bytes = size_bytes
+                self._queue(existing, "Waiting to retry")
+                if previous != target:
+                    try:
+                        previous.unlink(missing_ok=True)
+                    except OSError:
+                        logger.warning("Could not remove superseded material original %s", previous)
+                material = existing
+            else:
                 material_id = f"cm_{uuid.uuid4().hex[:12]}"
                 material = CourseMaterial(
                     id=material_id,
@@ -1271,52 +1282,85 @@ class CourseMaterialService:
                     status=MATERIAL_QUEUED,
                     created_at=_now(),
                     updated_at=_now(),
-                    task_id=f"cmjob_{uuid.uuid4().hex[:12]}",
                     alignment_source="syllabus" if units else "chapters",
                 )
                 directory = self._material_dir(course_id, material_id)
-                directory.mkdir(parents=True, exist_ok=True)
-                install_original(directory / f"original{suffix}")
-                self._save(material)
-                claimed = self.get_material(course_id, material_id)
-        if retry_id is not None:
-            assert existing_material is not None
-            target_filename = existing_material.filename
-            if confirm_replace and clean_name != existing_material.filename:
-                target_filename = clean_name
-            target_path = self._original_path(course_id, retry_id, target_filename)
-            install_original(target_path)
-            if target_filename != existing_material.filename:
-                previous_path = self._original_path(course_id, retry_id, existing_material.filename)
-                existing_material.filename = target_filename
-                existing_material.size_bytes = size_bytes
-                self._save(existing_material)
-                if previous_path != target_path:
-                    try:
-                        previous_path.unlink(missing_ok=True)
-                    except OSError:
-                        logger.warning(
-                            "Could not remove superseded material original %s", previous_path
-                        )
-            return self.retry(
-                course_id, retry_id, units=units, background=background, time_budget=time_budget
-            )
-        self._write_job(
-            MaterialJob(
-                task_id=claimed.task_id,
-                course_id=course_id,
-                material_id=claimed.id,
-                state=MATERIAL_QUEUED,
-                message="Waiting to parse",
-                started_at=_now(),
-                updated_at=_now(),
-            )
+                directory.mkdir(parents=True, exist_ok=False)
+                try:
+                    incoming.replace(directory / f"original{suffix}")
+                    self._queue(material, "Waiting to parse")
+                except Exception:
+                    # Only this request created the directory. An exception
+                    # after index publication must not remove a live original.
+                    if not any(
+                        item.id == material_id for item in self._load(course_id, strict=True)
+                    ):
+                        shutil.rmtree(directory)
+                    raise
+        return self._start_parse(material, units, background, time_budget)
+
+    @staticmethod
+    def _new_job(
+        material: CourseMaterial, previous: MaterialJob | None, message: str
+    ) -> MaterialJob:
+        return MaterialJob(
+            task_id=f"cmjob_{uuid.uuid4().hex[:12]}",
+            course_id=material.course_id,
+            material_id=material.id,
+            state=MATERIAL_QUEUED,
+            attempt=(previous.attempt if previous else 0) + 1,
+            message=message,
+            started_at=_now(),
+            updated_at=_now(),
         )
+
+    def _queue(self, material: CourseMaterial, message: str) -> MaterialJob:
+        """Publish a single queued row and its job under the caller's write lock."""
+        previous_id = material.task_id
+        previous = self._read_job(material.course_id, material.id)
+        job = self._new_job(material, previous, message)
+        material.status = MATERIAL_QUEUED
+        material.reason = ""
+        material.task_id = job.task_id
+        try:
+            self._write_job(job)
+            self._save(material)
+        except Exception:
+            # The index is the commit record. Never roll back an acknowledged
+            # row when only the return from the write failed.
+            if (
+                previous_id
+                and self.get_material(material.course_id, material.id).task_id == previous_id
+            ):
+                if previous is None:
+                    self._job_file(material.course_id, material.id).unlink(missing_ok=True)
+                else:
+                    self._write_job(previous)
+            raise
+        return job
+
+    def _start_parse(
+        self,
+        material: CourseMaterial,
+        units: list[dict[str, object]] | None,
+        background: bool,
+        time_budget: float | None,
+        vision: tuple[str, LLMConfig] | None = None,
+    ) -> CourseMaterial:
         if background:
-            self._spawn(course_id, claimed.id, units, time_budget)
-        else:
-            self.process(course_id, claimed.id, units=units, time_budget=time_budget)
-        return self.get_material(course_id, claimed.id)
+            self._spawn(material, units, time_budget, vision)
+            current = self.get_material(material.course_id, material.id)
+            if current.task_id != material.task_id:
+                raise MaterialConflictError("The reading task has changed.")
+            return current
+        return self.process(
+            material.course_id,
+            material.id,
+            units=units,
+            time_budget=time_budget,
+            vision=vision,
+            task_id=material.task_id,
+        )
 
     def process(
         self,
@@ -1326,52 +1370,38 @@ class CourseMaterialService:
         units: list[dict[str, object]] | None = None,
         time_budget: float | None = None,
         vision: tuple[str, LLMConfig] | None = None,
+        task_id: str | None = None,
     ) -> CourseMaterial:
         """Parse the stored original into pages, chapters and knowledge points."""
-        material = self.get_material(course_id, material_id)
-        if vision and material.version != vision[0]:
-            return material
+        with study_data_lock(self.root.parent), self._lock:
+            material, job = self.get_material_with_job(course_id, material_id)
+            if task_id is not None and (
+                material.task_id != task_id or material.status != MATERIAL_QUEUED
+            ):
+                raise MaterialConflictError("The reading task has changed.")
+            if vision and material.version != vision[0]:
+                raise MaterialConflictError("The original file has changed.")
+            if material.status not in _IN_FLIGHT or not material.task_id:
+                job = self._queue(material, "Waiting to parse")
         previous_points = {point.id: point for point in material.knowledge_points}
         key = f"{course_id}:{material_id}"
-        if material.status not in _IN_FLIGHT or not material.task_id:
-            # A row at rest gets claimed before anything waits: the row goes
-            # back to queued under a fresh task id, so a stale parse elsewhere
-            # can never be mistaken for this attempt's own job.
-            material.status = MATERIAL_QUEUED
-            material.reason = ""
-            material.task_id = f"cmjob_{uuid.uuid4().hex[:12]}"
-            self._save(material)
-        job = MaterialJob(
-            task_id=material.task_id,
-            course_id=course_id,
-            material_id=material_id,
-            state=MATERIAL_QUEUED,
-            attempt=self._next_attempt(course_id, material_id),
-            message="Waiting for a parse slot",
-            started_at=_now(),
-            updated_at=_now(),
-        )
         decision = self._await_parse_slot(material, job)
-        if decision != "run":
-            if decision == "superseded":
-                # Only when the file on disk is still ours; a live owner or a
-                # newer job is left to write its own ending.
-                self._abandon_job(job, "Superseded by a newer job")
-            try:
-                return self.get_material(course_id, material_id)
-            except MaterialNotFoundError:
-                return material
+        if decision == "superseded":
+            raise MaterialConflictError("The reading task has changed.")
+        if decision == "running_elsewhere":
+            return self.get_material(course_id, material_id)
         with _ACTIVE_LOCK:
             _ACTIVE.add(key)
         try:
-            job.state = MATERIAL_PARSING
-            job.queue_position = 0
-            job.message = "Reading the file"
-            job.updated_at = _now()
-            material.status = MATERIAL_PARSING
-            material.task_id = job.task_id
-            self._save(material)
-            self._write_job(job)
+            with study_data_lock(self.root.parent), self._lock:
+                self._require_current(material, status=MATERIAL_QUEUED)
+                job.state = MATERIAL_PARSING
+                job.queue_position = 0
+                job.message = "Reading the file"
+                job.updated_at = _now()
+                material.status = MATERIAL_PARSING
+                self._save(material)
+                self._write_job(job)
 
             def progress(done: int, total: int) -> None:
                 job.pages_done = max(0, done)
@@ -1384,12 +1414,7 @@ class CourseMaterialService:
                     else f"Read {job.pages_done} so far"
                 )
                 job.updated_at = _now()
-                current = self._read_job(course_id, material_id)
-                if current is not None and current.task_id != job.task_id:
-                    # A newer job owns this file already; progress belongs to
-                    # it, not to this soon-to-be-abandoned attempt.
-                    return
-                self._write_job(job)
+                self._write_progress(job)
 
             try:
                 path = self._validated_original_file(material)
@@ -1405,12 +1430,7 @@ class CourseMaterialService:
                 progress=progress,
                 **({"vision_config": vision[1]} if vision else {}),
             )
-            if not self._claim_current(material, job):
-                self._abandon_job(job, "Superseded by a newer job")
-                try:
-                    return self.get_material(course_id, material_id)
-                except MaterialNotFoundError:
-                    return material
+            self._require_current(material, status=MATERIAL_PARSING)
             material.parser = extraction.parser
             material.parser_signature = extraction.parser_signature
             material.page_count = extraction.total_pages
@@ -1426,8 +1446,7 @@ class CourseMaterialService:
                     "unavailable": extraction.total_pages,
                     "ocr": 0,
                 }
-                self._write_job(job)
-                self._save(material)
+                self._publish_parse_status(material, job)
                 return material
 
             pages, chapters, points, unit_views, version = build_analysis(
@@ -1455,12 +1474,7 @@ class CourseMaterialService:
             # Account erasure and an older parser cannot interleave their final
             # check and writes, including when the student removes only points.
             with study_data_lock(self.root.parent), self._lock:
-                if not self._claim_current(material, job):
-                    self._abandon_job(job, "Superseded by a newer job")
-                    try:
-                        return self.get_material(course_id, material_id)
-                    except MaterialNotFoundError:
-                        return material
+                self._require_current(material, status=MATERIAL_PARSING)
                 # Re-parsing the same original need not spend vision quota again.
                 if material.filename.lower().endswith(".pdf"):
                     previous_visual = {
@@ -1471,13 +1485,9 @@ class CourseMaterialService:
                             self._apply_visual_text(page, previous_visual[page.number])
                 self._finish_read(material, pages, job)
                 return material
+        except (MaterialConflictError, MaterialNotFoundError):
+            raise
         except MaterialExtractionError as exc:
-            if not self._claim_current(material, job):
-                self._abandon_job(job, "Superseded by a newer job")
-                try:
-                    return self.get_material(course_id, material_id)
-                except MaterialNotFoundError:
-                    return material
             waiting = exc.reason in {"vision_consent_required", "vision_model_required"}
             material.status = MATERIAL_AWAITING_VISION if waiting else MATERIAL_FAILED
             material.reason = exc.reason
@@ -1496,52 +1506,48 @@ class CourseMaterialService:
                 }
             job.state = material.status
             job.message = f"Could not read this file ({exc.reason})"
-            self._write_job(job)
-            self._save(material)
+            self._publish_parse_status(material, job)
             return material
         except Exception as exc:  # noqa: BLE001 - a job must never vanish
             logger.exception("course material parse failed for %s", material_id)
-            if not self._claim_current(material, job):
-                self._abandon_job(job, "Superseded by a newer job")
-                try:
-                    return self.get_material(course_id, material_id)
-                except MaterialNotFoundError:
-                    return material
             material.status = MATERIAL_FAILED
             material.reason = "corrupt"
             job.state = MATERIAL_FAILED
             job.message = f"Unexpected failure ({type(exc).__name__})"
-            self._write_job(job)
-            self._save(material)
+            self._publish_parse_status(material, job)
             return material
         finally:
             with _ACTIVE_LOCK:
                 _ACTIVE.discard(key)
             self._release_parse_slot(key)
 
-    def _next_attempt(self, course_id: str, material_id: str) -> int:
-        job = self._read_job(course_id, material_id)
-        return (job.attempt if job else 0) + 1
-
     def _spawn(
         self,
-        course_id: str,
-        material_id: str,
+        material: CourseMaterial,
         units: list[dict[str, object]] | None,
         time_budget: float | None,
         vision: tuple[str, LLMConfig] | None = None,
     ) -> None:
         from contextvars import copy_context
 
+        def run() -> None:
+            try:
+                self.process(
+                    material.course_id,
+                    material.id,
+                    units=units,
+                    time_budget=time_budget,
+                    vision=vision,
+                    task_id=material.task_id,
+                )
+            except (MaterialConflictError, MaterialNotFoundError):
+                # A replacement, newer job or deletion already owns the outcome.
+                return
+
         thread = threading.Thread(
             target=copy_context().run,
-            args=(self.process, course_id, material_id),
-            kwargs={
-                "units": units,
-                "time_budget": time_budget,
-                **({"vision": vision} if vision else {}),
-            },
-            name=f"course-material-{material_id}",
+            args=(run,),
+            name=f"course-material-{material.id}",
             daemon=True,
         )
         thread.start()
@@ -1573,42 +1579,19 @@ class CourseMaterialService:
             vision = (material.version, _confirmed_vision_config(vision_recipient or ""))
         if material.status == MATERIAL_PARSING:
             raise MaterialConflictError("This file is still being parsed.")
-        path = self._original_path(course_id, material_id, material.filename)
-        if not path.exists():
-            raise MaterialNotFoundError(material_id)
-        material.status = MATERIAL_QUEUED
-        material.reason = ""
-        self._save(material)
-        job = MaterialJob(
-            task_id=f"cmjob_{uuid.uuid4().hex[:12]}",
-            course_id=course_id,
-            material_id=material_id,
-            state=MATERIAL_QUEUED,
-            attempt=self._next_attempt(course_id, material_id),
-            message="Waiting to retry",
-            started_at=_now(),
-            updated_at=_now(),
-        )
-        material.task_id = job.task_id
-        self._save(material)
-        self._write_job(job)
-        if background:
-            self._spawn(
-                course_id,
-                material_id,
-                units,
-                time_budget,
-                **({"vision": vision} if vision else {}),
-            )
-        else:
-            self.process(
-                course_id,
-                material_id,
-                units=units,
-                time_budget=time_budget,
-                **({"vision": vision} if vision else {}),
-            )
-        return self.get_material(course_id, material_id)
+        with study_data_lock(self.root.parent), self._lock:
+            self._require_current(material)
+            if not self._original_path(course_id, material_id, material.filename).exists():
+                raise MaterialNotFoundError(material_id)
+            self._queue(material, "Waiting to retry")
+        return self._start_parse(material, units, background, time_budget, vision)
+
+    def _editable_analysis(self, course_id: str, material_id: str) -> CourseMaterial:
+        """Retained pages stay readable while the parser owns the analysis."""
+        material = self.get_material(course_id, material_id)
+        if material.status in _IN_FLIGHT:
+            raise MaterialConflictError("Wait until the file is read before editing its analysis.")
+        return material
 
     def realign(
         self,
@@ -1617,7 +1600,7 @@ class CourseMaterialService:
         units: list[dict[str, object]],
     ) -> CourseMaterial:
         """Re-run syllabus matching against cached pages after a syllabus edit."""
-        material = self.get_material(course_id, material_id)
+        material = self._editable_analysis(course_id, material_id)
         pages = self._read_pages(material)
         if not pages:
             raise MaterialConflictError("This file has no readable pages yet.")
@@ -1640,7 +1623,9 @@ class CourseMaterialService:
         material.alignment_source = "syllabus" if units else "chapters"
         material.alignment_version = alignment_version(units, material.version)
         material.alignment_updated_at = _now()
-        return self._save(material)
+        with study_data_lock(self.root.parent), self._lock:
+            self._require_current(material)
+            return self._save(material)
 
     def confirm_point(
         self,
@@ -1652,7 +1637,7 @@ class CourseMaterialService:
         expected_alignment_version: str = "",
     ) -> CourseMaterial:
         """Record a student's confirmation of one knowledge point."""
-        material = self.get_material(course_id, material_id)
+        material = self._editable_analysis(course_id, material_id)
         if (
             expected_alignment_version
             and material.alignment_version
@@ -1670,7 +1655,9 @@ class CourseMaterialService:
         material.units = [
             _recompute_unit_status(view, material.knowledge_points) for view in material.units
         ]
-        return self._save(material)
+        with study_data_lock(self.root.parent), self._lock:
+            self._require_current(material)
+            return self._save(material)
 
     def _recover_replacement(self, material: CourseMaterial) -> None:
         """Use the material index as the commit record for a staged replacement."""
@@ -1792,7 +1779,11 @@ class CourseMaterialService:
         install_original: Callable[[Path], None],
     ) -> CourseMaterial:
         """The staged replacement transaction, independent of the upload encoding."""
-        with self._lock:
+        with (
+            _staged_original(self.root, install_original) as incoming,
+            study_data_lock(self.root.parent),
+            self._lock,
+        ):
             previous = self.get_material(course_id, material_id)
             self._recover_replacement(previous)
             if expected_version is not None:
@@ -1804,15 +1795,8 @@ class CourseMaterialService:
                     raise MaterialConflictError(
                         "This file is still being parsed. Wait before replacing it."
                     )
-            job = MaterialJob(
-                task_id=f"cmjob_{uuid.uuid4().hex[:12]}",
-                course_id=course_id,
-                material_id=material_id,
-                state=MATERIAL_QUEUED,
-                attempt=self._next_attempt(course_id, material_id),
-                message="Waiting to parse the new file",
-                started_at=_now(),
-                updated_at=_now(),
+            job = self._new_job(
+                previous, self._read_job(course_id, material_id), "Waiting to parse the new file"
             )
             material = replace(
                 previous,
@@ -1838,8 +1822,6 @@ class CourseMaterialService:
             staging = directory / ".replacement"
             staging.mkdir()
             try:
-                incoming = staging / "incoming"
-                install_original(incoming)
                 plan: dict[str, object] = {
                     "suffix": suffix,
                     "task_id": job.task_id,
@@ -1861,11 +1843,7 @@ class CourseMaterialService:
                 self._save(material)
             finally:
                 self._recover_replacement(self.get_material(course_id, material_id))
-        if background:
-            self._spawn(course_id, material_id, units, time_budget)
-        else:
-            self.process(course_id, material_id, units=units, time_budget=time_budget)
-        return self.get_material(course_id, material_id)
+        return self._start_parse(material, units, background, time_budget)
 
     def park_material(
         self, course_id: str, material_id: str, *, reason: str = "interrupted"
@@ -1878,7 +1856,7 @@ class CourseMaterialService:
         will never move; retiring the id afterwards keeps a thread that is
         already past its not-found check from writing a page file back.
         """
-        with self._lock:
+        with study_data_lock(self.root.parent), self._lock:
             materials = self._load(course_id)
             target = next((item for item in materials if item.id == material_id), None)
             if target is None:
@@ -1887,14 +1865,14 @@ class CourseMaterialService:
             target.reason = reason
             target.updated_at = _now()
             self._dump(course_id, materials)
-        with _ACTIVE_LOCK:
-            _ACTIVE.discard(f"{course_id}:{material_id}")
-        job = self._read_job(course_id, material_id)
-        if job is not None:
-            job.state = MATERIAL_INTERRUPTED
-            job.message = "Interrupted: this data was deleted."
-            job.updated_at = _now()
-            self._write_job(job)
+            with _ACTIVE_LOCK:
+                _ACTIVE.discard(f"{course_id}:{material_id}")
+            job = self._read_job(course_id, material_id)
+            if job is not None:
+                job.state = MATERIAL_INTERRUPTED
+                job.message = "Interrupted: this data was deleted."
+                job.updated_at = _now()
+                self._write_job(job)
         return target
 
     def retire_materials(self, keys: Iterable[str]) -> list[str]:
@@ -2102,6 +2080,12 @@ def get_course_material_service() -> CourseMaterialService:
     root = get_path_service().get_workspace_dir() / "course-materials"
     key = str(root)
     with _SERVICE_LOCK:
+        service = _SERVICES.get(key)
+        if service is not None:
+            return service
+    # Recovery writes the index. A deletion may already own the workspace
+    # lock when requesting this service, so never wait for it under the cache lock.
+    with study_data_lock(root.parent), _SERVICE_LOCK:
         service = _SERVICES.get(key)
         if service is None:
             service = CourseMaterialService(root=root)

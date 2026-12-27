@@ -1222,6 +1222,10 @@ class PocketBaseSessionStore:
             }
             for m in messages
             if m["role"] in ("user", "assistant", "system")
+            and not (
+                m["role"] == "assistant"
+                and (m.get("metadata") or {}).get("partial_response") is True
+            )
         ]
 
     def _message_record_to_dict(self, record: Any) -> dict[str, Any]:

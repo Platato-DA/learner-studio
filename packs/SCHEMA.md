@@ -4,12 +4,27 @@ A Study Pack is one public, original example. Two methods agree at first. Change
 
 ## Try a red → green check
 
-From the repository root with Python 3.12, run `python -m deeptutor.packs check`. The three built-in examples should pass. The checker needs only the standard library. It reads local files without starting the app, contacting a model or writing study records.
+From the repository root, use Python 3.12. The checker uses only the standard library. It reads local files without starting the app, contacting a model or writing study records. With no path, `python -m deeptutor.packs check` checks only the three reviewed examples. For a draft, pass its file or directory to `python -m deeptutor.packs check <path>`.
 
-1. Copy [ride.home.json](examples/ride.home.json) to a new scratch directory outside the repository. Keep the filename. Replace `DRAFT` below with that directory.
-2. Run `python -m deeptutor.packs check DRAFT/ride.home.json --json`. Look for `"passed": 1`.
-3. In the copy, change `"after": ["20","15"]` to `"after": ["20","20"]`. Run the same command. Expect exit 1, `E_EXPECT` at `/expect/after/1`, declared `"20"`, computed `"15"`. The index starts at zero.
-4. Restore `"15"` and rerun. Exit 0 means the check passed. The ten-second target covers the two local checks and edits once Python and the copy are ready. Setup and reading time are separate.
+Copy [ride.home.json](examples/ride.home.json) to its own directory outside the checkout. Keep the filename. Choose the commands for your shell.
+
+**macOS or Linux** (use a physical home directory)
+
+```sh
+python3.12 -m deeptutor.packs check
+DRAFT=$(mktemp -d "$HOME/ls-pack.XXXXXX") && cp packs/examples/ride.home.json "$DRAFT/"
+python3.12 -m deeptutor.packs check "$DRAFT" --json
+```
+
+**Windows PowerShell** (with the Python launcher)
+
+```powershell
+$draft = Join-Path $HOME ("ls-pack-" + [guid]::NewGuid().ToString("N")); New-Item -ItemType Directory -Path $draft | Out-Null; Copy-Item -LiteralPath .\packs\examples\ride.home.json -Destination $draft; py -3.12 -m deeptutor.packs check $draft --json
+```
+
+1. Look for `"passed": 1`. For subsequent checks, rerun just the command starting with `python3.12` or `py -3.12` that ends in `--json`. Keep the same directory.
+2. In the copy, change `"after": ["20","15"]` to `"after": ["20","20"]` and save as UTF-8 without a BOM. Expect exit 1, `E_EXPECT` at `/expect/after/1`, declared `"20"`, computed `"15"`. The index starts at zero.
+3. Restore `"15"` and rerun. Exit 0 means the check passed.
 
 Now try changing `backKmh` from 10 to 15. Let the old answers fail first. The new pairs are `["45/2","45/2"]` and `["45/2","20"]`.
 
@@ -30,6 +45,8 @@ Now try changing `backKmh` from 10 to 15. Let the old answers fail first. The ne
 
 ## Share only what you can publish
 
-Use the [counterexample form](../.github/ISSUE_TEMPLATE/counterexample.yml) for a proposal, including a new rule expressed in words. For a file contribution, follow [CONTRIBUTING](../CONTRIBUTING.md) and add only `packs/examples/<id>.json`. Keep keys, private handouts, student data, class details and personal paths out of the file and logs.
+Use the [counterexample form](../.github/ISSUE_TEMPLATE/counterexample.yml) for a proposal, including a new rule expressed in words. Include the original sentence, credit and an independent derivation. You may attach a minimal draft and sanitized output. Keep keys, private handouts, student data, class details and personal paths out of the file and logs.
+
+Keep drafts outside `packs/examples/`. The packaging tests expect that directory to match the reviewed set. After review, maintainers add the file, register its revision, profile and canonical SHA-256 in [`BUILTINS`](../deeptutor/services/reasoning_labs/registry.py) and update the built-in and packaging tests together. See [Contributing](../CONTRIBUTING.md#contribute-a-study-pack).
 
 The project distributes contributions under [AGPL-3.0-only](../LICENSE). The `repo` label records a reference. Reviewers still check authorship, rights, meaning, hints and both languages before including a pack. A passing check confirms the declared calculation. It does not install a case, certify the wording or assess a learner.

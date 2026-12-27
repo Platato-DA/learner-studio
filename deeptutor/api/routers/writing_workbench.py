@@ -505,20 +505,29 @@ def _error(
     return HTTPException(status_code=status, detail=detail)
 
 
-def _unexpected_error(exc: Exception) -> HTTPException:
-    """An opaque 500 the client can correlate with the server-side traceback."""
-
+def _log_failure(exc: Exception, level: int) -> str:
+    """Keep the failing location without logging provider data or local paths."""
     trace_id = uuid4().hex
-    logger.exception(
-        "Unexpected writing workbench API failure trace_id=%s exception_type=%s",
+    trace = exc.__traceback__
+    while trace is not None and trace.tb_next is not None:
+        trace = trace.tb_next
+    logger.log(
+        level,
+        "Writing workbench failure trace_id=%s exception_type=%s in %s line %s",
         trace_id,
         type(exc).__name__,
+        trace.tb_frame.f_code.co_name if trace else "<unknown>",
+        trace.tb_lineno if trace else 0,
     )
+    return trace_id
+
+
+def _unexpected_error(exc: Exception) -> HTTPException:
     return _error(
         500,
         "internal_error",
         "An unexpected writing-workbench error occurred.",
-        trace_id=trace_id,
+        trace_id=_log_failure(exc, logging.ERROR),
     )
 
 
@@ -923,8 +932,8 @@ async def _close_multipart_uploads(request: Request, fallback: UploadFile) -> No
         seen.add(id(upload))
         try:
             await upload.close()
-        except Exception:
-            logger.warning("Failed to close a writing-workbench sample upload.", exc_info=True)
+        except Exception as exc:
+            _log_failure(exc, logging.WARNING)
 
 
 _WORD_PDF_FORM_KEYS = {"expected_updated_at", "file"}
@@ -977,8 +986,8 @@ async def _validate_single_word_pdf_form(request: Request):
             if isinstance(value, StarletteUploadFile):
                 try:
                     await value.close()
-                except Exception:
-                    logger.warning("Failed to close a Word measurement upload.", exc_info=True)
+                except Exception as exc:
+                    _log_failure(exc, logging.WARNING)
         raise _error(
             400,
             "invalid_multipart_form",

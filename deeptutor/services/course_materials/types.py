@@ -403,6 +403,15 @@ class PageRecord:
 
     visual_text: str = ""
     visual_read: bool = False
+    #: Slides retain searchable notes after the visible text. Legacy rows
+    #: have no trustworthy boundary and must not default to all-body.
+    body_chars: int | None = None
+
+    @property
+    def notes_chars(self) -> int:
+        if self.body_chars is None or self.body_chars == len(self.text):
+            return 0
+        return len(self.text) - self.body_chars - int(self.body_chars > 0)
 
     def effective_text(self) -> str:
         """Keep all original quote offsets stable across visual reads."""
@@ -423,6 +432,8 @@ class PageRecord:
         }
         if self.ocr_confidence >= 0.0:
             row["ocr_confidence"] = round(min(1.0, self.ocr_confidence), 3)
+        if self.body_chars is not None:
+            row.update(body_chars=self.body_chars, notes_chars=self.notes_chars)
         return row
 
     def to_dict(self) -> dict[str, object]:
@@ -438,6 +449,13 @@ class PageRecord:
         status = str(raw.get("status") or PAGE_UNAVAILABLE).strip()
         reason = str(raw.get("reason") or REASON_EMPTY_PAGE).strip()
         text = str(raw.get("text") or "")[:MAX_CHARS_PER_PAGE]
+        body_chars = raw.get("body_chars")
+        if (
+            type(body_chars) is not int
+            or not 0 <= body_chars <= len(text)
+            or (0 < body_chars < len(text) and text[body_chars] != "\n")
+        ):
+            body_chars = None
         try:
             ocr_confidence = float(raw.get("ocr_confidence", -1.0))
         except (TypeError, ValueError):
@@ -454,6 +472,7 @@ class PageRecord:
             ocr_confidence=ocr_confidence,
             visual_text=str(raw.get("visual_text") or "")[:MAX_CHARS_PER_PAGE],
             visual_read=_as_bool(raw.get("visual_read")),
+            body_chars=body_chars,
         )
 
 

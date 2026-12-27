@@ -1288,6 +1288,8 @@ async def get_network_settings():
 @router.put("/network")
 async def update_network_settings(payload: NetworkSettingsUpdate):
     _require_settings_admin()
+    if payload.backend_port == payload.frontend_port:
+        raise HTTPException(status_code=400, detail="Backend and frontend ports must be different.")
     service = get_runtime_settings_service()
     current = service.load_system(include_process_overrides=False)
     service.save_system(

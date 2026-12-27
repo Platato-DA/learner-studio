@@ -124,6 +124,35 @@ def start_harness(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> dict[str, 
     return harness
 
 
+@pytest.mark.parametrize("mode", ["desktop", "detach", "explicit"])
+def test_start_rejects_same_port_before_launch(monkeypatch, tmp_path, start_harness, mode):
+    from dataclasses import replace
+
+    from deeptutor.services import config
+
+    settings = config.load_launch_settings(tmp_path)
+    if mode != "explicit":
+        settings = replace(settings, frontend_port=settings.backend_port)
+        monkeypatch.setattr(config, "load_launch_settings", lambda _home: settings)
+    monkeypatch.setattr(
+        launcher, "_launch_detached", lambda *_args, **_kwargs: pytest.fail("started worker")
+    )
+    monkeypatch.setattr(launcher, "_handoff_pending_update", lambda *_args, **_kwargs: True)
+    ready_file = tmp_path / "desktop-ready.json"
+    with pytest.raises(SystemExit, match="ports must be different"):
+        launcher.start(
+            tmp_path,
+            desktop=mode == "desktop",
+            detach=mode == "detach",
+            port=settings.backend_port if mode == "explicit" else None,
+            ready_file=ready_file if mode == "desktop" else None,
+            open_browser=False,
+        )
+    assert not start_harness["frontend_calls"]
+    assert not start_harness["spawned"]
+    assert not ready_file.exists()
+
+
 def test_desktop_ready_payload_file_and_stdin_shutdown(
     monkeypatch: pytest.MonkeyPatch,
     tmp_path: Path,
@@ -166,6 +195,7 @@ def test_desktop_ready_payload_file_and_stdin_shutdown(
     assert payload["backend_port"] == 8123
     assert payload["launcher_pid"] == os.getpid()
     assert payload["pids"] == {"backend": 5101, "frontend": 5102}
+    assert start_harness["waited"][-1]["url"] == "http://127.0.0.1:4567/studio"
     assert start_harness["spawned"]["backend"]["share_process_group"] is True
     assert start_harness["spawned"]["frontend"]["share_process_group"] is True
     assert Path(payload["home"]) == tmp_path.resolve()

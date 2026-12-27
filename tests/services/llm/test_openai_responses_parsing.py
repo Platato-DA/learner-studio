@@ -1,3 +1,4 @@
+# Modified for Learner Studio (upstream DeepTutor v1.6.15); see NOTICE and MODIFICATIONS.md.
 """Regression tests for OpenAI Responses API stream parsing."""
 
 from __future__ import annotations
@@ -6,6 +7,7 @@ from contextlib import contextmanager
 import json
 from types import SimpleNamespace
 
+import httpx
 import pytest
 
 from deeptutor.services.llm.provider_core.openai_responses.parsing import (
@@ -28,6 +30,45 @@ class _SSEFixture:
 async def _sdk_events(events):
     for event in events:
         yield event
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("consumer", ["sse", "sdk"])
+@pytest.mark.parametrize(
+    ("terminal", "reason"),
+    [(None, "error"), ("response.completed", "stop"), ("response.incomplete", "length")],
+)
+async def test_response_requires_terminal_signal(consumer, terminal, reason) -> None:
+    events = [{"type": "response.output_text.delta", "delta": "Partial."}]
+    if terminal:
+        events.append({"type": terminal})
+    if consumer == "sse":
+        result = await consume_sse(_SSEFixture(events))
+    else:
+        result = await consume_sdk_stream(_sdk_events([SimpleNamespace(**e) for e in events]))
+    assert result[:3] == ("Partial.", [], reason)
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(
+    "frame",
+    [
+        'event: error\ndata: {"message":"unexpected error"}',
+        'data: {"error":{"message":"unexpected error"}}',
+        'data: {"type":"response.output_text.delta",',
+    ],
+)
+async def test_response_error_frame_cannot_be_overridden_by_completion(frame: str) -> None:
+    response = httpx.Response(
+        200,
+        text=(
+            'data: {"type":"response.output_text.delta","delta":"Partial."}\n\n'
+            f"{frame}\n\n"
+            'data: {"type":"response.completed"}\n\n'
+        ),
+    )
+    with pytest.raises(RuntimeError, match="Response failed"):
+        await consume_sse(response)
 
 
 @pytest.mark.asyncio

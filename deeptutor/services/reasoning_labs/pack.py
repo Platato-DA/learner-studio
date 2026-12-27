@@ -9,6 +9,7 @@ import json
 from pathlib import Path
 import re
 import stat
+import sys
 from types import MappingProxyType
 import unicodedata
 
@@ -20,6 +21,11 @@ from .registry import BUILTINS, SCHEMA_NAME, profile_for
 MAX_BYTES = 64 * 1024
 _PROJECT = Path(__file__).absolute().parents[3]
 RESOURCE_NAMES = (SCHEMA_NAME, *(f"examples/{pack_id}.json" for pack_id in BUILTINS))
+_SYSTEM_ALIASES = (
+    {Path("/var"): Path("/private/var"), Path("/tmp"): Path("/private/tmp")}
+    if sys.platform == "darwin"
+    else {}
+)
 
 
 def checked_mode(path: Path) -> int:
@@ -28,6 +34,12 @@ def checked_mode(path: Path) -> int:
     for part in (*reversed(path.parents), path):
         mode = part.lstat().st_mode
         if stat.S_ISLNK(mode):
+            # macOS exposes ordinary temporary directories through these two
+            # aliases. Check the exact hop, never resolve a user-supplied link.
+            target = _SYSTEM_ALIASES.get(part)
+            if part != path and target is not None and part.parent / part.readlink() == target:
+                if stat.S_ISDIR(checked_mode(target)):
+                    continue
             raise OSError("symbolic links are not accepted")
     return mode
 

@@ -31,6 +31,7 @@ from .types import (
     ANALYZER_VERSION,
     KP_CONFIRMED,
     MAX_CHAPTERS,
+    MAX_CHARS_PER_PAGE,
     MAX_POINTS_PER_CHAPTER,
     MAX_QUOTE_CHARS,
     MAX_SUMMARY_CHARS,
@@ -225,8 +226,15 @@ def classify_pages(extraction: ExtractionResult) -> list[PageRecord]:
             )
             continue
         characters = len(text)
+        body_chars = characters if extraction.page_kind == "slide" else None
+        if page.notes:
+            # Keep notes searchable at the same offsets as older indexes.
+            # Only visible words count toward slide coverage and structure.
+            text = "\n".join(filter(None, (text, page.notes)))[:MAX_CHARS_PER_PAGE].rstrip()
         if characters == 0:
             reason = REASON_IMAGE_ONLY if page.images else REASON_EMPTY_PAGE
+            if page.formula_incomplete:
+                reason = REASON_FORMULA_TEXT_INCOMPLETE
             records.append(
                 PageRecord(
                     number=page.number,
@@ -235,7 +243,8 @@ def classify_pages(extraction: ExtractionResult) -> list[PageRecord]:
                     characters=0,
                     ocr=page.ocr,
                     images=page.images,
-                    text="",
+                    text=text,
+                    body_chars=body_chars,
                     ocr_confidence=page.ocr_confidence,
                 )
             )
@@ -259,8 +268,10 @@ def classify_pages(extraction: ExtractionResult) -> list[PageRecord]:
                 )
             )
             continue
-        formula_incomplete = (
-            extraction.parser == "pymupdf" and not page.ocr and _formula_text_incomplete(page.text)
+        formula_incomplete = page.formula_incomplete or (
+            extraction.parser in ("pymupdf", "pptx")
+            and not page.ocr
+            and _formula_text_incomplete(page.text)
         )
         if formula_incomplete or characters < enough:
             records.append(
@@ -271,6 +282,7 @@ def classify_pages(extraction: ExtractionResult) -> list[PageRecord]:
                     if formula_incomplete
                     else REASON_SPARSE_TEXT,
                     characters=characters,
+                    body_chars=body_chars,
                     ocr=page.ocr,
                     images=page.images,
                     text=text,
@@ -284,6 +296,7 @@ def classify_pages(extraction: ExtractionResult) -> list[PageRecord]:
                 status=PAGE_AVAILABLE,
                 reason=REASON_TEXT_LAYER,
                 characters=characters,
+                body_chars=body_chars,
                 ocr=page.ocr,
                 images=page.images,
                 text=text,
@@ -602,10 +615,11 @@ def page_furniture(pages: Sequence[PageRecord]) -> set[str]:
     seen: dict[str, int] = {}
     page_count = 0
     for page in pages:
-        if not page.text:
+        body = page.text[: page.body_chars]
+        if not body:
             continue
         page_count += 1
-        for line in {_furniture_key(row) for row in page.text.splitlines()}:
+        for line in {_furniture_key(row) for row in body.splitlines()}:
             if line:
                 seen[line] = seen.get(line, 0) + 1
     if page_count < 2:
@@ -793,8 +807,9 @@ def _page_point_candidates(
     triple the chapter loop hands to its acceptance closure.
     """
     slide_body: _Sentence | None = None
+    visible_text = record.text[: record.body_chars]
     if slide_mode:
-        structure = _slide_structure(record.text, furniture)
+        structure = _slide_structure(visible_text, furniture)
         if structure is None:
             # No title line, or no substantive body line: a slide-shaped
             # fragment must not become a confident knowledge point.
@@ -810,7 +825,7 @@ def _page_point_candidates(
         )
         yield point, _tokens(slide_title), True
 
-    for sentence in sentence_spans(record.text):
+    for sentence in sentence_spans(visible_text):
         if slide_mode:
             if slide_body is None or sentence.start < slide_body.start:
                 # The title line names the slide; it is not itself the

@@ -115,6 +115,35 @@ def test_loopback_health_checks_ignore_configured_proxy(monkeypatch) -> None:
             worker.join(timeout=1)
 
 
+def test_studio_probe_requires_next_html_even_when_backend_responds() -> None:
+    class Handler(BaseHTTPRequestHandler):
+        def do_GET(self) -> None:
+            self.send_response(200)
+            self.send_header("Content-Type", content_type)
+            self.end_headers()
+            self.wfile.write(body)
+
+        def log_message(self, *_args: object) -> None:
+            pass
+
+    server = ThreadingHTTPServer(("127.0.0.1", 0), Handler)
+    worker = Thread(target=server.serve_forever, daemon=True)
+    worker.start()
+    origin = f"http://127.0.0.1:{server.server_port}"
+    try:
+        content_type, body = "application/json", b'{"status":"ok"}'
+        assert launcher._http_ready(f"{origin}/", timeout=1)
+        assert not launcher._http_ready(f"{origin}/studio", timeout=1)
+        content_type, body = "text/html", b"<html>Not found</html>"
+        assert not launcher._http_ready(f"{origin}/studio", timeout=1)
+        body = b'<html><script src="/_next/static/app.js"></script></html>'
+        assert launcher._http_ready(f"{origin}/studio", timeout=1)
+    finally:
+        server.shutdown()
+        server.server_close()
+        worker.join(timeout=1)
+
+
 def test_port_probe_detects_ipv6_only_loopback_listener(monkeypatch) -> None:
     """Unix launchers may bind only to ::1 (issue #1096)."""
     attempts: list[tuple[str, int]] = []
@@ -386,6 +415,18 @@ def test_detect_existing_source_frontend_ignores_stale_lock(tmp_path: Path, monk
     )
 
     assert existing is None
+
+
+@pytest.mark.parametrize("check_frontend", [True, False])
+def test_resolve_port_conflicts_rejects_same_port(tmp_path, monkeypatch, check_frontend):
+    monkeypatch.setattr(launcher, "_port_accepts_connection", lambda port: False)
+    with pytest.raises(SystemExit, match="ports must be different"):
+        launcher._resolve_port_conflicts(
+            backend_port=3784,
+            frontend_port=3784,
+            check_frontend=check_frontend,
+            settings_dir=tmp_path,
+        )
 
 
 def test_resolve_port_conflicts_passthrough_when_free(tmp_path: Path, monkeypatch) -> None:

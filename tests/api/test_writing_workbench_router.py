@@ -1391,8 +1391,13 @@ def test_locked_gate_allows_nondestructive_sample_refresh_at_router(client, monk
 
 
 def test_unexpected_errors_are_sanitized_with_a_trace_id(client, monkeypatch, caplog) -> None:
+    from deeptutor.logging.formatters import ConsoleFormatter, JsonlFormatter
+
+    private_path = "/Users/user/private/draft.sqlite"
+    marker = "private sqlite layout exploded"
+
     def broken(task_id, workspace_id):
-        raise RuntimeError("private sqlite layout exploded")
+        raise RuntimeError(f"{marker} at {private_path}")
 
     monkeypatch.setattr(router_module, "load_project", broken)
 
@@ -1404,9 +1409,40 @@ def test_unexpected_errors_are_sanitized_with_a_trace_id(client, monkeypatch, ca
     assert detail["reason"] == "internal_error"
     assert detail["message"] == "An unexpected writing-workbench error occurred."
     assert isinstance(detail["trace_id"], str) and len(detail["trace_id"]) == 32
-    assert "private sqlite layout" not in response.text
-    assert detail["trace_id"] in caplog.text
-    assert "private sqlite layout exploded" in caplog.text
+    (record,) = [r for r in caplog.records if detail["trace_id"] in r.getMessage()]
+    for output in (
+        response.text,
+        ConsoleFormatter().format(record),
+        JsonlFormatter().format(record),
+    ):
+        assert detail["trace_id"] in output
+        assert marker not in output and private_path not in output
+    assert record.exc_info is None
+    assert "RuntimeError" in record.getMessage()
+    assert "broken" in record.getMessage()
+
+
+@pytest.mark.asyncio
+async def test_upload_cleanup_does_not_log_raw_errors(monkeypatch, caplog) -> None:
+    async def broken_close():
+        raise OSError("private upload path")
+
+    upload = router_module.StarletteUploadFile(io.BytesIO())
+    monkeypatch.setattr(upload, "close", broken_close)
+
+    async def form():
+        return {"unexpected": upload}
+
+    request = SimpleNamespace(
+        form=form, headers={"content-type": "multipart/form-data", "content-length": "1"}
+    )
+    with caplog.at_level("WARNING", logger=router_module.__name__):
+        await router_module._close_multipart_uploads(request, upload)
+        with pytest.raises(router_module.HTTPException) as caught:
+            await router_module._validate_single_word_pdf_form(request)
+    assert caught.value.status_code == 400
+    assert "private upload path" not in caplog.text
+    assert caplog.text.count("OSError") == 2
 
 
 def test_expected_timestamp_is_validated_in_form_and_query_parameters(client) -> None:

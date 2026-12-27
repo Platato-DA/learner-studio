@@ -19,6 +19,7 @@ from deeptutor.services.llm.exceptions import (
 )
 from deeptutor.services.llm.factory import complete_with_config as _factory_complete_with_config
 from deeptutor.services.llm.provider_factory import build_isolated_provider
+from deeptutor.services.llm.utils import clean_thinking_tags
 from deeptutor.services.provider_registry import PROVIDERS, ProviderSpec, find_by_name
 from deeptutor.services.settings.provider_probe import probe_provider, valid_probe_base_url
 
@@ -119,6 +120,7 @@ async def _completion_with_error_capture(config: LLMConfig, **kwargs) -> str:
             reasoning_effort=config.reasoning_effort,
             retry_delays=(),
             allow_image_fallback=False,
+            connection_probe=True,
             **kwargs,
         )
     finally:
@@ -424,7 +426,8 @@ async def check_model_connection(binding: str, model: str, api_key: str, base_ur
                 deeptutor_session_id="studio-setup-test",
                 **get_token_limit_kwargs(config.model, 256),
             )
-        return "connected" if response.strip() else "empty"
+        visible = clean_thinking_tags(response)
+        return "connected" if any(c.isprintable() and not c.isspace() for c in visible) else "empty"
     except Exception as exc:
         # The classifier reads types/statuses internally but the API receives
         # only the fixed token. Provider payloads may contain request URLs or
