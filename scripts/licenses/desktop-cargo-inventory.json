@@ -2,7 +2,7 @@
   "schema_version": 1,
   "generated_by": "cargo metadata --format-version 1 --locked --manifest-path apps/desktop/src-tauri/Cargo.toml",
   "lockfile": "apps/desktop/src-tauri/Cargo.lock",
-  "lock_sha256": "3b69e3c0c1a27168703bca10a265ffebe9e0daab635e5fe650a25a5937f3e9d5",
+  "lock_sha256": "049f0565aa6c23bf3a316e1243f290e11a476c0b0ee138f0355a1fdb09c54f21",
   "workspace_package_count": 497,
   "registry_package_count": 496,
   "packages": [

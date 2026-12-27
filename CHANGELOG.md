@@ -1,5 +1,29 @@
 # Changelog / 更新日志
 
+## v0.9.0-beta.8 / 0.9.0b8 · 2026-12-27
+
+### Run Your Reasoning
+
+- Switch between **Ask** and **Note** in one bar on the study canvas. Below it, three experiments let you predict an outcome, change one condition and compare the results. Try riding all the way home, changing which books count or testing whether a badge guarantees entry. All three work without an API key.
+- A deterministic Python engine checks the examples in [`packs/`](packs/SCHEMA.md). From a source checkout, run `python -m deeptutor.packs check` offline with just the standard library. The checker reports which expected result differs from the calculation.
+
+### Check a passage and return to the same conversation
+
+- Open a new PDF, PowerPoint deck (`.pptx`) or Markdown handout. When the text is readable and a suitable phrase can be located, the self-check hides it automatically. Recall the missing words, then compare them with the original PDF page, extracted slide text or Markdown paragraph. You can also select a phrase yourself. There is no score.
+- When enabled, the course tool `run_reasoning_lab` checks the active account, workspace, course and selected experiment before running it. A single-line activity view (`ActivityRail`) shows what ran and lets you inspect the details.
+- Course and study-library links now check their respective conversation bindings and reopen the requested conversation. Drafts stay in place. An invalid link does not silently start a new conversation or send a message.
+- This update adds no SQLite schema changes or production dependencies.
+
+### 中文摘要
+
+- **运行我的解法**　首页同一输入栏可切换「问助手」与「随手记」。下方三张免密钥实验卡分别用骑行、蓝封书和入场证演示平均速率、条件概率与必要条件。先猜答案，再改一个条件，看看结果如何变化。
+- **离线复算**　在源码仓根目录运行 `python -m deeptutor.packs check`，确定性 Python 引擎只用标准库即可核对 `packs/` 中的示例，并指出预期与实算不符的位置。
+- **讲义自检**　打开陌生的 PDF、PPTX 或 Markdown 讲义，遇到可读取、可定位的合适短语时自动遮词。回忆后，对照 PDF 原页、幻灯片提取文字或 Markdown 原段落核验。也可以手选词语，自检不打分。
+- **课内工具与对话续接**　启用后，`run_reasoning_lab` 会核对账号、工作空间、课程与所选实验。单行活动栏可展开查看执行详情。课程和学习库分别校验会话归属，回到指定对话并保留草稿。无效链接不会自动新建对话或发送消息。
+- 本次更新没有新增 SQLite DDL 或生产依赖。
+
+---
+
 ## v0.9.0-beta.7 / 0.9.0b7 · 2026-12-23
 
 ### Learn first, connect AI on demand, and consolidated settings

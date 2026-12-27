@@ -16,7 +16,7 @@
 
 </details>
 
-Learner Studio 是本地优先的中英双语学习工作台。在[源码版](CONTRIBUTING.md#贡献指南)的「今日学习」里，打开「运行我的解法」下的任意一张卡，先猜答案，再改一个条件重算。公开的 **0.9.0-beta.7** 桌面包尚未包含这些实验。
+Learner Studio 是本地优先的中英双语学习工作台。在 **0.9.0-beta.8** 的「今日学习」里，打开「运行我的解法」下的任意一张卡，先猜答案，再改一个条件重算。三张卡都无需 API 密钥。
 
 ![今日学习的提问和随手记输入栏下方，有骑行、蓝封书和入场证三张实验卡](docs-for-user/images/reasoning/studio.png)
 
@@ -81,7 +81,7 @@ macOS 离线安装与原地升级已通过实机验收。Windows x64 的支持�
 
 ### 2. 公开 Release 实际提供什么
 
-公开 Release 提供 13 件 Apple Silicon macOS 与 Windows x64 离线桌面资产：`Learner-Studio-0.9.0b7-macos-arm64.dmg`、`Learner-Studio-0.9.0b7-macos-arm64.app.tar.gz`、`Learner-Studio-0.9.0b7-windows-x64-setup.exe`、`Learner-Studio-0.9.0b7-windows-x64-portable.zip`、`install-desktop-macos.sh`、启用更新器时的签名/清单文件，以及对应 `.sha256` 校验文件。Release 页不发布 `install-online.sh`、Python wheel、`macos-arm64-py312-core.lock.txt` 或 `RELEASE-COORDINATES.md`；请不要按这些名称下载。
+**0.9.0-beta.8** 的发布清单包含 13 件 Apple Silicon macOS 与 Windows x64 离线桌面资产：`Learner-Studio-0.9.0b8-macos-arm64.dmg`、`Learner-Studio-0.9.0b8-macos-arm64.app.tar.gz`、`Learner-Studio-0.9.0b8-windows-x64-setup.exe`、`Learner-Studio-0.9.0b8-windows-x64-portable.zip`、`install-desktop-macos.sh`、启用更新器时的签名/清单文件，以及对应 `.sha256` 校验文件。Release 页不发布 `install-online.sh`、Python wheel、`macos-arm64-py312-core.lock.txt` 或 `RELEASE-COORDINATES.md`；请不要按这些名称下载。
 
 - **学生：**按[桌面安装指南](docs-for-user/INSTALL-DESKTOP.md)列出的真实桌面文件下载，并在打开或安装前核对 `.sha256` 校验文件。
 - **源码开发者与贡献者：**按[贡献指南](CONTRIBUTING.md)在具备 Python 3.12 与 Node.js 22 LTS 的机器上操作，用 `uv pip install -e ".[dev]"` 安装本检出版，并用 `npm ci --legacy-peer-deps` 安装 Web 依赖。源码工作流是开发路径，不是公开的终端用户安装路径。
