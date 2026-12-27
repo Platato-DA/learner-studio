@@ -164,6 +164,7 @@ it("defaults to keeping uploaded material files and deletes them only after expl
   const checkbox = within(dialog).getByRole("checkbox", {
     name: /Also delete this course's uploaded material files/,
   });
+  await waitFor(() => expect(checkbox).toBeEnabled());
   expect(checkbox).not.toBeChecked();
   expect(dialog).toHaveTextContent("course-materials/course-1/");
 
@@ -186,6 +187,7 @@ it("deletes only the course by default and resets the opt-in when the dialog reo
   let checkbox = within(dialog).getByRole("checkbox", {
     name: /Also delete this course's uploaded material files/,
   });
+  await waitFor(() => expect(checkbox).toBeEnabled());
   expect(checkbox).not.toBeChecked();
   fireEvent.click(checkbox);
   expect(checkbox).toBeChecked();
@@ -196,6 +198,7 @@ it("deletes only the course by default and resets the opt-in when the dialog reo
   checkbox = within(dialog).getByRole("checkbox", {
     name: /Also delete this course's uploaded material files/,
   });
+  await waitFor(() => expect(checkbox).toBeEnabled());
   expect(checkbox).not.toBeChecked();
   fireEvent.click(within(dialog).getByRole("button", { name: "Delete course" }));
 
