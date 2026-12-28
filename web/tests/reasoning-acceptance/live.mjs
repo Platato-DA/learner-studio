@@ -17,6 +17,7 @@ const cards = [
   { id: 'logic.badge', title: /Did every badge|有证就都进了/, change: 'stay_out', answer: [false, true] },
 ]
 const button = (scope, name) => scope.getByRole('button', { name }).first()
+const experimentList = page => page.getByRole('dialog', { name: /^(All experiments|全部实验)$/ })
 const now = () => performance.now()
 const editor = p => p.locator('textarea:not([readonly]):visible,[contenteditable="true"]:visible').last()
 const value = el => el.evaluate(e => e.value ?? e.innerText)
@@ -438,6 +439,12 @@ async function interaction(x, card) {
   const pick = dialog.locator('button[aria-keyshortcuts="' + (card === cards[2] ? 1 : 2) + '"]').first()
   async function predict() {
     await pick.click()
+    await button(dialog, /^(All experiments|全部实验)$/).click()
+    const picker = experimentList(page)
+    await picker.waitFor()
+    await page.keyboard.press('Escape')
+    await picker.waitFor({ state: 'hidden' })
+    assert.equal(await pick.getAttribute('aria-pressed'), 'true', 'Closing the picker lost the prediction')
     return nextReceipt(x, 'reveal', () => button(dialog, /^(Reveal|揭晓)$/).click())
   }
   const result = await predict()
@@ -525,6 +532,128 @@ async function interaction(x, card) {
   await shot('reopened')
   assert.deepEqual(await inventory(x), before, 'Unrequested learning write')
   return { id: card.id, answers: result.comparison.after, ...metrics }
+}
+
+export async function pickerIsolation({ page, ctx, shot }) {
+  await importExample(ctx, 'The outward and return distances are equal.')
+  await page.goto('/studio')
+  await button(page, /^Questions$/).click()
+  const draft = 'Why does the return trip take longer?\nCheck my prediction.'
+  const question = page.locator('[data-open="true"] #studio-doubts textarea')
+  await question.fill(draft)
+  await shot('before')
+
+  const ride = button(page, cards[0].title)
+  const desk = page.locator('[data-mode="full"]')
+  const trigger = button(desk, /^All experiments$/)
+  const lower = desk.locator('aside button[aria-keyshortcuts="1"]')
+  const number = desk.locator('aside input')
+  const picker = experimentList(page)
+  const options = picker.locator('nav button')
+  const focused = target => target.evaluate(el => el === document.activeElement)
+  async function open() {
+    await trigger.click()
+    await picker.waitFor()
+  }
+  async function draftIntact() {
+    assert.equal(await question.count(), 1, 'Question wall closed behind workbench')
+    assert.equal(await question.inputValue(), draft)
+  }
+  async function retained(numeric = false) {
+    await picker.waitFor({ state: 'hidden' })
+    assert(await focused(trigger), 'Focus did not return to All experiments')
+    if (numeric) assert.equal(await number.inputValue(), '42')
+    else assert.equal(await lower.getAttribute('aria-pressed'), 'true', 'Prediction changed behind picker')
+    await draftIntact()
+  }
+  async function exit() {
+    await page.keyboard.press('Escape')
+    await desk.waitFor({ state: 'hidden' })
+    await draftIntact()
+    assert(await focused(ride), 'Focus did not return to the canvas')
+  }
+
+  await ride.click()
+  await lower.click()
+  await trigger.press('Enter')
+  await picker.waitFor()
+  await shot('picker')
+  await page.keyboard.press('Escape')
+  await retained()
+  await exit()
+
+  await ride.click()
+  await lower.click()
+  await open()
+  await page.mouse.click(2, 2)
+  await retained()
+  // Click the actual screen coordinates, bypassing Playwright's occlusion check.
+  for (const control of [button(desk, /^Return$/), desk.locator('aside button[aria-keyshortcuts="2"]')]) {
+    const box = await control.boundingBox()
+    await open()
+    await page.mouse.click(box.x + box.width - 12, box.y + box.height / 2)
+    await retained()
+  }
+  await open()
+  const close = button(picker, /^Close list$/)
+  await picker.getByRole('heading', { name: 'All experiments' }).click()
+  await page.keyboard.press('Shift+Tab')
+  assert(await focused(options.last()), 'Shift+Tab escaped after clicking the title')
+  await page.keyboard.press('Tab')
+  assert(await focused(close), 'Tab escaped the list')
+  await page.keyboard.press('Shift+Tab')
+  assert(await focused(options.last()), 'Shift+Tab escaped the list')
+  await page.keyboard.press('2')
+  await close.click()
+  await retained()
+  await open()
+  await button(picker, cards[0].title).click()
+  await retained()
+
+  await open()
+  await button(picker, /How much of a cube/).press('Enter')
+  await number.waitFor()
+  assert(await focused(trigger), 'Keyboard switch lost focus')
+  await number.fill('42')
+  await open()
+  // A focus attempt that reached the numeric field under the former popover must now fail.
+  await number.focus()
+  assert(await picker.evaluate(el => el.contains(document.activeElement)), 'Numeric field stole focus')
+  await page.keyboard.press('Escape')
+  await retained(true)
+  await exit()
+
+  await ride.click()
+  await lower.waitFor()
+  await open()
+  await button(picker, cards[1].title).click()
+  await desk.getByRole('heading', { name: cards[1].title }).waitFor()
+  await lower.waitFor()
+  assert(await focused(trigger), 'Pointer switch lost focus')
+
+  await lower.click()
+  await open()
+  await options.first().focus()
+  try {
+    await page.keyboard.down('Escape')
+    await retained()
+    const observed = await page.evaluateHandle(() => {
+      const key = {}
+      window.addEventListener('keydown', e => {
+        key.repeatedEscape = e.isTrusted && e.key === 'Escape' && e.repeat
+      }, { capture: true, once: true })
+      return key
+    })
+    await page.keyboard.down('Escape')
+    assert((await observed.jsonValue()).repeatedEscape, 'No trusted Escape repeat')
+    await observed.dispose()
+    await shot('held')
+    await retained()
+  } finally {
+    await page.keyboard.up('Escape')
+  }
+  await exit()
+  await shot('restored')
 }
 
 const historySeed = String.raw`
@@ -1386,6 +1515,7 @@ export async function runLive(c) {
   if (c.base === c.sha) return runVisual(c, scenario)
   corpus(c)
   await scenario('home/command', home)
+  await scenario('interaction/picker', pickerIsolation)
   for (const card of cards) {
     await scenario('cards/' + card.id, x => measureCard(x, card))
     await scenario('interaction/' + card.id, x => interaction(x, card))

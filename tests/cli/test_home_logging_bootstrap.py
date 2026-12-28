@@ -139,8 +139,9 @@ def test_detached_start_uses_custom_home_before_logging_and_stops_cleanly(tmp_pa
     (stub_web / "server.js").write_text(
         "const http = require('http');\n"
         "const server = http.createServer((request, response) => {\n"
-        "  response.writeHead(200, { 'content-type': 'text/plain' });\n"
-        "  response.end('OK');\n"
+        "  response.writeHead(request.url === '/studio' ? 200 : 404, "
+        "{ 'content-type': 'text/html; charset=utf-8' });\n"
+        "  response.end('<html><script src=\"/_next/static/app.js\"></script></html>');\n"
         "});\n"
         "server.listen(Number(process.env.PORT), process.env.HOSTNAME || '127.0.0.1');\n",
         encoding="utf-8",

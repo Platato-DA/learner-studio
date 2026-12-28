@@ -25,6 +25,8 @@ def _inputs(path: Path) -> list[Path]:
             files.append(entry)
             if len(files) > 256:
                 raise OSError("more than 256 JSON files")
+        elif entry.is_symlink():
+            raise OSError("symbolic links are not accepted")
     if not files:
         raise OSError("no JSON files in directory")
     return sorted(files, key=lambda p: p.name)
@@ -97,12 +99,20 @@ def _check(path: Path | None) -> tuple[dict, int]:
     return {"source": source, "results": results, "passed": sum(r["ok"] for r in results)}, status
 
 
+def _print_line(line: str) -> None:
+    try:
+        print(line)
+    except UnicodeEncodeError as exc:
+        # Preserve filenames and JSON pointers even on legacy Windows pipes.
+        print(line.encode(exc.encoding, errors="backslashreplace").decode(exc.encoding))
+
+
 def _print_report(report: dict) -> None:
     for row in report["results"]:
         label = f"{row['id']}@{row['rev']}" if "id" in row else row["file"]
         if row["ok"]:
             before, after = (json.dumps(row[k], separators=(",", ":")) for k in ("before", "after"))
-            print(
+            _print_line(
                 f"PASS {label} before={before} after={after} check={row['oracle']} "
                 f"visibility={row['visibility']} sha256={row['digest']}"
             )
@@ -110,7 +120,7 @@ def _print_report(report: dict) -> None:
             details = " ".join(
                 f"{k}={json.dumps(row[k])}" for k in ("declared", "computed") if k in row
             )
-            print(
+            _print_line(
                 f"FAIL {label} {row['code']} {row.get('pointer', '')} {row['message']} {details}".rstrip()
             )
     print(f"{report['passed']}/{len(report['results'])} PASS source={report['source']}")

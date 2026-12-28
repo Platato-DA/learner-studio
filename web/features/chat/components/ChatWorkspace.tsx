@@ -2826,6 +2826,7 @@ export default function ChatWorkspace({ embedded = false, onClose, deskLibrary, 
           {studioChat && !scopeUnknown ? (
             <StudioChatControls
               embedded={embedded}
+              compact={Boolean(bench)}
               workspace={scopedChatWorkspace}
               sessionId={state.sessionId || sessionIdParam}
               scope={studyScope}
@@ -3026,7 +3027,7 @@ export default function ChatWorkspace({ embedded = false, onClose, deskLibrary, 
                 />
               </div>
             </div>}
-            <div className="flex w-full flex-1 min-h-0 flex-col [@media(max-height:34rem)]:overflow-y-auto">
+            <div className={`flex w-full flex-1 min-h-0 flex-col ${bench ? "overflow-y-auto" : "[@media(max-height:34rem)]:overflow-y-auto"}`}>
               {(taskLaunchMessage || learnerTaskBoard) && <div className="mx-auto w-full max-w-[1008px] px-6">
                 {taskLaunchMessage ? <p role="status" className="my-2 text-sm text-[var(--muted-foreground)]">{taskLaunchMessage} <Link href={scopedUrl("/tasks", state.workspaceId ?? "")} className="underline">{appLanguage.startsWith("zh") ? "我的任务" : "My tasks"}</Link></p> : null}
                 {learnerTaskBoard?.cards.filter(task => (task.workspace_id ?? "") === (state.workspaceId ?? "") && (state.sessionId
@@ -3082,7 +3083,7 @@ export default function ChatWorkspace({ embedded = false, onClose, deskLibrary, 
                 // turn navigator can overlay the left gutter without living
                 // inside the masked scroll container (its top/bottom fade
                 // would clip the rail's ends).
-                <div className="relative flex w-full flex-1 min-h-0 flex-col">
+                <div className={`relative flex w-full flex-1 flex-col ${bench ? "min-h-24 overflow-hidden" : "min-h-0"}`}>
                   <div
                     ref={messagesContainerRef}
                     data-chat-scroll-root="true"
@@ -3099,9 +3100,9 @@ export default function ChatWorkspace({ embedded = false, onClose, deskLibrary, 
                     // header and composer (siblings outside this scrollport) on
                     // classic-scrollbar platforms; plain `stable` would shift it
                     // ~half a scrollbar-width left of them.
-                    className={`w-full flex-1 min-h-0 overflow-y-auto [scrollbar-gutter:stable_both-edges] ${hasMessages ? "pt-6" : "pt-2 pb-6"}`}
+                    className={`w-full flex-1 min-h-0 overflow-y-auto [scrollbar-gutter:stable_both-edges] ${bench ? "py-2" : hasMessages ? "pt-6" : "pt-2 pb-6"}`}
                     style={
-                      hasMessages
+                      hasMessages && !bench
                         ? (() => {
                             // The bottom 40 px of the messages area fades to
                             // transparent so content "dissolves" into the composer

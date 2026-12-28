@@ -1246,6 +1246,14 @@ class TurnExecutor:
                 assistant_events,
                 pending_done_event,
             )
+            if (
+                preliminary_status == "failed"
+                and pending_done_event is not None
+                and pending_done_event.metadata.get("partial_response")
+            ):
+                # Keep the display row for recovery, never replay its partial
+                # text, tool protocol or provider state as a completed answer.
+                assistant_provider_metadata = {"partial_response": True}
             if preliminary_status == "completed" and not assistant_content.strip():
                 from deeptutor.services.prompt.lookup import prompt_text
                 from deeptutor.services.prompt.manager import get_prompt_manager

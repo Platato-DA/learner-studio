@@ -22,8 +22,8 @@ export const viewport: Viewport = {
 };
 
 export const metadata: Metadata = {
-  title: "learner studio · 学习工作台",
-  description: "在自己的电脑上学懂课程、准备考试，或推进一个自学目标。",
+  // The interface language is resolved in I18nClientBridge, which owns the
+  // document title and description across client-side navigations.
   icons: {
     icon: [
       { url: "/learner-studio-16.png", sizes: "16x16", type: "image/png" },

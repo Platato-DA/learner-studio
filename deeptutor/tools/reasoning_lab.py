@@ -23,8 +23,37 @@ from deeptutor.services.reasoning_labs.binding import (
 from deeptutor.services.reasoning_labs.preview import preview_reasoning_lab
 from deeptutor.services.reasoning_labs.registry import BUILTINS
 
-Relation = Literal["auto", "rate", "count", "necessity"]
-_RELATIONS = {"ride.home": "rate", "books.blue": "count", "logic.badge": "necessity"}
+Relation = Literal[
+    "auto",
+    "rate",
+    "count",
+    "necessity",
+    "screening",
+    "case_mix",
+    "selection",
+    "compounding",
+    "volume",
+    "series",
+    "collision",
+    "rounding",
+    "equilibrium",
+    "causation",
+]
+_RELATIONS: dict[str, Relation] = {
+    "ride.home": "rate",
+    "books.blue": "count",
+    "logic.badge": "necessity",
+    "bayes.screening": "screening",
+    "simpson.clinic": "case_mix",
+    "berkson.filter": "selection",
+    "ergodic.gamble": "compounding",
+    "highdim.shell": "volume",
+    "series.rearrangement": "series",
+    "hash.birthday": "collision",
+    "float.cancel": "rounding",
+    "braess.shortcut": "equilibrium",
+    "law.overdetermination": "causation",
+}
 
 
 class LabTurn:
@@ -111,10 +140,10 @@ class RunReasoningLabTool(BaseTool):
         kwargs.pop(TOOL_EVENT_PROJECTION, None)
         kwargs.pop("event_sink", None)
         relation = kwargs.pop("relation", None)
-        if not isinstance(slot, LabTurn) or kwargs or relation not in get_args(Relation):
+        if not isinstance(slot, LabTurn) or kwargs:
             return _status("needs_binding")
         selected = slot.binding["selection"]["origin"]["id"]
-        if relation not in ("auto", _RELATIONS[selected]):
+        if selected not in _RELATIONS or relation not in ("auto", _RELATIONS[selected]):
             return _status("needs_binding")
         # Claim before yielding. Failures and cancellation cannot reopen a spent slot.
         if not slot.claim.acquire(blocking=False):

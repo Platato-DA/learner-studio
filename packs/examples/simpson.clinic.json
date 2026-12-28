@@ -1,0 +1,25 @@
+{
+  "schema": 1,
+  "id": "simpson.clinic",
+  "rev": 1,
+  "locale": "en",
+  "title": "Which clinic has the higher recovery rate?",
+  "profile": "simpson.reversals.v1",
+  "source": {
+    "origin": "original",
+    "credit": "Learner Studio",
+    "licenseRef": "repo",
+    "line": "Two fictional clinics start with equal numbers of mild and severe cases. A then takes more severe cases and B takes more mild cases. Recovery rates within each group stay fixed. What is the ratio of A’s recovery rate to B’s if the two groups count equally?"
+  },
+  "facts": {
+    "patientsPerClinic":100,
+    "mildA":90,"severeA":30,
+    "mildB":80,"severeB":20,
+    "severeShareA":90
+  },
+  "expect": {
+    "before": ["6/5","6/5"],
+    "after": ["18/37","6/5"]
+  },
+  "split": "public_training"
+}

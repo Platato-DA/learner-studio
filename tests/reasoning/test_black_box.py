@@ -23,7 +23,21 @@ from deeptutor.services.reasoning_labs.projection import project
 ROOT = Path(__file__).resolve().parents[2]
 EXAMPLES = ROOT / "packs/examples"
 TRIP, GRID, LOGIC = "ride.home", "books.blue", "logic.badge"
-CHANGES = {TRIP: "home", GRID: "grow_blue", LOGIC: "stay_out"}
+CHANGES = {
+    TRIP: "home",
+    GRID: "grow_blue",
+    LOGIC: "stay_out",
+    "bayes.screening": "lower_prevalence",
+    "berkson.filter": "admit_either",
+    "braess.shortcut": "open_shortcut",
+    "ergodic.gamble": "add_volatility",
+    "float.cancel": "increase_big",
+    "hash.birthday": "add_keys",
+    "highdim.shell": "raise_dimension",
+    "law.overdetermination": "add_cause_b",
+    "series.rearrangement": "rearrange",
+    "simpson.clinic": "shift_case_mix",
+}
 ENDPOINT = "/api/reasoning-labs/preview"
 
 
@@ -100,6 +114,16 @@ def expectations():
         TRIP: (["20", "20"], ["20", str(Q(60, 1 + 3))]),
         GRID: ([pre["candidate"], pre["reference"]], [post["candidate"], post["reference"]]),
         LOGIC: tuple([truth[i]["converse"], truth[i]["necessary"]] for i in (3, 2)),
+        "bayes.screening": (["9/10", "9/10"], ["9/10", "1/12"]),
+        "simpson.clinic": (["6/5", "6/5"], ["18/37", "6/5"]),
+        "berkson.filter": (["1/5", "1/5"], ["1/5", "5/6"]),
+        "ergodic.gamble": (["441/400", "441/400"], ["441/400", "9/10"]),
+        "highdim.shell": (["1/5", "1/5"], ["1/5", "8717049/9765625"]),
+        "series.rearrangement": (["533/840", "533/840"], ["533/840", "353201/360360"]),
+        "hash.birthday": (["1/32", "1/32"], ["3/16", "33976219/67108864"]),
+        "float.cancel": (["1", "1"], ["0", "1"]),
+        "braess.shortcut": (["65", "65"], ["65", "80"]),
+        "law.overdetermination": ([True, True], [False, True]),
     }
 
 
@@ -116,13 +140,29 @@ def question_only(artifact):
             "trip": "kind outKmh backKmh outHours",
             "grid": "kind total starred both blueBefore blueAfter",
             "logic": "kind event required entered badge",
+            "bayes": "kind population sensitivity specificity prevalence",
+            "collider": "kind both aOnly bOnly neither",
+            "braess": "kind commuters ratePerMin fixedMinutes",
+            "ergodicity": "kind gainPct lossPct betPct",
+            "precision": "kind bigBefore bigAfter small precisionDigits",
+            "birthday": "kind buckets itemsAfter",
+            "shell": "kind innerNum innerDen dimAfter",
+            "causation": "kind actorA actorB outcome",
+            "series": "kind groups posPerNeg",
+            "simpson": "kind patientsPerClinic mildA severeA mildB severeB severeShareA",
         }[artifact["view"]["kind"]].split()
     )
     assert set(artifact["response"]) <= {"kind", "unit"}
     assert set(artifact["origin"]) == {"kind", "id", "rev"}
     serialized = json.dumps(artifact, ensure_ascii=False).lower()
+    if artifact["view"]["kind"] in ("trip", "grid", "logic"):
+        assert "expect" not in serialized
     for leak in (
-        "expect",
+        '"expect"',
+        '"labels"',
+        '"explanation"',
+        '"traces"',
+        '"rule_labels"',
         "comparison",
         "answer",
         "oracle",
@@ -163,6 +203,7 @@ def snapshots():
             comparison = frames["reveal"]["comparison"]
             assert comparison["before"] == before and comparison["after"] == after
             result[f"{name}/{lang}"] = frames
+    assert set(result) == {f"{name}/{lang}" for name in CHANGES for lang in ("en", "zh-CN")}
     return result
 
 
@@ -250,7 +291,9 @@ def cli(home, *args, code=0):
 def test_green_red_green(tmp_path):
     home = tmp_path / "unused"
     good = cli(home)
-    assert good["passed"] == 3 and {r["id"] for r in good["results"]} == set(CHANGES)
+    assert good["passed"] == len(good["results"]) == 13 and {
+        r["id"] for r in good["results"]
+    } == set(CHANGES)
     path = tmp_path / f"{TRIP}.json"
     pack = sample(TRIP)
     path.write_text(json.dumps(pack))
@@ -337,7 +380,7 @@ def test_offline_stdlib_no_argument(tmp_path):
         capture_output=True,
         timeout=10,
     )
-    assert result.returncode == 0 and "3/3 PASS" in result.stdout
+    assert result.returncode == 0 and "13/13 PASS" in result.stdout
     assert not list(tmp_path.iterdir())
 
 

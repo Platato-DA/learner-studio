@@ -99,6 +99,7 @@ This revision adds three offline Study Pack examples, a verified preview service
 | `deeptutor/partners/channels/registry.py` | inline source comment | hash comment |
 | `deeptutor/reading/catalog_store.py` | inline source comment | hash comment |
 | `deeptutor/reading/store.py` | inline source comment | hash comment |
+| `deeptutor/runtime/agentic/client.py` | inline source comment | hash comment |
 | `deeptutor/runtime/background_leader.py` | inline source comment | hash comment |
 | `deeptutor/runtime/banner.py` | inline source comment | hash comment |
 | `deeptutor/runtime/bootstrap/builtin_capabilities.py` | inline source comment | hash comment |
@@ -124,8 +125,10 @@ This revision adds three offline Study Pack examples, a verified preview service
 | `deeptutor/services/llm/factory.py` | inline source comment | hash comment |
 | `deeptutor/services/llm/metrics.py` | inline source comment | hash comment |
 | `deeptutor/services/llm/openai_http_client.py` | inline source comment | hash comment |
+| `deeptutor/services/llm/provider_core/base.py` | inline source comment | hash comment |
 | `deeptutor/services/llm/provider_core/codebuddy_provider.py` | inline source comment | hash comment |
 | `deeptutor/services/llm/provider_core/openai_compat_provider.py` | inline source comment | hash comment |
+| `deeptutor/services/llm/provider_core/openai_responses/parsing.py` | inline source comment | hash comment |
 | `deeptutor/services/llm/provider_factory.py` | inline source comment | hash comment |
 | `deeptutor/services/llm/usage_ledger.py` | inline source comment | hash comment |
 | `deeptutor/services/memory/consolidator/prompts/zh/audit_l2.yaml` | inline source comment | hash comment |
@@ -218,6 +221,7 @@ This revision adds three offline Study Pack examples, a verified preview service
 | `scripts/pb_setup.py` | inline source comment | hash comment |
 | `scripts/prepare_web_package.py` | inline source comment | hash comment |
 | `tests/agents/chat/test_agent_loop.py` | inline source comment | hash comment |
+| `tests/agents/chat/test_context_budget.py` | inline source comment | hash comment |
 | `tests/agents/chat/test_kb_seed_context.py` | inline source comment | hash comment |
 | `tests/agents/chat/test_language_prompts.py` | inline source comment | hash comment |
 | `tests/agents/math_animator/test_reasoning_retry.py` | inline source comment | hash comment |
@@ -274,7 +278,9 @@ This revision adds three offline Study Pack examples, a verified preview service
 | `tests/services/config/test_runtime_settings.py` | inline source comment | hash comment |
 | `tests/services/config/test_settings_draft.py` | inline source comment | hash comment |
 | `tests/services/cron/test_cron_tool.py` | inline source comment | hash comment |
+| `tests/services/llm/test_error_mapping.py` | inline source comment | hash comment |
 | `tests/services/llm/test_factory_provider_exec.py` | inline source comment | hash comment |
+| `tests/services/llm/test_openai_responses_parsing.py` | inline source comment | hash comment |
 | `tests/services/llm/test_usage_ledger.py` | inline source comment | hash comment |
 | `tests/services/parsing/test_engines.py` | inline source comment | hash comment |
 | `tests/services/parsing/test_parse_service.py` | inline source comment | hash comment |

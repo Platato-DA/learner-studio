@@ -1,0 +1,20 @@
+{
+  "schema": 1,
+  "id": "highdim.shell",
+  "rev": 1,
+  "locale": "en",
+  "title": "How much of the cube is in its shell?",
+  "profile": "geometry.shell_volume.v1",
+  "source": {
+    "origin": "original",
+    "credit": "Learner Studio",
+    "licenseRef": "repo",
+    "line": "On each axis from −1 to 1, trim one tenth of the full length from each end. Moving from a line to a 10-dimensional cube, what fraction of the volume lies outside the remaining core?"
+  },
+  "facts": {"innerNum":4,"innerDen":5,"dimAfter":10},
+  "expect": {
+    "before": ["1/5","1/5"],
+    "after": ["1/5","8717049/9765625"]
+  },
+  "split": "public_training"
+}

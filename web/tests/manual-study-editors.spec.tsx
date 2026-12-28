@@ -1,14 +1,15 @@
 import { act, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { expect, it, vi } from 'vitest'
 import { PracticeEditor } from '@/components/manual-study/ManualPractice'
+import { StudyLibrary } from '@/components/manual-study/StudyLibrary'
 import { NoteEditor } from '@/components/manual-study/ManualNotes'
 import { clearStudyDraft, manualDraftKey, readStudyDraft } from '@/lib/manual-study-drafts'
 import { ManualStudyError, type ManualExercise } from '@/lib/manual-study-api'
 
-const services = vi.hoisted(() => ({ attempt: vi.fn(), note: vi.fn() }))
+const services = vi.hoisted(() => ({ attempt: vi.fn(), note: vi.fn(), list: vi.fn() }))
 const t = (key: string) => key
 vi.mock('react-i18next', () => ({ useTranslation: () => ({ t, i18n: { language: 'en' } }) }))
-vi.mock('@/lib/manual-study-api', async importOriginal => ({ ...await importOriginal<typeof import('@/lib/manual-study-api')>(), saveManualAttempt: services.attempt, saveManualNote: services.note }))
+vi.mock('@/lib/manual-study-api', async importOriginal => ({ ...await importOriginal<typeof import('@/lib/manual-study-api')>(), saveManualAttempt: services.attempt, saveManualNote: services.note, listManualExercises: services.list }))
 let serial = 0
 const identity = (kind: 'attempt' | 'note' = 'attempt') => ({ account: `editor:${++serial}`, workspace: 'current-workspace', kind })
 const exercise: ManualExercise = { id: 'exercise-1', topic: 'Any subject', question: 'Explain the relationship.', revision: 3, due_at: 100, last_attempt_id: 'prior-answer', attempt_count: 2, updated_at: 1 }
@@ -38,16 +39,65 @@ it('retains the seeded task question, a changed mistake draft, and the authentic
   const saved = vi.fn()
   const view = render(<PracticeEditor identity={owner} question="What does P(A|B) mean?" mistake onDone={vi.fn()} onSaved={saved} />)
   expect(screen.getByLabelText('Question')).toHaveValue('What does P(A|B) mean?')
+  expect(screen.getByLabelText('Tags (comma separated)')).toHaveValue('Mistakes')
   fireEvent.change(screen.getByLabelText('Question'), { target: { value: 'When is P(A|B) defined?' } })
   fireEvent.change(screen.getByLabelText('Correction or reasoning'), { target: { value: 'When P(B) > 0.' } })
   view.unmount()
-  render(<PracticeEditor identity={owner} question="Original text from the task" mistake onDone={vi.fn()} onSaved={saved} />)
+  expect(readStudyDraft(manualDraftKey(owner)).entry?.data.tags).toEqual(['Mistakes'])
+  const restored = render(<PracticeEditor identity={owner} question="Original text from the task" mistake onDone={vi.fn()} onSaved={saved} />)
   expect(screen.getByLabelText('Question')).toHaveValue('When is P(A|B) defined?')
   expect(screen.getByLabelText('Correction or reasoning')).toHaveValue('When P(B) > 0.')
   services.attempt.mockResolvedValue({ attempt: {}, exercise: { ...exercise, due_at: 1 } })
   fireEvent.click(screen.getByRole('button', { name: 'Save practice' }))
   await waitFor(() => expect(saved).toHaveBeenCalledOnce())
   expect(services.attempt).toHaveBeenCalledWith(expect.objectContaining({ tags: ['错题'], question: 'When is P(A|B) defined?' }), owner.workspace)
+  restored.unmount()
+  const submitted = services.attempt.mock.calls[0][0]
+  services.list.mockImplementation(async ({ tags }: { tags: string[] }) => {
+    const items = tags.every(tag => submitted.tags.includes(tag)) ? [{ ...exercise, ...submitted }] : []
+    return { items, total: items.length }
+  })
+  render(<StudyLibrary identity={owner} initialTag="Mistakes" navigate={vi.fn()} />)
+  expect(await screen.findByText(submitted.question)).toBeVisible()
+  expect(screen.getByText(/· Mistakes ·/)).toBeVisible()
+})
+
+it('shows a legacy mistake tag in English and preserves custom tags when editing', async () => {
+  const owner = identity()
+  const previous = { ...exercise, tags: ['错题', 'Custom', 'My mistakes'] }
+  render(<PracticeEditor identity={owner} exercise={previous} onDone={vi.fn()} />)
+  const tags = screen.getByLabelText('Tags (comma separated)')
+  expect(tags).toHaveValue('Mistakes, Custom, My mistakes')
+  fireEvent.change(tags, { target: { value: 'Mistakes，Custom, My mistakes, Algebra' } })
+  expect(tags).toHaveValue('Mistakes，Custom, My mistakes, Algebra')
+  expect(readStudyDraft(manualDraftKey(owner)).entry?.data.tags).toEqual(['Mistakes', 'Custom', 'My mistakes', 'Algebra'])
+  fireEvent.change(screen.getByLabelText('Your answer'), { target: { value: 'A new answer' } })
+  services.attempt.mockResolvedValue({ attempt: {}, exercise })
+  fireEvent.click(screen.getByRole('button', { name: 'Save practice' }))
+  await screen.findByText('Practice saved')
+  expect(services.attempt).toHaveBeenCalledWith(expect.objectContaining({
+    tags: ['错题', 'Custom', 'My mistakes', 'Algebra'],
+  }), owner.workspace)
+})
+
+it.each(['attempt', 'note'] as const)('uses the library filter key when entering Mistakes in a regular %s', async kind => {
+  const owner = identity(kind)
+  const save = kind === 'attempt' ? services.attempt : services.note
+  if (kind === 'attempt') {
+    services.attempt.mockResolvedValue({ attempt: {}, exercise })
+    render(<PracticeEditor identity={owner} onDone={vi.fn()} />)
+    fillPractice()
+  } else {
+    services.note.mockResolvedValue({ id: 'note-1', revision: 1 })
+    render(<NoteEditor identity={owner} notebook={{ id: 'n', name: 'Notes' }} onDone={vi.fn()} onChangeNotebook={vi.fn()} />)
+    fireEvent.change(screen.getByLabelText('Note title'), { target: { value: 'Gravity' } })
+    fireEvent.change(screen.getByLabelText('Note content (Markdown)'), { target: { value: 'Mass and weight' } })
+  }
+  fireEvent.change(screen.getByLabelText('Tags (comma separated)'), { target: { value: 'Mistakes, Mistakes to revisit' } })
+  expect(readStudyDraft(manualDraftKey(owner)).entry?.data.tags).toEqual(['Mistakes', 'Mistakes to revisit'])
+  fireEvent.click(screen.getByRole('button', { name: kind === 'attempt' ? 'Save practice' : 'Save learning note' }))
+  await screen.findByText(kind === 'attempt' ? 'Practice saved' : 'Note saved')
+  expect(save).toHaveBeenCalledWith(expect.objectContaining({ tags: ['错题', 'Mistakes to revisit'] }), owner.workspace)
 })
 
 it('failed practice retries use the original request UUID; a due exercise starts with no old answer', async () => {

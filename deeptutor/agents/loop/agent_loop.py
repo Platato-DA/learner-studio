@@ -80,6 +80,7 @@ from deeptutor.services.llm.multimodal import (
     should_degrade_to_text,
     strip_image_parts_inplace,
 )
+from deeptutor.services.llm.openai_http_client import IncompleteChatStream, checked_chat_chunks
 from deeptutor.services.llm.opencode_go import opencode_session_headers
 from deeptutor.services.llm.request_compat import (
     is_forced_tool_choice_unsupported,
@@ -125,7 +126,7 @@ _STREAM_IDLE_TIMEOUT_SECONDS = 90.0
 
 async def _bounded_stream_chunks(stream: Any):
     """#1421: a connected provider that never produces a chunk must settle."""
-    iterator = stream.__aiter__()
+    iterator = checked_chat_chunks(stream)
     while True:
         try:
             yield await asyncio.wait_for(iterator.__anext__(), _STREAM_IDLE_TIMEOUT_SECONDS)
@@ -818,7 +819,7 @@ class AgentLoop:
             except Exception as exc:
                 from deeptutor.core.capability_protocol import CapabilityPrerequisiteError
 
-                if isinstance(exc, CapabilityPrerequisiteError):
+                if isinstance(exc, (CapabilityPrerequisiteError, IncompleteChatStream)):
                     raise
                 # A mid-loop LLM failure (timeout / transient network) must not
                 # discard a turn that already gathered useful work. Salvage it
@@ -1985,7 +1986,12 @@ class AgentLoop:
                             )
                         )
                     raise
-                can_retry = not output_emitted and attempt < len(_PROVIDER_RETRY_DELAYS)
+                partial_response = bool(output_emitted or text_parts or tool_call_chars)
+                can_retry = (
+                    not partial_response
+                    and not isinstance(exc, IncompleteChatStream)
+                    and attempt < len(_PROVIDER_RETRY_DELAYS)
+                )
                 if can_retry:
                     logger.warning(
                         "provider stream failed before output (attempt %d/%d); retrying: %s",
@@ -2012,7 +2018,6 @@ class AgentLoop:
                     await asyncio.sleep(_PROVIDER_RETRY_DELAYS[attempt])
                     continue
 
-                partial_response = output_emitted
                 if text_parts or reasoning_parts:
                     messages.append(
                         _assistant_round_message(
@@ -2038,7 +2043,7 @@ class AgentLoop:
                         },
                     ),
                 )
-                if isinstance(mapped, LLMTimeoutError):
+                if isinstance(mapped, (LLMTimeoutError, IncompleteChatStream)):
                     mapped.partial_response = partial_response
                     if mapped is exc:
                         raise
@@ -2139,20 +2144,6 @@ class AgentLoop:
                     ),
                 }
             ]
-
-        if finish_reason == "error" and not text and not tool_calls and not output_emitted:
-            # An OpenAI-compatible endpoint may report failure *in band* — a
-            # ``finish_reason`` of "error" on an otherwise well-formed stream —
-            # rather than as an HTTP status. With no text, no tool call and
-            # nothing streamed there is no round to keep, and finishing the turn
-            # on it would end it as a silent empty answer. Raising instead hands
-            # it to the retry path that every other transport failure takes.
-            raise LLMProviderTransportError(
-                self.pipeline._t(
-                    "notices.provider_unavailable",
-                    default="Unable to reach the model provider. Please retry.",
-                ),
-            )
 
         truncated_round = call_kind == "agent_loop_round" and _finish_was_truncated(finish_reason)
         visible_text = "".join(visible_text_parts)
@@ -2388,7 +2379,7 @@ async def _single_chunk_stream(response: Any) -> Any:
                     reasoning_content=getattr(message, "reasoning_content", None),
                     tool_calls=tool_calls or None,
                 ),
-                finish_reason=getattr(choice, "finish_reason", None),
+                finish_reason=getattr(choice, "finish_reason", None) or "stop",
                 provider_specific_fields=getattr(message, "provider_specific_fields", None),
             )
         ],

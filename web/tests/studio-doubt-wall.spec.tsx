@@ -3,6 +3,7 @@ import { beforeEach, expect, it, vi } from 'vitest'
 import type { StudyCourse } from '@/lib/courses-api'
 import type { LearnerDoubt } from '@/lib/learner-doubts-api'
 import { StudioDoubtWall } from '@/features/learner-studio/StudioDoubtWall'
+import { DoubtSheet } from '@/features/learner-studio/canvas/DoubtSheet'
 import { updateRecoveryPrincipal } from '@/lib/recovery-principal'
 
 const fixture = vi.hoisted(() => ({
@@ -48,6 +49,43 @@ beforeEach(() => {
   history.replaceState({}, '', '/studio?dt_workspace=proof')
   updateRecoveryPrincipal({ enabled: false, authenticated: true })
   fixture.list.mockResolvedValue([])
+})
+
+async function draftUnderDialog() {
+  const close = vi.fn()
+  render(<>
+    <DoubtSheet open courses={[course]} workspace="proof" invokerRef={{ current: null }} onClose={close} />
+    <dialog open aria-label="Workbench"><button>All experiments</button><input type="number" /></dialog>
+  </>)
+  await screen.findByText('No open questions right now.')
+  fireEvent.change(screen.getByLabelText('Record a question'), { target: { value: question.text } })
+  return { close, dialog: screen.getByRole('dialog', { name: 'Workbench' }) as HTMLDialogElement }
+}
+
+it('leaves Escape to a native dialog and ignores held or composing keys after it closes', async () => {
+  const { close, dialog } = await draftUnderDialog()
+  for (const control of dialog.querySelectorAll<HTMLElement>('button, input')) {
+    control.focus()
+    expect(fireEvent.keyDown(control, { key: 'Escape' })).toBe(true)
+  }
+  dialog.open = false
+  fireEvent.keyDown(document, { key: 'Escape', repeat: true })
+  fireEvent.keyDown(document, { key: 'Escape', isComposing: true })
+  expect(close).not.toHaveBeenCalled()
+  expect(screen.getByLabelText('Record a question')).toHaveValue(question.text)
+  fireEvent.keyDown(document, { key: 'Escape' })
+  expect(close).toHaveBeenCalledTimes(1)
+})
+
+it.each(['another page', 'the sheet alone'])('reserves only the workbench Back for its dialog, then closes on Back with %s', async next => {
+  const { close, dialog } = await draftUnderDialog()
+  fireEvent(window, new PopStateEvent('popstate'))
+  expect(close).not.toHaveBeenCalled()
+  expect(screen.getByLabelText('Record a question')).toHaveValue(question.text)
+  if (next === 'another page') history.replaceState({}, '', '/courses')
+  else dialog.open = false
+  fireEvent(window, new PopStateEvent('popstate'))
+  expect(close).toHaveBeenCalledTimes(1)
 })
 
 it('records a question with provenance and opens study by id, then resolves and reopens it', async () => {

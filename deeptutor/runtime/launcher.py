@@ -6,6 +6,7 @@ from __future__ import annotations
 import atexit
 from dataclasses import dataclass
 import hashlib
+from http.client import HTTPException
 import json
 import logging
 import os
@@ -588,7 +589,7 @@ def _prompt_new_ports(
         default=_suggest_free_port(backend_port + 1, {frontend_port})
         if backend_occupied
         else backend_port,
-        taken={frontend_port} if check_frontend else set(),
+        taken={frontend_port},
     )
     new_frontend = frontend_port
     if check_frontend:
@@ -707,6 +708,14 @@ def _owned_orphan_started_at(
     return None
 
 
+def _require_distinct_ports(backend_port: int, frontend_port: int) -> None:
+    if backend_port == frontend_port:
+        raise SystemExit(
+            "Backend and frontend ports must be different. "
+            f"Use --port to choose a frontend port other than {backend_port}."
+        )
+
+
 def _resolve_port_conflicts(
     *,
     backend_port: int,
@@ -729,6 +738,7 @@ def _resolve_port_conflicts(
         interactive = sys.stdin is not None and sys.stdin.isatty()
     reclaimed = False
     while True:
+        _require_distinct_ports(backend_port, frontend_port)
         roles = [("start.backend", backend_port)]
         if check_frontend:
             roles.append(("start.frontend", frontend_port))
@@ -832,20 +842,28 @@ def _wait_for_http(
             return
         if process is not None and process.process.poll() is not None:
             raise RuntimeError(_t("start.exited", name=name, code=process.process.returncode))
-        try:
-            with _LOOPBACK_OPENER.open(url, timeout=1):  # noqa: S310  # nosec B310 - loopback health-check URL constructed by caller
-                _log(_t("start.ready", name=name))
-                return
-        except (urlerror.URLError, TimeoutError, OSError):
-            time.sleep(0.5)
+        if _http_ready(url, timeout=1):
+            _log(_t("start.ready", name=name))
+            return
+        time.sleep(0.5)
     raise RuntimeError(_t("start.not_ready", name=name, timeout=timeout, env=env_name))
 
 
 def _http_ready(url: str, *, timeout: float) -> bool:
     try:
-        with _LOOPBACK_OPENER.open(url, timeout=timeout):  # noqa: S310  # nosec B310 - loopback health check
-            return True
-    except (urlerror.URLError, TimeoutError, OSError):
+        with _LOOPBACK_OPENER.open(url, timeout=timeout) as response:  # noqa: S310  # nosec B310 - loopback health check
+            target = urlparse.urlsplit(url)
+            if target.path != "/studio":
+                return True
+            # The backend also serves HTTP 200 at its root. Require the Next.js
+            # page on this origin before advertising the frontend as ready.
+            return (
+                response.status == 200
+                and urlparse.urlsplit(response.url).netloc == target.netloc
+                and response.headers.get_content_type() == "text/html"
+                and b"/_next/static/" in response.read(64 * 1024)
+            )
+    except (urlerror.URLError, TimeoutError, OSError, HTTPException):
         return False
 
 
@@ -1788,6 +1806,10 @@ def start(
     language = resolve_language()
     _ACTIVE_LABELS = labels_for(language)
     if detach:
+        from deeptutor.services.config import load_launch_settings
+
+        settings = load_launch_settings(runtime_home)
+        _require_distinct_ports(settings.backend_port, port or settings.frontend_port)
         _launch_detached(runtime_home, dev=dev, open_browser=open_browser, host=host, port=port)
         return
 
@@ -1822,19 +1844,20 @@ def start(
     from deeptutor.services.setup import init_user_directories
 
     init_user_directories(runtime_home)
+    ensure_runtime_settings_files()
+    settings = load_launch_settings(runtime_home)
+    backend_port = settings.backend_port
+    frontend_port = port if port is not None else settings.frontend_port
+    _require_distinct_ports(backend_port, frontend_port)
     pid_path = launcher_pid_path(runtime_home)
     write_launcher_pid(pid_path, os.getpid())
     # Port-conflict and readiness failures can return before the supervised
     # cleanup closure exists; the pid file must still not outlive this process.
     atexit.register(lambda: cleanup_launcher_pid(pid_path, os.getpid()))
-    ensure_runtime_settings_files()
-    settings = load_launch_settings(runtime_home)
     backend_workers = max(1, int(load_system_settings().get("backend_workers") or 1))
     runtime_env = export_runtime_settings_to_env(overwrite=True)
     auth_enabled = bool(load_auth_settings()["enabled"])
 
-    backend_port = settings.backend_port
-    frontend_port = port if port is not None else settings.frontend_port
     backend_url = _loopback_url(host, backend_port)
     api_base = (
         runtime_env.get("NEXT_PUBLIC_API_BASE_EXTERNAL")
@@ -2079,14 +2102,6 @@ def start(
         if existing_frontend is not None:
             pid = existing_frontend.pid if existing_frontend.pid is not None else "unknown"
             _log(_t("start.reusing_frontend", url=frontend_url, pid=pid))
-            _wait_for_http(
-                name=_t("start.frontend"),
-                url=frontend_url,
-                process=None,
-                timeout=FRONTEND_READY_TIMEOUT,
-                env_name=FRONTEND_READY_TIMEOUT_ENV,
-                should_stop=should_stop,
-            )
         else:
             _log(_t("start.starting_frontend"))
             web = _spawn(
@@ -2097,14 +2112,14 @@ def start(
                 share_process_group=desktop,
             )
             processes.append(web)
-            _wait_for_http(
-                name=_t("start.frontend"),
-                url=f"{frontend_url}/",
-                process=web,
-                timeout=FRONTEND_READY_TIMEOUT,
-                env_name=FRONTEND_READY_TIMEOUT_ENV,
-                should_stop=should_stop,
-            )
+        _wait_for_http(
+            name=_t("start.frontend"),
+            url=urlparse.urljoin(frontend_url, "/studio"),
+            process=web,
+            timeout=FRONTEND_READY_TIMEOUT,
+            env_name=FRONTEND_READY_TIMEOUT_ENV,
+            should_stop=should_stop,
+        )
         if should_stop():
             return
         _complete_restarted_update(runtime_home)

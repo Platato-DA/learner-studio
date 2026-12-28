@@ -146,7 +146,9 @@ pub fn wait_ready(
             }
         };
         if let Some(payload) = ready {
-            if backend(payload.backend_url.as_str()) {
+            if backend(payload.backend_url.as_str())
+                && http_get_success(&payload.studio_url, Duration::from_millis(1200)).is_ok()
+            {
                 // The file contains a one-time sign-in credential. It is consumed
                 // here and must not remain in a shared temporary directory.
                 let _ = fs::remove_file(path);
@@ -172,6 +174,58 @@ pub fn stop_sidecar(sidecar: SharedSidecar) {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use std::io::{BufRead, BufReader, Write};
+    use std::net::{TcpListener, TcpStream};
+
+    #[test]
+    fn ready_requires_a_studio_page_after_backend_health() {
+        let path = std::env::temp_dir().join(format!("studio-test-{}.json", std::process::id()));
+        for (kind, body, valid) in [
+            ("application/json", r#"{"status":"ok"}"#, false),
+            ("text/html", "<html>Unavailable</html>", false),
+            (
+                "text/html; charset=utf-8",
+                r#"<script src="/_next/static/app.js"></script>"#,
+                true,
+            ),
+        ] {
+            let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+            let addr = listener.local_addr().unwrap();
+            let payload = serde_json::json!({
+                "url": format!("http://{addr}"),
+                "bootstrap_url": format!("http://{addr}/api/auth/local-bootstrap?token=test"),
+                "backend_url": "http://127.0.0.1:8001",
+                "frontend_port": addr.port(),
+                "backend_port": 8001,
+                "launcher_pid": 123
+            });
+            fs::write(&path, payload.to_string()).unwrap();
+            let server = std::thread::spawn(move || {
+                let (stream, _) = listener.accept().unwrap();
+                let request: Vec<_> = BufReader::new(&stream)
+                    .lines()
+                    .map_while(Result::ok)
+                    .take_while(|line| !line.is_empty())
+                    .collect();
+                if !request.is_empty() {
+                    write!(
+                        &stream,
+                        "HTTP/1.1 200 OK\r\nContent-Type: {kind}\r\n\r\n{body}"
+                    )
+                    .unwrap();
+                }
+                request
+            });
+            let ready = wait_ready(&path, |_| true, || false, Duration::from_millis(300));
+            // Unblock accept even if a regression skipped the frontend probe.
+            drop(TcpStream::connect(addr));
+            let request = server.join().unwrap();
+            assert_eq!(ready.is_ok(), valid, "{body}");
+            assert!(request[0].starts_with("GET /studio HTTP/"));
+            assert!(request.contains(&format!("Host: {addr}")));
+            assert!(!path.exists());
+        }
+    }
 
     #[test]
     fn missing_ready_file_is_none() {

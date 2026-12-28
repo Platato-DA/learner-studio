@@ -12,14 +12,15 @@ import {
   safeDecodeURIComponent,
 } from "../lib/markdown-display";
 
-test("repairChineseEmphasis repairs punctuation boundaries only for Chinese", () => {
+test("repairChineseEmphasis repairs Chinese punctuation boundaries in any interface language", () => {
   assert.equal(repairChineseEmphasis("中文*，重点*", "zh-CN"), "中文 *，重点*");
   assert.equal(
     repairChineseEmphasis("中文**，重点**", "zh"),
     "中文 **，重点**",
   );
-  assert.equal(repairChineseEmphasis("中文*，重点*", "en"), "中文*，重点*");
-  assert.equal(repairChineseEmphasis("中文*，重点*"), "中文*，重点*");
+  assert.equal(repairChineseEmphasis("中文*，重点*", "en"), "中文 *，重点*");
+  assert.equal(repairChineseEmphasis("中文*，重点*"), "中文 *，重点*");
+  assert.equal(repairChineseEmphasis("**Note:**important", "en"), "**Note:**important");
 });
 
 test("repairChineseEmphasis balances the opposite delimiter when exactly one boundary is repaired", () => {

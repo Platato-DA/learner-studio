@@ -2933,7 +2933,16 @@ class SQLiteSessionStore:
     async def get_messages_for_context(
         self, session_id: str, leaf_message_id: int | None = None
     ) -> list[dict[str, Any]]:
-        return await self._run(self._get_messages_for_context_sync, session_id, leaf_message_id)
+        rows = await self._run(self._get_messages_for_context_sync, session_id, leaf_message_id)
+        return [
+            row
+            for row in rows
+            if not (
+                row["role"] == "assistant"
+                and isinstance(row["metadata"], dict)
+                and row["metadata"].get("partial_response") is True
+            )
+        ]
 
     # Imported conversations live in the same tables as native chats (so the
     # chat loop can re-open and continue them) but carry an ``imported_`` id

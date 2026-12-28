@@ -129,15 +129,72 @@ class LabPackOrigin(BaseModel):
     model_config = ConfigDict(extra="forbid", strict=True, frozen=True)
 
     kind: Literal["pack"]
-    id: Literal["ride.home", "books.blue", "logic.badge"] = Field(title="Lab pack ID")
+    id: Literal[
+        "ride.home",
+        "books.blue",
+        "logic.badge",
+        "bayes.screening",
+        "berkson.filter",
+        "braess.shortcut",
+        "ergodic.gamble",
+        "float.cancel",
+        "hash.birthday",
+        "highdim.shell",
+        "law.overdetermination",
+        "series.rearrangement",
+        "simpson.clinic",
+    ] = Field(title="Lab pack ID")
     rev: int = Field(ge=1)
 
 
 LabChange = Literal[
-    "home", "equal_time", "grow_blue", "swap_given", "stay_out", "enter_without_badge"
+    "home",
+    "equal_time",
+    "grow_blue",
+    "swap_given",
+    "stay_out",
+    "enter_without_badge",
+    "lower_prevalence",
+    "admit_either",
+    "open_shortcut",
+    "add_volatility",
+    "increase_big",
+    "add_keys",
+    "raise_dimension",
+    "add_cause_b",
+    "rearrange",
+    "shift_case_mix",
 ]
 LabRule = Literal[
-    "simple_mean", "fixed_time", "total_rate", "reverse", "given", "converse", "necessary", "iff"
+    "simple_mean",
+    "fixed_time",
+    "total_rate",
+    "reverse",
+    "given",
+    "converse",
+    "necessary",
+    "iff",
+    "sensitivity",
+    "positive_predictive_value",
+    "given_a",
+    "pool_rate",
+    "social_optimum",
+    "nash_equilibrium",
+    "ensemble_mean",
+    "time_compound",
+    "add_first",
+    "cancel_first",
+    "linear",
+    "single_target",
+    "any_pair",
+    "linear_shell",
+    "volume_shell",
+    "but_for",
+    "ness",
+    "order_invariant",
+    "rearranged_sum",
+    "pooled",
+    "equal_weights",
 ]
 
 

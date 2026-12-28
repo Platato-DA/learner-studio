@@ -86,11 +86,12 @@ _PARAGRAPH_LEAD = re.compile(r"^[\s>*_\-]+")
 #: not. Rounding slack comes from the claim's own precision; vaguer numerals
 #: (a few, several, most) are not extracted and are left unchecked rather
 #: than silently blocking the paragraph.
+_NUMERIC_WIDTH = str.maketrans("０１２３４５６７８９．％", "0123456789.%")
 _NUMBER_PATTERN = re.compile(
     r"[-+±]?\d[\d,]*(?:\.\d+)?"
-    r"(?:\s*(?:%|percent\b|°[CFK]?|kHz|MHz|Hz|ms|s|kg|mg|g|km|cm|mm|m|kPa|MPa|Pa|kN|N|kJ|J"
-    r"|kW|W|V|A|mol|px|pt|em|rem|x"
-    r"|次|个|种|名|位|条|项|年|月|日|岁|层|倍|分|秒|小时|天))?"
+    r"(?:\s*(?:%|percent\b|°[CFK]?|(?:kHz|MHz|Hz|ms|s|kg|mg|g|km|cm|mm|m|kPa|MPa|Pa|kN|N|kJ|J"
+    r"|kW|W|V|A|mol|px|pt|em|rem|x)(?![A-Za-z])"
+    r"|次|个|种|人|名|位|条|项|年|月|日|岁|层|倍|分|秒|小时|天))?"
 )
 _FRACTION_PATTERN = re.compile(r"(?<![\d/])\d[\d,]*(?:\.\d+)?\s*/\s*\d[\d,]*(?:\.\d+)?(?![\d/])")
 #: Fractions spelled in words — "a third", "three tenths", "three quarters" —
@@ -978,14 +979,17 @@ def _cn_int(token: str) -> float:
     return float(tens * 10 + ones)
 
 
-def _parse_number(raw: str) -> tuple[float, float, bool] | None:
-    """A digit-written number as (value, rounding slack, vague).
+@dataclass(frozen=True)
+class _Quantity:
+    value: float
+    slack: float
+    vague: bool = False
+    unit: str = ""
 
-    Percentages normalize to their fraction (30% → 0.3) with the slack scaled
-    the same way; other units only decorate the value and are ignored.
-    """
+
+def _parse_number(raw: str) -> _Quantity | None:
+    """Scale percentages to fractions but retain explicit units for comparison."""
     text = raw.strip()
-    percent = text.endswith("%") or bool(re.search(r"percent\s*$", text, re.IGNORECASE))
     head = re.match(r"[-+±]?\d[\d,]*(?:\.\d+)?", text)
     if head is None:
         return None
@@ -996,14 +1000,18 @@ def _parse_number(raw: str) -> tuple[float, float, bool] | None:
         return None
     decimals = len(core.lstrip("+-").partition(".")[2])
     slack = 0.5 * (10**-decimals)
-    if percent:
+    unit = text[head.end() :].strip()
+    if unit in {"%", "percent"}:
         value /= 100.0
         slack /= 100.0
-    return (value, slack, False)
+        unit = "%"
+    elif unit in {"名", "位"}:
+        unit = "人"
+    return _Quantity(value, slack, unit=unit)
 
 
-def _numeric_items(text: str) -> list[tuple[float, float, bool]]:
-    """Numbers a text asserts, as (value, slack, vague) triples.
+def _numeric_items(text: str) -> list[_Quantity]:
+    """Numbers a text asserts, with their units and rounding tolerances.
 
     ``slack`` is the writer's own rounding tolerance: half a unit of the last
     written digit for numerals, the wider ``_WORD_SLACK`` for spelled-out and
@@ -1012,19 +1020,20 @@ def _numeric_items(text: str) -> list[tuple[float, float, bool]]:
     lend their slack to a claim; digit evidence contributes just its relative
     tolerance, so a quote of "2.4" does not excuse a claim of "2.5".
     """
-    items: list[tuple[float, float, bool]] = []
+    text = text.translate(_NUMERIC_WIDTH)
+    items: list[_Quantity] = []
     fraction_spans: list[tuple[int, int]] = []
     for match in _FRACTION_PATTERN.finditer(text):
         numerator = _parse_number(match.group(0).partition("/")[0])
         denominator = _parse_number(match.group(0).rpartition("/")[2])
-        if numerator and denominator and denominator[0]:
-            items.append((numerator[0] / denominator[0], _WORD_SLACK, True))
+        if numerator and denominator and denominator.value:
+            items.append(_Quantity(numerator.value / denominator.value, _WORD_SLACK, True))
             fraction_spans.append(match.span())
     for match in _CN_FRACTION_PATTERN.finditer(text):
         numerator = _cn_int(match.group("num"))
         denominator = _cn_int(match.group("den"))
         if numerator and denominator:
-            items.append((numerator / denominator, _WORD_SLACK, True))
+            items.append(_Quantity(numerator / denominator, _WORD_SLACK, True))
             fraction_spans.append(match.span())
     word_fraction_spans: list[tuple[int, int]] = []
     for match in _WORD_FRACTION_PATTERN.finditer(text):
@@ -1032,21 +1041,21 @@ def _numeric_items(text: str) -> list[tuple[float, float, bool]]:
         numerator = _WORD_NUMERATORS.get(words[0], 0.0)
         denominator = _WORD_DENOMINATORS.get(words[-1], 0.0)
         if numerator and denominator:
-            items.append((numerator / denominator, _WORD_SLACK, True))
+            items.append(_Quantity(numerator / denominator, _WORD_SLACK, True))
             word_fraction_spans.append(match.span())
     for match in _WORD_UNARY_PATTERN.finditer(text):
         # "three halves" is 1.5, not a separate claim of 0.5: the bare-word
         # form only counts where the longer fraction form did not consume it.
         if any(s <= match.start() and match.end() <= e for s, e in word_fraction_spans):
             continue
-        items.append((0.5, _WORD_SLACK, True))
+        items.append(_Quantity(0.5, _WORD_SLACK, True))
     for match in _CN_CHENG_PATTERN.finditer(text):
         char = match.group(0)[0]
         digit = 10.0 if char == "十" else float(_CN_DIGITS.get(char, 0))
         if digit:
-            items.append((digit / 10.0, _WORD_SLACK, True))
+            items.append(_Quantity(digit / 10.0, _WORD_SLACK, True))
     for _ in _CN_HALF_PATTERN.finditer(text):
-        items.append((0.5, _WORD_SLACK, True))
+        items.append(_Quantity(0.5, _WORD_SLACK, True))
     for match in _NUMBER_PATTERN.finditer(text):
         # Digits in identifiers such as CS101 or RFC8417 are part of the
         # name. Quantities, including numbers next to a Chinese unit, still count.
@@ -1060,20 +1069,23 @@ def _numeric_items(text: str) -> list[tuple[float, float, bool]]:
     return items
 
 
-def _numeric_claim_backed(
-    claim: tuple[float, float, bool],
-    evidence: list[tuple[float, float, bool]],
-) -> bool:
+def _numeric_claim_backed(claim: _Quantity, evidence: list[_Quantity]) -> bool:
     """Whether some cited number carries this claim within its own precision."""
-    value, slack, _ = claim
-    for e_value, e_slack, e_vague in evidence:
+    for item in evidence:
+        if claim.unit and item.unit and claim.unit != item.unit:
+            continue
+        # A head count is exact, including when the table gives just the integer.
+        if "人" in (claim.unit, item.unit):
+            if claim.value == item.value:
+                return True
+            continue
         tolerance = max(
-            0.005 * abs(e_value),
-            slack,
-            e_slack if e_vague else 0.0,
+            0.005 * abs(item.value),
+            claim.slack,
+            item.slack if item.vague else 0.0,
             1e-9,
         )
-        if abs(value - e_value) <= tolerance:
+        if abs(claim.value - item.value) <= tolerance:
             return True
     return False
 
@@ -1269,7 +1281,10 @@ _PREDICATION = re.compile(
     r"^(?P<subject>.+?)(?P<relation>\b(?:is|are|was|were|has|have|requires?|contains?|carries|must)\b|必须|需要|属于|保存|包含|带|是|为)(?P<object>.+)$",
     re.I,
 )
-_NEGATION = re.compile(r"\b(?:not|never|no)\b|不必|不是|不能|不|非|未", re.I)
+_NEGATION = re.compile(
+    r"\b(?:not|never|no)\b|不必|不是|不能|并?没有|并未|从未|未曾|未能|没|不|非|未", re.I
+)
+_NEGATED_COUNT = re.compile(rf"(\d+[人名位])(?:{_NEGATION.pattern})([\u3400-\u9fff]{{2}})")
 
 
 _GENERIC_SOURCE_WORDS = frozenset(
@@ -1490,6 +1505,7 @@ def source_wording(text: str, quotes: Sequence[str], *, previous: str = "") -> t
     """Separate literal source text from a model explanation linked to it."""
 
     def comparable(value: str) -> str:
+        value = value.translate(_NUMERIC_WIDTH)
         value = re.sub(r"^\s*(?:[-*+>]\s+|\d+[.)]\s+)", "", value.strip())
         return re.sub(r"\s+", " ", _paragraph_body(value)).strip(" 。.!！?？").casefold()
 
@@ -1536,14 +1552,26 @@ def source_wording(text: str, quotes: Sequence[str], *, previous: str = "") -> t
     sentences = [comparable(unit) for unit in units]
 
     def positive_shape(value: str) -> str:
+        value = re.sub(r"并?没(?=有\s*\d)", "", value)
         value = value.replace("不必", "必须").replace("不能", "能").replace("不是", "是")
         return _NEGATION.sub("", value).replace(" ", "")
 
+    def inverted_polarity(sentence: str) -> bool:
+        negative_claim = bool(_NEGATION.search(claim))
+        if negative_claim == bool(_NEGATION.search(sentence)):
+            return False
+        if positive_shape(claim) == positive_shape(sentence):
+            return True
+        # A page lead-in or an extra object can hide the same contradiction
+        # ("30人通过" versus "30人未通过考核"). Compare the counted predicate too.
+        negative, affirmative = (claim, sentence) if negative_claim else (sentence, claim)
+        counted = _NEGATED_COUNT.search(negative.replace(" ", ""))
+        return bool(
+            counted and re.search(rf"(?<!\d){counted[1]}{counted[2]}", affirmative.replace(" ", ""))
+        )
+
     relation = _PREDICATION.match(claim)
     for sentence in sentences:
-        inverted = bool(_NEGATION.search(claim)) != bool(
-            _NEGATION.search(sentence)
-        ) and positive_shape(claim) == positive_shape(sentence)
         source = _PREDICATION.match(sentence)
         changed_subject = bool(
             relation
@@ -1552,7 +1580,7 @@ def source_wording(text: str, quotes: Sequence[str], *, previous: str = "") -> t
             and relation["relation"] == source["relation"]
             and relation["object"].strip() == source["object"].strip()
         )
-        if inverted or changed_subject:
+        if inverted_polarity(sentence) or changed_subject:
             return "\n\n".join(
                 "> " + quote.replace("\n", "\n> ") for quote in originals
             ), "source_excerpt"
@@ -1707,6 +1735,11 @@ def _anchored_parts(
             )
             judged.append((sentence, selected, decision))
     if all(selected for _, selected, _ in judged) and approved:
+        # An excerpt replaces the entire claim with its cited wording. Reusing
+        # the paragraph here would silently reinstate the inverted sentence.
+        for _, selected, decision in judged:
+            if decision == "source_excerpt":
+                return [(text, selected, decision)]
         return [(text, approved, basis)]
     # Do not move a trailing marker backwards across a rejected ending or a
     # change of source. An unsupported detail inside the same cited span can
@@ -1734,9 +1767,87 @@ def _anchored_parts(
     )
 
 
+def _table_cells(text: str) -> Iterable[tuple[str, str, list[_Quantity]]]:
+    """Read Markdown and Office pipe tables, plus repeated label/value lines."""
+    if "|" not in text and "\n" not in text:
+        return
+    headings: list[str] = []
+    for line in text.translate(_NUMERIC_WIDTH).splitlines():
+        if "|" in line:
+            label, *cells = [cell.strip(" \t*_") for cell in line.strip().strip("|").split("|")]
+            if not cells or re.fullmatch(r":?-+:?", label) or label.count("(") != label.count(")"):
+                continue
+        elif pair := re.fullmatch(r"(\S+)\s+(\d+(?:\.\d+)?%?)", line.strip()):
+            label, cells = pair[1], [pair[2]]
+        else:
+            headings = []
+            continue
+        values = [_numeric_items(cell) for cell in cells]
+        if not any(values):
+            headings = cells
+            continue
+        for i, numbers in enumerate(values):
+            if not label or not numbers:
+                continue
+            heading = headings[i] if i < len(headings) else ""
+            if heading == "人数" and cells[i].isdigit():
+                numbers = [_Quantity(numbers[0].value, 0, unit="人")]
+            yield label, heading, numbers
+
+
+def _table_numbers_supported(text: str, quotes: Sequence[str]) -> bool:
+    """Bind a named row to its own values, including when restated as prose."""
+    rows: dict[str, list[_Quantity]] = {}
+    cells: dict[tuple[str, str], list[_Quantity]] = {}
+    for quote in quotes:
+        for label, heading, numbers in _table_cells(quote):
+            rows.setdefault(label, []).extend(numbers)
+            if heading:
+                cells.setdefault((label, heading), []).extend(numbers)
+    if not rows:
+        return True
+    for label, heading, claims in _table_cells(text):
+        if label in rows:
+            expected = cells.get((label, heading), rows[label])
+            if not all(_numeric_claim_backed(claim, expected) for claim in claims):
+                return False
+
+    # Prefer the whole label if one label is a prefix of another. A new
+    # label or clause ends the preceding row's scope.
+    labels = "|".join(
+        re.escape(label) for label in sorted(rows, key=len, reverse=True) if not label.isdigit()
+    )
+    if not labels:
+        return True
+    pattern = re.compile(rf"(?<![a-zA-Z])(?:{labels})(?![a-zA-Z])")
+    for clause in re.split(r"[，。！？；;\n]|,(?!\d)", text.translate(_NUMERIC_WIDTH)):
+        if "|" in clause:
+            continue
+        matches = list(pattern.finditer(clause))
+        if len(matches) > 1 and "分别" in clause[matches[-1].end() :]:
+            claims = _numeric_items(clause[matches[-1].end() :])
+            if len(claims) != len(matches) or not all(
+                _numeric_claim_backed(claim, rows[match[0]])
+                for match, claim in zip(matches, claims)
+            ):
+                return False
+            continue
+        for index, match in enumerate(matches):
+            end = matches[index + 1].start() if index + 1 < len(matches) else len(clause)
+            for claim in _numeric_items(clause[match.end() : end]):
+                if not _numeric_claim_backed(claim, rows[match[0]]):
+                    return False
+    return True
+
+
+# Match a whole page number or flag the first overlong element in a list.
+# A long zero-padded locator must not fall back to matching a data value.
+_PAGE_NUMBER = r"\d{1,8}(?!\d)"
 _PAGE_LOCATOR = re.compile(
-    r"第\s*\d+(?:\s*(?:[-–—~至到、,，和及])\s*第?\s*\d+)*\s*[页頁]"
-    r"|\b(?:pages?|pp?\.|slides?)\s*\d+(?:\s*(?:[-–—,]|and|to)\s*\d+)*",
+    rf"第\s*(?:{_PAGE_NUMBER}\s*[-–—~至到、,，和及]\s*第?\s*)*"
+    rf"(?:{_PAGE_NUMBER}\s*[页頁]|(?P<long_cn>\d{{9}}))"
+    rf"|\b(?:pages?|pp?\.|slides?)\s*(?:{_PAGE_NUMBER}\s*(?:[-–—,]|and|to)\s*)*"
+    rf"(?:{_PAGE_NUMBER}|(?P<long_en>\d{{9}}))",
     re.I,
 )
 
@@ -1753,14 +1864,19 @@ def numeric_claims_supported(
     """
     if pages is not None:
         for locator in _PAGE_LOCATOR.finditer(text):
-            if any(int(number) not in pages for number in re.findall(r"\d+", locator[0])):
+            if locator.lastgroup or any(
+                int(number) not in pages for number in re.findall(_PAGE_NUMBER, locator[0])
+            ):
                 return False
         text = _PAGE_LOCATOR.sub(" ", text)
     claims = _numeric_items(text)
     if not claims:
         return True
-    evidence = [item for quote in quotes for item in _numeric_items(quote)]
-    return all(_numeric_claim_backed(claim, evidence) for claim in claims)
+    sources = list(quotes)
+    evidence = [item for quote in sources for item in _numeric_items(quote)]
+    return all(
+        _numeric_claim_backed(claim, evidence) for claim in claims
+    ) and _table_numbers_supported(text, sources)
 
 
 def review_answer(

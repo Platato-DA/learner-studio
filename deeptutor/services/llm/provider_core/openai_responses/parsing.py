@@ -1,3 +1,4 @@
+# Modified for Learner Studio (upstream DeepTutor v1.6.15); see NOTICE and MODIFICATIONS.md.
 """Parse Responses API SSE streams and SDK response objects."""
 
 from __future__ import annotations
@@ -322,11 +323,21 @@ def _response_error_detail(event: Any) -> str:
     return str(_field(event, "message") or event)
 
 
+def _check_stream_error(event: Any) -> None:
+    if (
+        _response_field(event, "type") in {"error", "response.failed", "response.cancelled"}
+        or _response_field(event, "error") is not None
+    ):
+        raise RuntimeError(f"Response failed: {_response_error_detail(event)[:500]}")
+
+
 async def iter_sse(response: httpx.Response) -> AsyncGenerator[dict[str, Any], None]:
     """Yield parsed JSON events from a Responses API SSE stream."""
     buffer: list[str] = []
 
     def _flush() -> dict[str, Any] | None:
+        if any(line.startswith("event:") and line[6:].strip() == "error" for line in buffer):
+            raise RuntimeError("Response failed: stream error")
         data_lines = [line[5:].strip() for line in buffer if line.startswith("data:")]
         buffer.clear()
         if not data_lines:
@@ -336,9 +347,8 @@ async def iter_sse(response: httpx.Response) -> AsyncGenerator[dict[str, Any], N
             return None
         try:
             return json.loads(data)
-        except Exception:
-            logger.warning("Failed to parse SSE event JSON: {}", data[:200])
-            return None
+        except json.JSONDecodeError:
+            raise RuntimeError("Response failed: invalid stream event") from None
 
     async for line in response.aiter_lines():
         if line == "":
@@ -365,10 +375,13 @@ async def consume_sse(
     content = ""
     tool_calls: list[ToolCallRequest] = []
     tool_call_buffers = _ToolCallBuffers()
-    finish_reason = "stop"
+    # Item-level done events do not complete a Responses request. Only a
+    # response-level terminal event below can promote a partial stream.
+    finish_reason = "error"
     seen_web_search_items: set[str] = set()
 
     async for event in iter_sse(response):
+        _check_stream_error(event)
         event_type = event.get("type")
         if event_type == "response.output_item.added":
             item = event.get("item") or {}
@@ -447,8 +460,6 @@ async def consume_sse(
             usage = _response_usage(response)
             if usage and on_provider_event:
                 on_provider_event("usage", usage)
-        elif event_type in {"error", "response.failed"}:
-            raise RuntimeError(f"Response failed: {_response_error_detail(event)[:500]}")
 
     return content, tool_calls, finish_reason
 
@@ -557,12 +568,15 @@ async def consume_sdk_stream(
     content = ""
     tool_calls: list[ToolCallRequest] = []
     tool_call_buffers = _ToolCallBuffers()
-    finish_reason = "stop"
+    # Item-level done events do not complete a Responses request. Only a
+    # response-level terminal event below can promote a partial stream.
+    finish_reason = "error"
     usage: dict[str, int] = {}
     reasoning_content: str | None = None
     seen_web_search_items: set[str] = set()
 
     async for event in stream:
+        _check_stream_error(event)
         event_type = getattr(event, "type", None)
         if event_type == "response.output_item.added":
             item = getattr(event, "item", None)
@@ -660,7 +674,5 @@ async def consume_sdk_stream(
             )
             if usage and on_provider_event:
                 on_provider_event("usage", usage)
-        elif event_type in {"error", "response.failed"}:
-            raise RuntimeError(f"Response failed: {_response_error_detail(event)[:500]}")
 
     return content, tool_calls, finish_reason, usage, reasoning_content

@@ -1,5 +1,28 @@
 # Changelog / 更新日志
 
+## v0.9.0-beta.9 / 0.9.0b9 · 2026-12-28
+
+### Ten more counterexamples
+
+- Open any of the three cards on the study canvas and choose **All experiments**. The 13 built-in labs work without an API key. Try predicting how many positive tests are true positives, what happens when a shortcut opens or where rounding loses a digit.
+- Enter a number, fraction or yes/no prediction where appropriate. Reveal the comparison, read the explanation and try another rule. Keyboard focus moves to the result when you are still waiting there.
+- Slide self-checks now choose phrases from the visible text. Speaker notes remain available when reading the original material.
+
+### More reliable study sessions
+
+- Interrupted model responses retain their partial text and show a failure. Connection tests check the reply before saving a verified connection.
+- Course imports coordinate writes across processes. Switching tabs preserves drafts, and compact chat layouts leave room for the activity bar.
+- The offline pack checker accepts standard macOS temporary directories and still rejects explicitly linked inputs. See the [draft instructions](packs/SCHEMA.md) for macOS, Linux and Windows.
+
+### 中文摘要
+
+- 从画布三张入口卡中的任意一张打开「全部实验」，按学科选择 13 个免密钥反例实验。新题可输入数字、分数或选择是非，揭晓后查看讲解、换规则重算。
+- 幻灯片自检只在正文中选词，阅读材料时仍能查看讲者备注。键盘揭晓后焦点移至结果，窄屏聊天也为活动栏留出空间。
+- 模型回复中断时保留已有文字并标记失败，测试连接时核验实际回复。切换标签页可保留草稿，同课导入增加跨进程写入保护。
+- 离线验包支持 macOS 系统临时目录，继续拒绝显式符号链接输入。各平台命令见[投稿指南](packs/SCHEMA.md)。
+
+---
+
 ## v0.9.0-beta.8 / 0.9.0b8 · 2026-12-27
 
 ### Run Your Reasoning

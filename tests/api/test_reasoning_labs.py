@@ -2,10 +2,13 @@
 
 import hashlib
 import json
+import re
 
 from fastapi.testclient import TestClient
+from pydantic import ValidationError
 import pytest
 
+from deeptutor.api.contracts.reasoning_labs import ReasoningLabPreviewResponse
 from deeptutor.services.course_materials import CourseMaterialService
 from deeptutor.services.courses import get_course_service
 from deeptutor.services.reasoning_labs.contracts import ErrorCode, PackError
@@ -163,6 +166,85 @@ def test_closed_invalid_requests(client, mutation):
     _post(client, {**PACK, **mutation}, 422)
 
 
+@pytest.mark.parametrize("locale", ["zh-CN", "en"])
+@pytest.mark.parametrize(
+    ("name", "changes", "rules"),
+    [
+        ("bayes.screening", ["lower_prevalence"], ["sensitivity", "positive_predictive_value"]),
+        ("berkson.filter", ["admit_either"], ["given_a", "pool_rate"]),
+        ("books.blue", ["grow_blue", "swap_given"], ["reverse", "given"]),
+        ("braess.shortcut", ["open_shortcut"], ["social_optimum", "nash_equilibrium"]),
+        ("ergodic.gamble", ["add_volatility"], ["ensemble_mean", "time_compound"]),
+        ("float.cancel", ["increase_big"], ["add_first", "cancel_first"]),
+        ("hash.birthday", ["add_keys"], ["linear", "single_target", "any_pair"]),
+        ("highdim.shell", ["raise_dimension"], ["linear_shell", "volume_shell"]),
+        ("law.overdetermination", ["add_cause_b"], ["but_for", "ness"]),
+        ("logic.badge", ["stay_out", "enter_without_badge"], ["converse", "necessary", "iff"]),
+        ("ride.home", ["home", "equal_time"], ["simple_mean", "fixed_time", "total_rate"]),
+        ("series.rearrangement", ["rearrange"], ["order_invariant", "rearranged_sum"]),
+        ("simpson.clinic", ["shift_case_mix"], ["pooled", "equal_weights"]),
+    ],
+)
+def test_every_pack_has_a_closed_preview_and_bound_rerun(client, locale, name, changes, rules):
+    from deeptutor.services.reasoning_labs.preview import preview_reasoning_lab
+
+    for change in changes:
+        previous = None
+        for rule in (None, *rules):
+            body = {
+                **PACK,
+                "origin": {**PACK["origin"], "id": name},
+                "locale": locale,
+                "change": change,
+                "rule": rule,
+            }
+            question = _post(client, body)
+            assert question == preview_reasoning_lab(**body)
+            assert question["state"] == "await_prediction"
+            assert (
+                not {"comparison", "explanation", "derived", "traces", "labels", "rule_labels"}
+                & question.keys()
+            )
+            if previous:
+                _post(client, _reveal(body, previous), 409)
+            reveal = _reveal(body, question)
+            _post(client, {**reveal, "binding_ref": "wrong"}, 409)
+            _post(client, {**reveal, "run_id": "stale"}, 409)
+            _post(client, {**reveal, "rule": rules[0] if rule is None else None}, 409)
+            receipt = _post(client, reveal)
+            assert receipt == preview_reasoning_lab(**reveal)
+            assert receipt["rule_ref"] == rule
+            assert receipt["state"] == "await_acceptance"
+            assert len(receipt["comparison"]["after"]) == 2
+            previous = question
+            if name in {"ride.home", "books.blue", "logic.badge"}:
+                continue
+            if name in {"highdim.shell", "series.rearrangement", "braess.shortcut"}:
+                assert receipt["prompt"].startswith(question["prompt"])
+                explanation = receipt["prompt"].removeprefix(question["prompt"]).strip()
+            else:
+                assert receipt["prompt"] == question["prompt"]
+                explanation = receipt["comparison"]["explanation"]
+            assert explanation.strip() and explanation not in question["prompt"]
+            assert bool(re.search(r"[\u4e00-\u9fff]", explanation)) == (locale == "zh-CN")
+
+
+@pytest.mark.parametrize(
+    ("name", "change"),
+    [("ergodic.gamble", "add_volatility"), ("law.overdetermination", "add_cause_b")],
+)
+def test_reveal_contract_rejects_missing_or_blank_explanation(client, name, change):
+    body = {**PACK, "origin": {**PACK["origin"], "id": name}, "change": change}
+    receipt = _post(client, _reveal(body, _post(client, body)))
+    ReasoningLabPreviewResponse.model_validate(receipt)
+    receipt["comparison"].pop("explanation")
+    with pytest.raises(ValidationError, match="localized explanation"):
+        ReasoningLabPreviewResponse.model_validate(receipt)
+    receipt["comparison"]["explanation"] = "  "
+    with pytest.raises(ValidationError, match="explanation"):
+        ReasoningLabPreviewResponse.model_validate(receipt)
+
+
 def test_agreement_is_not_a_counterexample(client):
     request = {**PACK, "rule": "total_rate"}
     result = _post(client, _reveal(request, _post(client, request)))
@@ -312,3 +394,101 @@ def test_no_synthetic_answer_on_engine_failure(client, monkeypatch, code, status
     assert "comparison" not in result and "untrusted" not in str(result)
     if status == 200:
         assert result["state"] == "no_witness" and "checked_count" not in result
+
+
+@pytest.mark.parametrize("legacy", [False, True])
+def test_slide_quiz_can_select_visible_text_but_never_speaker_notes(client, monkeypatch, legacy):
+    import io
+
+    from pptx import Presentation
+    from pptx.util import Inches
+
+    deck = Presentation()
+    body = "A bicycle has wheels."
+    notes = "These remarks are for the speaker."
+    for visible, remarks in ((body, ""), (body, notes), ("", notes)):
+        slide = deck.slides.add_slide(deck.slide_layouts[6])
+        if visible:
+            slide.shapes.add_textbox(0, 0, Inches(6), Inches(1)).text = visible
+        if remarks:
+            slide.notes_slide.notes_text_frame.text = remarks
+    data = io.BytesIO()
+    deck.save(data)
+    course = get_course_service().create(name="Synthetic lecture")
+    service = CourseMaterialService(reconcile=False)
+    material = service.import_material(
+        course.id, filename="notes.pptx", data=data.getvalue(), background=False
+    )
+    if legacy:
+        # Earlier readers persisted the same combined text with no boundary.
+        read = CourseMaterialService.page_text
+
+        def old_page(self, *args):
+            result = read(self, *args)
+            page = result["page"]
+            page.pop("body_chars", None)
+            page.pop("notes_chars", None)
+            page.update(status="available", reason="text_layer")
+            if page["number"] == 3:
+                page["text"] = notes
+            return result
+
+        monkeypatch.setattr(CourseMaterialService, "page_text", old_page)
+
+    def request(number, start, word):
+        origin = {
+            "kind": "page",
+            "course_id": course.id,
+            "material_id": material.id,
+            "version": material.version,
+            "page": number,
+            "start": start,
+            "end": start + len(word),
+            "quote_digest": hashlib.sha256(word.encode()).hexdigest(),
+        }
+        return {**PACK, "change": "cloze", "origin": origin}
+
+    for number in (1, 2):
+        visible = request(number, 2, "bicycle")
+        question = _post(client, visible)
+        assert question["state"] == "await_prediction"
+        assert question["view"]["page_kind"] == "slide"
+        assert _post(client, _reveal(visible, question))["comparison"]["original"] == "bicycle"
+
+    for number, start in ((2, len(body) + 1), (3, 0)):
+        blocked = _post(client, request(number, start, "These"))
+        assert blocked["state"] == "source_only"
+        assert "view" not in blocked and "comparison" not in blocked
+
+
+def test_slide_detail_restores_legacy_quiz_boundary_without_removing_notes(client, monkeypatch):
+    from dataclasses import replace
+    import io
+
+    from pptx import Presentation
+    from pptx.util import Inches
+
+    body = "A bicycle has wheels."
+    notes = "Only the speaker reads these words."
+    deck = Presentation()
+    slide = deck.slides.add_slide(deck.slide_layouts[6])
+    slide.shapes.add_textbox(0, 0, Inches(6), Inches(1)).text = body
+    slide.notes_slide.notes_text_frame.text = notes
+    data = io.BytesIO()
+    deck.save(data)
+    course = get_course_service().create(name="Slide details")
+    service = CourseMaterialService(reconcile=False)
+    material = service.import_material(
+        course.id, filename="mixed.pptx", data=data.getvalue(), background=False
+    )
+    url = f"/api/courses/{course.id}/materials/{material.id}/pages"
+    assert client.get(url).json()["pages"][0]["body_chars"] == len(body)
+    detail = client.get(f"{url}/1").json()["page"]
+    assert detail["body_chars"] == len(body)
+    assert detail["text"] == f"{body}\n{notes}"
+
+    (slide_page,) = service.get_pages(course.id, material.id)
+    legacy = replace(slide_page, body_chars=None)
+    monkeypatch.setattr(CourseMaterialService, "_read_pages", lambda self, material: [legacy])
+    assert client.get(f"{url}/1").json()["page"] == detail
+    assert legacy.body_chars is None

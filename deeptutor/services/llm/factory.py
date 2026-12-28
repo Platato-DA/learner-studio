@@ -23,6 +23,7 @@ from deeptutor.services.provider_registry import (
 from .capabilities import supports_response_format, supports_vision
 from .config import LLMConfig, get_llm_config
 from .error_mapping import map_error
+from .exceptions import LLMProviderTransportError
 from .multimodal import prepare_multimodal_messages
 from .provider_core.base import LLMProvider
 from .provider_factory import build_isolated_provider, get_runtime_provider
@@ -643,7 +644,11 @@ async def stream(
             ):
                 saw_output = True
                 await queue.put(response.content)
-            if response.finish_reason == "error" and not saw_output:
+            if response.finish_reason == "error" and saw_output:
+                raise LLMProviderTransportError(
+                    "The model provider interrupted this response.", partial_response=True
+                )
+            if response.finish_reason == "error":
                 await queue.put(
                     map_error(
                         RuntimeError(response.content or "LLM request failed"),

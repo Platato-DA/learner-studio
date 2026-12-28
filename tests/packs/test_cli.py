@@ -10,6 +10,7 @@ from jsonschema import Draft202012Validator
 import pytest
 
 from deeptutor.packs.__main__ import main
+from deeptutor.services.reasoning_labs import pack
 from deeptutor.services.reasoning_labs.registry import PROFILES
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -33,7 +34,7 @@ def test_offline_builtins_and_draft_schema():
     Draft202012Validator.check_schema(SCHEMA)
     result = cli()
     assert result.returncode == 0, result.stderr
-    assert "3/3 PASS source=packs" in result.stdout
+    assert "13/13 PASS source=packs" in result.stdout
     for source in (PACKS / "examples").glob("*.json"):
         assert f"PASS {source.stem}@1 " in result.stdout
         VALIDATOR.validate(json.loads(source.read_bytes()))
@@ -223,3 +224,58 @@ def test_cli_rejects_linked_ancestors(tmp_path):
         result = cli(path, "--json")
         assert result.returncode == 2
         assert json.loads(result.stdout)["results"][0]["code"] == "E_IO"
+
+
+def test_system_temp_alias_only_accepted_as_an_ancestor(tmp_path, monkeypatch, capsys):
+    physical = tmp_path / "private" / "var"
+    draft = physical / "folders" / "draft"
+    draft.mkdir(parents=True)
+    (physical / RIDE.name).write_bytes(RIDE.read_bytes())
+    (draft / RIDE.name).write_bytes(RIDE.read_bytes())
+    alias = tmp_path / "var"
+    alias.symlink_to(Path("private/var"), target_is_directory=True)
+    monkeypatch.setattr(pack, "_SYSTEM_ALIASES", {alias: physical}, raising=False)
+    via_alias = alias / "folders" / "draft"
+    assert main(["check", str(via_alias)]) == 0
+    assert "1/1 PASS source=path" in capsys.readouterr().out
+    assert main(["check", str(via_alias / RIDE.name)]) == 0
+    assert main(["check", str(alias)]) == 2
+    link = draft / "linked.json"
+    link.symlink_to(RIDE)
+    assert main(["check", str(via_alias / link.name)]) == 2
+    assert main(["check", str(via_alias)]) == 2
+    alias.unlink()
+    alias.symlink_to(PACKS, target_is_directory=True)
+    assert main(["check", str(alias / "examples")]) == 2
+
+
+def test_draft_directory_does_not_register_a_builtin(tmp_path):
+    draft = tmp_path / "ride.ferry.json"
+    data = {**json.loads(RIDE.read_bytes()), "id": draft.stem}
+    draft.write_text(json.dumps(data), encoding="utf-8")
+    result = cli(tmp_path, "--json")
+    assert result.returncode == 0 and json.loads(result.stdout)["results"][0]["id"] == draft.stem
+    builtins = cli("--json")
+    assert builtins.returncode == 0 and draft.stem not in builtins.stdout
+
+
+def test_directory_rejects_links_even_without_a_json_suffix(tmp_path):
+    (tmp_path / RIDE.name).write_bytes(RIDE.read_bytes())
+    (tmp_path / "other").symlink_to(PACKS, target_is_directory=True)
+    result = cli(tmp_path, "--json")
+    assert result.returncode == 2
+    assert json.loads(result.stdout)["results"][0]["code"] == "E_IO"
+
+
+def test_legacy_console_preserves_content_and_io_exit_codes(tmp_path, monkeypatch):
+    monkeypatch.setenv("PYTHONIOENCODING", "cp1252")
+    path = tmp_path / RIDE.name
+    data = json.loads(RIDE.read_bytes())
+    data["未知"] = 1
+    path.write_text(json.dumps(data), encoding="utf-8")
+    bad = cli(path)
+    assert bad.returncode == 1 and not bad.stderr
+    assert r"E_SCHEMA /\u672a\u77e5" in bad.stdout
+    missing = cli(tmp_path / "缺失.json")
+    assert missing.returncode == 2 and not missing.stderr
+    assert r"\u7f3a\u5931.json E_IO" in missing.stdout

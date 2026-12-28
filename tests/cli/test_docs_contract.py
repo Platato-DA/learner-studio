@@ -21,7 +21,9 @@ PUBLIC_DOCS = tuple(
         "README.zh-CN.md",
         "deeptutor_cli/README.md",
         "CONTRIBUTING.md",
+        "packs/SCHEMA.md",
         "docs-for-user/INSTALL-MACOS.md",
+        "docs-for-user/MODEL-COSTS.md",
         "docs-for-user/QUICKSTART.md",
     )
 )
@@ -102,3 +104,26 @@ def test_docs_do_not_advertise_removed_cli_forms() -> None:
     assert "deeptutor provider logout" not in text
     assert "deeptutor memory show summary" not in text
     assert "WS /api/turns" not in text
+
+
+def test_pack_guides_distinguish_drafts_from_reviewed_examples() -> None:
+    for name in ("packs/SCHEMA.md", "CONTRIBUTING.md"):
+        guide = (ROOT / name).read_text(encoding="utf-8")
+        assert "python -m deeptutor.packs check <path>" in guide
+        assert "BUILTINS" in guide and "counterexample.yml" in guide
+    schema = (ROOT / "packs/SCHEMA.md").read_text(encoding="utf-8")
+    assert 'mktemp -d "$HOME/ls-pack.XXXXXX"' in schema
+    assert 'python3.12 -m deeptutor.packs check "$DRAFT" --json' in schema
+    assert "py -3.12 -m deeptutor.packs check $draft --json" in schema
+
+
+def test_default_setup_guides_start_on_canvas_and_connect_on_demand() -> None:
+    for name in ("README.md", "README.zh-CN.md", "docs-for-user/QUICKSTART.md"):
+        guide = (ROOT / name).read_text(encoding="utf-8")
+        assert "/studio" in guide and "WebView2" in guide
+        assert "Test and connect" in guide or "测试并连接" in guide
+        assert "Continue without a model" not in guide and "先不用模型" not in guide
+        assert "or export `.ics`" not in guide and "或导出 `.ics`" not in guide
+    model_guide = (ROOT / "docs-for-user/MODEL-COSTS.md").read_text(encoding="utf-8")
+    assert "Test and connect" in model_guide and "测试并连接" in model_guide
+    assert "first-run wizard" not in model_guide and "首次启动向导" not in model_guide

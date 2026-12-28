@@ -1,0 +1,20 @@
+{
+  "schema": 1,
+  "id": "float.cancel",
+  "rev": 1,
+  "locale": "en",
+  "title": "What survives the subtraction?",
+  "profile": "cs.precision_cancel.v1",
+  "source": {
+    "origin": "original",
+    "credit": "Learner Studio",
+    "licenseRef": "repo",
+    "line": "Keep B at 1 and increase A from 100 to 10000. Compare (A + B) − A with B + (A − A), rounding each step to four significant decimal digits with ties to even."
+  },
+  "facts": {"bigBefore":100,"bigAfter":10000,"small":1,"precisionDigits":4},
+  "expect": {
+    "before": ["1","1"],
+    "after": ["0","1"]
+  },
+  "split": "public_training"
+}

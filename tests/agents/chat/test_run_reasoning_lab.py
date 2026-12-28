@@ -188,7 +188,58 @@ def test_tool_schema_accepts_only_relation():
     registry.load_builtins()
     schema = registry.build_openai_schemas([NAME])[0]["function"]["parameters"]
     assert list(schema["properties"]) == schema["required"] == ["relation"]
-    assert schema["properties"]["relation"]["enum"] == ["auto", "rate", "count", "necessity"]
+    assert schema["properties"]["relation"]["enum"] == [
+        "auto",
+        "rate",
+        "count",
+        "necessity",
+        "screening",
+        "case_mix",
+        "selection",
+        "compounding",
+        "volume",
+        "series",
+        "collision",
+        "rounding",
+        "equilibrium",
+        "causation",
+    ]
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(
+    ("name", "change", "relation"),
+    [
+        ("ride.home", "home", "rate"),
+        ("books.blue", "grow_blue", "count"),
+        ("logic.badge", "stay_out", "necessity"),
+        ("bayes.screening", "lower_prevalence", "screening"),
+        ("simpson.clinic", "shift_case_mix", "case_mix"),
+        ("berkson.filter", "admit_either", "selection"),
+        ("ergodic.gamble", "add_volatility", "compounding"),
+        ("highdim.shell", "raise_dimension", "volume"),
+        ("series.rearrangement", "rearrange", "series"),
+        ("hash.birthday", "add_keys", "collision"),
+        ("float.cancel", "increase_big", "rounding"),
+        ("braess.shortcut", "open_shortcut", "equilibrium"),
+        ("law.overdetermination", "add_cause_b", "causation"),
+    ],
+)
+async def test_selected_lab_prepares_only_the_bound_question(course, name, change, relation):
+    selection = {**LAB, "origin": {**LAB["origin"], "id": name}, "change": change}
+    command = StartTurnCommand(protocol_version="2.0", content="Check", course_lab=selection)
+    assert command.to_payload()["course_lab"] == selection
+    for requested in ("auto", relation):
+        slot = LabTurn(bind_course_lab(course.id, selection))
+        result = await RunReasoningLabTool().execute(_lab_turn=slot, relation=requested)
+        assert result.success and result.content == "await_prediction"
+        assert slot.artifact["origin"] == selection["origin"]
+        assert "comparison" not in slot.artifact
+        assert slot.action()["ref"] == {key: selection[key] for key in ("origin", "change", "rule")}
+        assert result.public_result == {
+            "content": "await_prediction",
+            "metadata": {"state": "await_prediction"},
+        }
 
 
 @pytest.mark.asyncio
