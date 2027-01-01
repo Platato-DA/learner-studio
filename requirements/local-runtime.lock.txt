@@ -376,7 +376,7 @@ opentelemetry-sdk==1.45.1
 opentelemetry-semantic-conventions==0.66b1
     # via
     #   opentelemetry-sdk
-packaging==26.3
+packaging==26.4
     # via
     #   learner-studio (pyproject.toml)
     #   faiss-cpu
