@@ -297,7 +297,7 @@ llama-index-workflows==2.26.1
 loguru==0.7.3
     # via
     #   learner-studio (pyproject.toml)
-lxml==6.1.3
+lxml==6.2.1
     # via
     #   arxiv
     #   ddgs
