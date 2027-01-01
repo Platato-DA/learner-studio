@@ -83,7 +83,7 @@
     "eslint-config-next": "16.3.3",
     "fast-check": "^4.10.2",
     "jsdom": "^29.1.1",
-    "json-schema-to-typescript": "^16.0.0",
+    "json-schema-to-typescript": "^17.0.2",
     "openapi-typescript": "^7.13.0",
     "postcss": "^8",
     "simple-icons": "^16.27.1",
