@@ -182,7 +182,7 @@ h11==0.16.0
 h2==4.4.1
     # via
     #   httpx
-hf-xet==1.7.1
+hf-xet==1.8.2
     # via
     #   huggingface-hub
 hpack==4.2.0
