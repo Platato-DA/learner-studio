@@ -507,6 +507,16 @@
       ],
       "home_page": "https://pypi.org/project/hf-xet/"
     },
+    "hf-xet@1.8.2": {
+      "name": "hf-xet",
+      "version": "1.8.2",
+      "license_expression": "Apache-2.0",
+      "license_legacy": null,
+      "license_classifiers": [
+        "License :: OSI Approved :: Apache Software License"
+      ],
+      "home_page": "https://pypi.org/project/hf-xet/"
+    },
     "hpack@4.2.0": {
       "name": "hpack",
       "version": "4.2.0",
@@ -824,6 +834,14 @@
     "lxml@6.2.0": {
       "name": "lxml",
       "version": "6.2.0",
+      "license_expression": null,
+      "license_legacy": "BSD-3-Clause",
+      "license_classifiers": [],
+      "home_page": "https://lxml.de/"
+    },
+    "lxml@6.2.1": {
+      "name": "lxml",
+      "version": "6.2.1",
       "license_expression": null,
       "license_legacy": "BSD-3-Clause",
       "license_classifiers": [],
@@ -1821,6 +1839,16 @@
     "wcwidth@0.9.5": {
       "name": "wcwidth",
       "version": "0.9.5",
+      "license_expression": null,
+      "license_legacy": null,
+      "license_classifiers": [
+        "License :: OSI Approved :: MIT License"
+      ],
+      "home_page": "https://pypi.org/project/wcwidth/"
+    },
+    "wcwidth@0.9.6": {
+      "name": "wcwidth",
+      "version": "0.9.6",
       "license_expression": null,
       "license_legacy": null,
       "license_classifiers": [
