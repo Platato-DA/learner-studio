@@ -7,4 +7,4 @@
 # Preferred install (from a source clone): pip install -e ".[rag-pageindex]"
 # Use this file for Docker/CI when pyproject.toml/source code aren't yet available.
 
-pageindex>=0.2.10,<0.3.0
+pageindex>=0.2.10,<0.9.0
