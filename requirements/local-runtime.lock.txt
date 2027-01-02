@@ -16,17 +16,17 @@ aiosqlite==0.22.1
     # via
     #   learner-studio (pyproject.toml)
     #   llama-index-core
-annotated-doc==0.0.5
+annotated-doc==0.0.7
     # via
     #   fastapi
     #   typer
-annotated-types==0.8.0
+annotated-types==0.9.0
     # via
     #   pydantic
-anthropic==2.3.0
+anthropic==2.25.0
     # via
     #   learner-studio (pyproject.toml)
-anyio==4.15.1
+anyio==4.17.0
     # via
     #   anthropic
     #   httpx
@@ -37,7 +37,7 @@ anyio==4.15.1
     #   sse-starlette
     #   starlette
     #   watchfiles
-arxiv==4.0.2
+arxiv==4.1.1
     # via
     #   learner-studio (pyproject.toml)
 attrs==26.1.0
@@ -45,24 +45,24 @@ attrs==26.1.0
     #   aiohttp
     #   jsonschema
     #   referencing
-banks==2.5.1
+banks==2.5.2
     # via
     #   llama-index-core
-bcrypt==5.0.0
+bcrypt==5.1.0
     # via
     #   learner-studio (pyproject.toml)
-bm25s==0.3.15
+bm25s==0.3.18
     # via
     #   learner-studio (pyproject.toml)
     #   llama-index-retrievers-bm25
-boto3==1.43.120
+boto3==1.45.10
     # via
     #   litellm
-botocore==1.43.120
+botocore==1.45.10
     # via
     #   boto3
     #   s3transfer
-certifi==2026.10.23
+certifi==2026.11.20
     # via
     #   dashscope
     #   httpcore
@@ -72,19 +72,19 @@ certifi==2026.10.23
 cffi==2.1.1
     # via
     #   cryptography
-charset-normalizer==3.5.2
+charset-normalizer==3.5.3
     # via
     #   pdfminer-six
     #   reportlab
     #   requests
-click==8.5.0
+click==8.5.1
     # via
     #   ddgs
     #   huggingface-hub
     #   litellm
     #   nltk
     #   uvicorn
-cloudpickle==3.1.2
+cloudpickle==3.1.3
     # via
     #   joblib
 colorama==0.4.6
@@ -99,13 +99,13 @@ cryptography==50.0.2
     #   pdfminer-six
     #   pyjwt
     #   python-jose
-dashscope==2.0.2
+dashscope==2.2.0
     # via
     #   learner-studio (pyproject.toml)
 dataclasses-json==0.6.7
     # via
     #   llama-index-core
-ddgs==9.16.1
+ddgs==9.16.3
     # via
     #   learner-studio (pyproject.toml)
 defusedxml==0.7.1
@@ -134,10 +134,10 @@ ecdsa==0.19.2
 et-xmlfile==2.0.0
     # via
     #   openpyxl
-faiss-cpu==1.15.1
+faiss-cpu==1.16.1
     # via
     #   learner-studio (pyproject.toml)
-fastapi==0.162.0
+fastapi==0.170.5
     # via
     #   learner-studio (pyproject.toml)
     #   dashscope
@@ -163,13 +163,13 @@ fsspec==2026.9.0
 greenlet==3.5.6
     # via
     #   sqlalchemy
-griffe==2.4.1
+griffe==2.5.0
     # via
     #   banks
-griffecli==2.4.1
+griffecli==2.5.0
     # via
     #   griffe
-griffelib==2.4.1
+griffelib==2.5.0
     # via
     #   griffe
     #   griffecli
@@ -191,13 +191,13 @@ hpack==4.2.0
 httpcore==1.0.9
     # via
     #   httpx
-httpcore2==2.16.0
+httpcore2==2.18.4
     # via
     #   httpx2
 httptools==0.9.0
     # via
     #   uvicorn
-httpx==0.28.1
+httpx==0.29.0
     # via
     #   learner-studio (pyproject.toml)
     #   dashscope
@@ -213,17 +213,17 @@ httpx-sse==0.4.3
     # via
     #   dashscope
     #   mcp
-httpx2==2.16.0
+httpx2==2.18.4
     # via
     #   anthropic
 huggingface-hub==1.33.0
     # via
     #   litellm
     #   tokenizers
-hyperframe==6.1.0
+hyperframe==6.2.1
     # via
     #   h2
-idna==3.20
+idna==3.22
     # via
     #   anyio
     #   httpx
@@ -241,7 +241,7 @@ jinja2==3.1.6
     #   learner-studio (pyproject.toml)
     #   banks
     #   litellm
-jiter==0.18.0
+jiter==0.21.0
     # via
     #   anthropic
     #   openai
@@ -252,7 +252,7 @@ jmespath==1.1.0
 joblib==1.6.0
     # via
     #   nltk
-json-repair==0.64.2
+json-repair==0.64.11
     # via
     #   learner-studio (pyproject.toml)
 jsonschema==4.26.0
@@ -263,38 +263,38 @@ jsonschema==4.26.0
 jsonschema-specifications==2025.9.1
     # via
     #   jsonschema
-litellm==1.106.5
+litellm==1.116.0
     # via
     #   pageindex
-llama-index==0.14.25
+llama-index==0.14.26
     # via
     #   learner-studio (pyproject.toml)
-llama-index-core==0.14.25
+llama-index-core==0.14.26
     # via
     #   llama-index
     #   llama-index-embeddings-openai
     #   llama-index-llms-openai
     #   llama-index-retrievers-bm25
     #   llama-index-vector-stores-faiss
-llama-index-embeddings-openai==0.6.0
+llama-index-embeddings-openai==0.8.0
     # via
     #   llama-index
 llama-index-instrumentation==0.6.0
     # via
     #   llama-index-workflows
-llama-index-llms-openai==0.7.10
+llama-index-llms-openai==0.9.1
     # via
     #   llama-index
-llama-index-retrievers-bm25==0.7.1
+llama-index-retrievers-bm25==0.9.0
     # via
     #   learner-studio (pyproject.toml)
-llama-index-vector-stores-faiss==0.7.0
+llama-index-vector-stores-faiss==0.8.0
     # via
     #   learner-studio (pyproject.toml)
 llama-index-workflows==2.26.1
     # via
     #   llama-index-core
-loguru==0.7.3
+loguru==0.8.0
     # via
     #   learner-studio (pyproject.toml)
 lxml==6.2.1
@@ -303,7 +303,7 @@ lxml==6.2.1
     #   ddgs
     #   python-docx
     #   python-pptx
-markdown-it-py==4.2.0
+markdown-it-py==4.4.0
     # via
     #   rich
 markupsafe==3.0.4
@@ -320,14 +320,14 @@ mcp==1.30.0
 mdurl==0.1.2
     # via
     #   markdown-it-py
-mpmath==1.3.0
+mpmath==1.4.1
     # via
     #   sympy
-multidict==7.2.1
+multidict==7.3.0
     # via
     #   aiohttp
     #   yarl
-mypy-extensions==1.1.0
+mypy-extensions==1.2.0
     # via
     #   typing-inspect
 nest-asyncio==1.6.0
@@ -358,22 +358,22 @@ openai==2.54.0
     #   llama-index-llms-openai
     #   openai-agents
     #   pageindex
-openai-agents==0.20.0
+openai-agents==0.30.0
     # via
     #   pageindex
 openpyxl==3.1.5
     # via
     #   learner-studio (pyproject.toml)
-opentelemetry-api==1.45.1
+opentelemetry-api==1.46.2
     # via
     #   anthropic
     #   fastapi
     #   opentelemetry-sdk
     #   opentelemetry-semantic-conventions
-opentelemetry-sdk==1.45.1
+opentelemetry-sdk==1.46.2
     # via
     #   dashscope
-opentelemetry-semantic-conventions==0.66b1
+opentelemetry-semantic-conventions==0.67b2
     # via
     #   opentelemetry-sdk
 packaging==26.4
@@ -384,16 +384,16 @@ packaging==26.4
     #   litellm
     #   marshmallow
     #   pytest
-pageindex==0.2.22
+pageindex==0.8.13
     # via
     #   learner-studio (pyproject.toml)
 pdfminer-six==20260107
     # via
     #   pdfplumber
-pdfplumber==0.11.10
+pdfplumber==0.11.11
     # via
     #   learner-studio (pyproject.toml)
-perplexityai==0.46.1
+perplexityai==0.52.0
     # via
     #   learner-studio (pyproject.toml)
 pillow==13.0.0
@@ -404,7 +404,7 @@ pillow==13.0.0
     #   pdfplumber
     #   python-pptx
     #   reportlab
-platformdirs==4.13.7
+platformdirs==4.16.0
     # via
     #   banks
     #   llama-index-core
@@ -415,7 +415,7 @@ pluggy==1.7.0
 pocketbase==0.17.3
     # via
     #   learner-studio (pyproject.toml)
-primp==2.0.1
+primp==2.1.0
     # via
     #   ddgs
 prompt-toolkit==3.0.53
@@ -435,7 +435,7 @@ pyasn1==0.6.5
 pycparser==3.12
     # via
     #   cffi
-pydantic==2.14.1
+pydantic==2.14.4
     # via
     #   learner-studio (pyproject.toml)
     #   anthropic
@@ -451,22 +451,22 @@ pydantic==2.14.1
     #   openai-agents
     #   perplexityai
     #   pydantic-settings
-pydantic-core==2.50.1
+pydantic-core==2.50.5
     # via
     #   pydantic
-pydantic-settings==2.16.2
+pydantic-settings==2.16.4
     # via
     #   learner-studio (pyproject.toml)
     #   litellm
     #   mcp
-pygments==2.21.0
+pygments==2.21.1
     # via
     #   pytest
     #   rich
 pyjwt==2.15.1
     # via
     #   mcp
-pymupdf==1.26.7
+pymupdf==1.28.2
     # via
     #   -r requirements/local-test.in
     #   learner-studio (pyproject.toml)
@@ -476,7 +476,7 @@ pypdf==6.21.4
 pypdf2==3.0.1
     # via
     #   pageindex
-pypdfium2==5.14.0
+pypdfium2==5.16.1
     # via
     #   pageindex
     #   pdfplumber
@@ -490,7 +490,7 @@ pytest==9.2.0
     # via
     #   -r requirements/local-test.in
     #   pytest-asyncio
-pytest-asyncio==1.4.1
+pytest-asyncio==1.5.0
     # via
     #   -r requirements/local-test.in
 python-dateutil==2.9.0.post0
@@ -500,7 +500,7 @@ python-dateutil==2.9.0.post0
 python-docx==1.2.0
     # via
     #   learner-studio (pyproject.toml)
-python-dotenv==1.2.4
+python-dotenv==1.2.5
     # via
     #   litellm
     #   pageindex
@@ -509,14 +509,14 @@ python-dotenv==1.2.4
 python-jose==3.5.0
     # via
     #   learner-studio (pyproject.toml)
-python-multipart==0.0.32
+python-multipart==0.0.37
     # via
     #   learner-studio (pyproject.toml)
     #   mcp
 python-pptx==1.0.2
     # via
     #   learner-studio (pyproject.toml)
-pyyaml==6.0.3
+pyyaml==6.0.5
     # via
     #   learner-studio (pyproject.toml)
     #   dashscope
@@ -525,7 +525,7 @@ pyyaml==6.0.3
     #   llama-index-core
     #   pageindex
     #   uvicorn
-qrcode==8.2
+qrcode==8.3.1
     # via
     #   learner-studio (pyproject.toml)
 redis==6.4.0
@@ -535,12 +535,12 @@ referencing==0.37.0
     # via
     #   jsonschema
     #   jsonschema-specifications
-regex==2026.9.29
+regex==2026.12.32
     # via
     #   nltk
     #   pageindex
     #   tiktoken
-reportlab==5.1.0
+reportlab==5.2.0
     # via
     #   learner-studio (pyproject.toml)
 requests==2.34.2
@@ -565,7 +565,7 @@ rpds-py==2026.9.1
 rsa==4.9.1
     # via
     #   python-jose
-s3transfer==0.19.3
+s3transfer==0.19.5
     # via
     #   boto3
 setuptools==84.2.1
@@ -586,13 +586,13 @@ sniffio==1.3.1
 sortedcontainers==2.4.0
     # via
     #   pageindex
-sqlalchemy==2.1.6
+sqlalchemy==2.1.10
     # via
     #   llama-index-core
-sse-starlette==3.6.0
+sse-starlette==3.8.0
     # via
     #   mcp
-starlette==1.10.0
+starlette==1.11.2
     # via
     #   fastapi
     #   mcp
@@ -611,13 +611,13 @@ tiktoken==0.14.0
     #   dashscope
     #   litellm
     #   llama-index-core
-tinytag==2.3.2
+tinytag==2.3.4
     # via
     #   llama-index-core
 tokenizers==0.23.3
     # via
     #   litellm
-tqdm==4.70.1
+tqdm==4.70.2
     # via
     #   huggingface-hub
     #   llama-index-core
@@ -627,7 +627,7 @@ truststore==0.10.5
     # via
     #   httpcore2
     #   httpx2
-typer==0.27.3
+typer==0.32.0
     # via
     #   learner-studio (pyproject.toml)
     #   dashscope
@@ -666,7 +666,7 @@ typing-inspect==0.9.0
     # via
     #   dataclasses-json
     #   llama-index-core
-typing-inspection==0.4.4
+typing-inspection==0.4.5
     # via
     #   fastapi
     #   mcp
@@ -675,17 +675,17 @@ typing-inspection==0.4.4
 tzdata==2026.6
     # via
     #   learner-studio (pyproject.toml)
-urllib3==2.8.0
+urllib3==2.8.1
     # via
     #   botocore
     #   pageindex
     #   requests
-uvicorn==0.54.0
+uvicorn==0.58.0
     # via
     #   learner-studio (pyproject.toml)
     #   dashscope
     #   mcp
-uvloop==0.23.0
+uvloop==0.24.0
     # via
     #   uvicorn
 watchfiles==1.3.0
@@ -703,17 +703,17 @@ websockets==16.1.1
     #   learner-studio (pyproject.toml)
     #   openai-agents
     #   uvicorn
-wrapt==2.5.1
+wrapt==2.5.2
     # via
     #   deprecated
     #   llama-index-core
-xlsxwriter==3.3.0
+xlsxwriter==3.3.7
     # via
     #   python-pptx
 yarl==1.25.1
     # via
     #   aiohttp
-youtube-transcript-api==1.2.4
+youtube-transcript-api==1.2.6
     # via
     #   learner-studio (pyproject.toml)
 zipp==4.1.2
