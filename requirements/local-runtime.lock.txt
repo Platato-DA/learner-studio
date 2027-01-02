@@ -182,7 +182,7 @@ h11==0.16.0
 h2==4.4.1
     # via
     #   httpx
-hf-xet==1.7.1
+hf-xet==1.8.2
     # via
     #   huggingface-hub
 hpack==4.2.0
@@ -297,7 +297,7 @@ llama-index-workflows==2.26.1
 loguru==0.7.3
     # via
     #   learner-studio (pyproject.toml)
-lxml==6.1.3
+lxml==6.2.1
     # via
     #   arxiv
     #   ddgs
@@ -376,7 +376,7 @@ opentelemetry-sdk==1.45.1
 opentelemetry-semantic-conventions==0.66b1
     # via
     #   opentelemetry-sdk
-packaging==26.3
+packaging==26.4
     # via
     #   learner-studio (pyproject.toml)
     #   faiss-cpu
@@ -691,7 +691,7 @@ uvloop==0.23.0
 watchfiles==1.3.0
     # via
     #   uvicorn
-wcwidth==0.9.4
+wcwidth==0.9.6
     # via
     #   prompt-toolkit
     #   pyte
